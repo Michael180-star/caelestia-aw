@@ -239,3 +239,12 @@ dest = "$XDG_CONFIG_HOME/uwsm"
 [[components]]
 name = "zen"
 packages = ["zen-browser-bin"]
+
+# Claude Code skill for generating images/video wallpapers via the Higgsfield API.
+# Opt-in: only useful if you actually use Claude Code.
+[[components]]
+name = "claude"
+packages = ["python"]
+[[components.entries]]
+src = ".claude/skills/higgsfield"
+dest = "$HOME/.claude/skills/higgsfield"

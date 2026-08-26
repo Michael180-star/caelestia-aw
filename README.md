@@ -219,6 +219,35 @@ bash patch.sh                             # re-apply AW patch
 
 ------
 
+## Claude Skill: Higgsfield
+
+An optional extra for anyone who drives this setup with [Claude Code](https://claude.com/claude-code): `.claude/skills/higgsfield/` teaches Claude to generate images and video clips through the [Higgsfield](https://platform.higgsfield.ai) API, including dropping a generated clip straight into `~/Pictures/Wallpapers/Animated/`.
+
+It works inside this repository out of the box. To make it available everywhere:
+
+```bash
+.claude/skills/higgsfield/install.sh
+```
+
+That symlinks the skill into `~/.claude/skills/`. It needs `python3` (no other dependencies) and a Higgsfield API key:
+
+```fish
+set -Ux HF_API_KEY_ID     your-key-id
+set -Ux HF_API_KEY_SECRET your-key-secret
+```
+
+Keep the key out of this repository. The bundled `scripts/hf.py` also works standalone if you would rather generate wallpapers from the shell:
+
+```bash
+.claude/skills/higgsfield/scripts/hf.py generate <model-slug> \
+    -p "slow drifting nebula, seamless loop" \
+    --out ~/Pictures/Wallpapers/Animated
+```
+
+Generations cost Higgsfield credits.
+
+------
+
 ## Relationship to Upstream
 
 This project is based on [Caelestia](https://github.com/caelestia-dots) by [soramane](https://github.com/soramane) and contributors. All credit for the original shell architecture, widgets, configuration system, installer, and overall project belongs to them.
