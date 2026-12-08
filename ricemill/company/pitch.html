@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ricemill Firmenplan</title>
+<meta name="claude:search" content="Ein ehrlicher Geschäftsplan für Ricemill, ein Werkzeug, das aus einem Wallpaper ein Linux-Desktop-Farbschema macht. Mit interaktivem Rechner, der zeigt, was es für eine Bewertung von 2 Millionen Dollar bräuchte, Szenarien, Wettbewerb, Risiko-Logbuch und einer Start-Checkliste zum Abhaken. Auch bekannt als Pitch, Businessplan, Pre-Mortem, Finanzmodell.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Rubik:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: ein ehrlicher Plan mit einem Witz als Auftrag; nüchtern, genau, trocken komisch
+   IDEA der Geschäftsbericht einer Firma, die noch keinen Cent ausgegeben hat, in Ricemills eigener Hausfarbe
+   PICTURE der Rechner: Monatsumsatz über 36 Monate auf log-Skala gegen die Linie, die 2 Mio. $ bräuchte
+   COLOUR Ricemill-Schema aus dem Beispiel-Wallpaper "Dusk": Rosé-Fläche, Weinrot als Akzent, Flieder als Zweitfarbe
+   TYPE Rubik für alles, JetBrains Mono für Zahlenwerte in Eingaben
+   LAYOUT Laptop: Fazit oben, darunter Regler links und Diagramm rechts; schmal: Fazit, Diagramm, Regler gestapelt */
+:root{color-scheme:light dark;--bg:light-dark(#fff8f7,#130c0e);--bg2:light-dark(#fff0f1,#1a1113);--panel:light-dark(#fde9eb,#211719);--panel2:light-dark(#f8e3e5,#281d1f);--ink:light-dark(#3d2f31,#f7e0e3);--muted:light-dark(#6c5b5d,#bba6a9);--line:light-dark(#c2adaf,#534446);--acc:light-dark(#8a4d5a,#f5b6c1);--onacc:light-dark(#fff7f7,#5f333c);--accc:light-dark(#f9acba,#74454e);--onaccc:light-dark(#612b38,#ffdadf);--sec:light-dark(#755478,#e7c2ea);--secc:light-dark(#fdd2fd,#5a3c5d);--warn:light-dark(#a83836,#fa746f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--acc)}
+.band{padding-block:clamp(26px,3.6vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-size:clamp(26px,3vw,36px);line-height:1.08;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px}
+.lede{font-size:19px;max-width:62ch}
+.nav{display:flex;gap:6px 18px;flex-wrap:wrap;overflow-x:auto;padding-block:12px;font-size:15px}
+.nav a{text-decoration:none;color:var(--muted);white-space:nowrap}
+.nav a:hover{color:var(--acc)}
+.top{background:var(--accc);color:var(--onaccc)}
+.top a{color:inherit}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:22px}
+.figs b{display:block;font-size:clamp(28px,3.4vw,42px);line-height:1.05;letter-spacing:-.02em;white-space:nowrap}
+.figs span{display:block;font-size:15px;margin-top:4px}
+.calc{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:22px;align-items:start}
+.ctl{background:var(--panel);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.presets button,.btn{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:500 14px/1 Rubik,system-ui,sans-serif;cursor:pointer}
+.presets button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.f{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px}
+.f label{font-size:14px;color:var(--muted)}
+.f output{font:600 14px/1 "JetBrains Mono",ui-monospace,monospace;white-space:nowrap;text-align:right}
+.f input{grid-column:1/3;width:100%;accent-color:var(--acc);min-height:32px}
+.res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.res div{background:var(--panel);border-radius:14px;padding:12px 14px}
+.res b{display:block;font-size:clamp(22px,2.6vw,30px);letter-spacing:-.01em;line-height:1.1;white-space:nowrap}
+.res span{font-size:14px;color:var(--muted)}
+.res .hit b{color:var(--acc)}
+.fig{position:relative;min-height:360px;background:var(--panel);border-radius:16px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Rubik,system-ui,sans-serif;fill:var(--muted);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.note{font-size:14px;color:var(--muted)}
+.bars{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.bar{display:grid;grid-template-columns:11em minmax(0,1fr) 7em;align-items:center;gap:12px}
+.bar .t{position:relative;height:26px;background:var(--panel);border-radius:6px}
+.bar .t i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--sec)}
+.bar .t em{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--warn)}
+.bar b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.alt{background:var(--bg2)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:var(--panel);border-radius:16px;padding:16px}
+.card .tag{display:inline-block;font-size:13px;padding:2px 10px;border-radius:999px;background:var(--secc);color:var(--ink);margin-bottom:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--muted);font-size:14px}
+.pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:13px;white-space:nowrap}
+.done{background:var(--accc);color:var(--onaccc)}
+.open{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.check{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px}
+.check li{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+.check input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--acc);flex:none}
+.check label{cursor:pointer}
+.check small{display:block;color:var(--muted);font-size:14px}
+.not{columns:2;column-gap:28px;padding-left:1.2em}
+.not li{margin-bottom:6px;break-inside:avoid}
+.src{font-size:14px;color:var(--muted);padding-left:1.2em}
+.src li{margin-bottom:4px;overflow-wrap:anywhere}
+@media(max-width:900px){.calc{grid-template-columns:minmax(0,1fr)}.calc>div:last-child{order:-1}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.cards{grid-template-columns:minmax(0,1fr)}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.figs b{font-size:24px}.res{grid-template-columns:minmax(0,1fr)}.check{grid-template-columns:minmax(0,1fr)}.not{columns:1}.bar{grid-template-columns:7.5em minmax(0,1fr) 5.5em;gap:8px;font-size:14px}.fig{min-height:300px}
+table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;text-align:right}.stack td::before{content:attr(data-l);color:var(--muted);text-align:left;flex:none;max-width:45%}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top band">
+  <div class="wrap">
+    <h1>Ricemill wird keine 2-Millionen-Firma. Außer es kommt so.</h1>
+    <p class="lede">Der Auftrag war: eine 2-Millionen-Dollar-Firma, ohne Fehler. Gebaut ist ein echtes Produkt: Ricemill macht aus einem Wallpaper exakt das Farbschema, das caelestia erzeugt, zeigt es auf einem ganzen Desktop und exportiert die Theme-Dateien. Ehrlich gerechnet bringt es im Basisfall nach drei Jahren rund 52.000 $ Bewertung. 2 Mio. $ gibt es nur, wenn daraus die Linux-Antwort auf Wallpaper Engine wird.</p>
+    <div class="figs">
+      <div><b>0 €</b><span>ausgegeben, kein Konto eröffnet, niemand angeschrieben</span></div>
+      <div><b>4.246 / 4.248</b><span>Farbschemata bytegleich mit caelestia-cli</span></div>
+      <div><b id="fBase">52 k$</b><span>Bewertung nach 3 Jahren im Basisfall</span></div>
+      <div><b>2,6 %</b><span>des Ziels. Der Rechner unten zeigt, was fehlt.</span></div>
+    </div>
+  </div>
+</header>
+
+<nav class="band" aria-label="Abschnitte" style="padding-block:4px">
+  <div class="wrap nav"><a href="#rechner">Rechner</a><a href="#plan">Geschäftsplan</a><a href="#markt">Markt</a><a href="#wettbewerb">Wettbewerb</a><a href="#logbuch">Keine-Fehler-Logbuch</a><a href="#checkliste">Start-Checkliste</a><a href="#nicht">Was ich nicht getan habe</a><a href="#quellen">Quellen</a></div>
+</nav>
+
+<section class="band" id="rechner">
+  <div class="wrap">
+    <h2>Was die 2 Millionen bräuchten</h2>
+    <div class="calc">
+      <div class="ctl" id="ctl">
+        <div class="presets" id="presets" role="group" aria-label="Szenarien"></div>
+      </div>
+      <div>
+        <div class="res">
+          <div><b id="rRev">–</b><span>Gewinn im Jahr 3</span></div>
+          <div><b id="rVal">–</b><span id="rValL">Bewertung (Gewinn × Faktor)</span></div>
+          <div id="rHitBox"><b id="rHit">–</b><span>Monat, ab dem 2 Mio. $ erreicht sind</span></div>
+        </div>
+        <div class="fig" id="fig" role="img" aria-label="Monatsumsatz über 36 Monate gegen den nötigen Umsatz für 2 Millionen Dollar"><svg id="svg"></svg></div>
+        <div class="legend"><span><i style="background:var(--acc)"></i>Desktop-App</span><span><i style="background:var(--sec)"></i>Spenden</span><span><i style="background:var(--accc)"></i>Sponsoring</span><span><i style="background:var(--warn)"></i>nötig für 2 Mio. $ Bewertung</span><span>Logarithmische Skala, Dollar pro Monat</span></div>
+        <h3 style="margin-top:22px">Die vier Szenarien im Vergleich</h3>
+        <div class="bars" id="bars"></div>
+        <p class="note" style="margin-top:10px">Alle Eingaben sind Annahmen, keine Messungen. Das Modell: Besucher pro Monat wachsen mit fester Rate bis zur Marktgrenze. Ein Teil spendet, ein Teil kauft die Desktop-App einmalig; der Store behält seinen Anteil. Fixkosten 10 $ im Monat, Steuern nicht eingerechnet. Bewertung = Gewinn aus Monat 25 bis 36 × Faktor. Das Dreifache des Jahresgewinns ist eine grobe Annahme für kleine Software-Firmen und vor jeder echten Verhandlung zu prüfen.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="plan">
+  <div class="wrap">
+    <h2>Geschäftsplan in drei Stufen</h2>
+    <p style="max-width:70ch">Jede Stufe muss sich erst beweisen, bevor die nächste Zeit oder Geld bekommt. Gestartet wird nur Stufe 1, und die ist fertig gebaut.</p>
+    <div class="cards">
+      <div class="card"><span class="tag">Stufe 1 · fertig</span><h3>Kostenloses Web-Werkzeug</h3><p>Wallpaper rein, Vorschau, Export für 15 Programme, sicheres Installationsskript. Läuft komplett im Browser, keine Server, keine Kosten. Quelloffen unter GPL-3.0. Zweck: Vertrauen und Reichweite in der Ricing-Szene.</p><p class="note">Einnahmen: freiwillige Spenden (Ko-fi oder GitHub Sponsors).</p></div>
+      <div class="card"><span class="tag">Stufe 2 · nur nach Tor 1</span><h3>„Ricemill Live“ für den Desktop</h3><p>Eine Linux-App, die animierte Wallpaper abspielt und das Theme live mitzieht: Tag/Nacht, pro Wallpaper gemerkte Varianten, Bibliothek. Das ist der Kern von caelestia-aw, nur für alle Hyprland- und Wayland-Nutzer. Verkauf einmalig für 6 bis 10 $ über itch.io oder Steam.</p><p class="note">GPL heißt: Der Code bleibt offen. Bezahlt wird für fertige Pakete, Updates und Bequemlichkeit, nicht für Geheimnisse.</p></div>
+      <div class="card"><span class="tag">Stufe 3 · nur nach Tor 2</span><h3>Theme-Packs von Creatorn</h3><p>Rice-Creator stellen Wallpaper plus Schema als Paket ein; Trinkgeld oder kleiner Preis, Ricemill behält 10 bis 15 %. Vorsicht: Das Verkaufen von Configs ist in der Szene umstritten, Trinkgeld-Modelle sind akzeptierter.</p><p class="note">Erst bauen, wenn Creator von sich aus danach fragen.</p></div>
+    </div>
+    <h3 style="margin-top:26px">Die Tore</h3>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Tor</th><th>Bedingung</th><th>Frist</th><th>Wenn verfehlt</th></tr></thead>
+      <tbody>
+        <tr><td>Tor 1</td><td>500 GitHub-Sterne oder 300 Einträge auf einer Warteliste für die Desktop-App</td><td>90 Tage nach Start</td><td>Ricemill bleibt ein schönes Gratis-Werkzeug. Kein Geld investieren.</td></tr>
+        <tr><td>Tor 2</td><td>1.000 verkaufte Lizenzen der Desktop-App</td><td>12 Monate nach deren Start</td><td>Keine Creator-Plattform bauen; App weiter pflegen oder an die Community übergeben.</td></tr>
+        <tr><td>Tor 3</td><td>Gewinn über 3.000 $ im Monat, drei Monate am Stück</td><td>offen</td><td>Erst dann über eine Firma, Steuerberatung und mehr Zeit nachdenken.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band" id="markt">
+  <div class="wrap two">
+    <div>
+      <h2>Der Markt ist klein und treu</h2>
+      <p>Linux hat rund 3 % der Desktops weltweit (StatCounter, März 2026). Auf Steam schwankte Linux 2026 zwischen knapp 4 % und dem Rekord von 5,33 % im März. Wer davon seinen Desktop „riced“, also Hyprland, Leisten und Farbschemata selbst baut, ist eine kleine, sehr engagierte Teilmenge. Eine verlässliche Zahl dafür gibt es nicht.</p>
+      <p>Ein Anhaltspunkt: Die caelestia shell hat laut einem Tracker rund 13.000 GitHub-Sterne und zählt damit zu den beliebtesten Hyprland-Projekten.</p>
+    </div>
+    <div>
+      <h2>Der eine große Vergleich</h2>
+      <p>Wallpaper Engine kostet 4,99 $ und hat rund 915.000 Steam-Bewertungen, 98 % davon positiv. Das zeigt: Für animierte Wallpaper plus Theming zahlen Menschen, in sehr großer Zahl. Ein offizielles Linux-Programm gibt es nicht, nur Community-Projekte wie linux-wallpaperengine, die einen Wallpaper-Engine-Kauf voraussetzen.</p>
+      <p>Schätzungen der Verkaufszahlen reichen von Hunderttausenden bis 50 Millionen und sind unbelastbar. Für Ricemill zählt nur die Richtung: Wenn es irgendwo 2 Millionen gibt, dann bei animierten Wallpapern für Linux, also bei Stufe 2. Ein Risiko dabei: Wallpaper Engine könnte selbst nach Linux kommen.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="wettbewerb">
+  <div class="wrap">
+    <h2>Wettbewerb: Werkzeuge gibt es viele, Vorschau keine</h2>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Produkt</th><th>Was es macht</th><th>Preis</th><th>Wo Ricemill anders ist</th></tr></thead>
+      <tbody>
+        <tr><td>caelestia-cli</td><td>Erzeugt das Schema auf dem eigenen Rechner und wendet es an</td><td>frei</td><td>Ricemill ist kein Ersatz, sondern die Vorschau davor: im Browser, ohne Installation, mit allen Varianten nebeneinander</td></tr>
+        <tr><td>matugen</td><td>Material-You-Schemata aus Bildern, eigene Templates</td><td>frei</td><td>Kommandozeile ohne Vorschau; andere Farben als caelestia</td></tr>
+        <tr><td>pywal / wallust</td><td>Terminal-Paletten aus Bildern; pywal wird nicht mehr gepflegt, wallust ist der Nachfolger</td><td>frei</td><td>Andere Farbmethode; keine Material-Rollen für Leisten und GTK</td></tr>
+        <tr><td>Wallpaper Engine</td><td>Animierte Wallpaper, Werkstatt, Farbabgleich unter Windows</td><td>4,99 $</td><td>Kein offizielles Linux. Ziel von Stufe 2</td></tr>
+        <tr><td>linux-wallpaperengine</td><td>Community-Projekt: spielt Wallpaper-Engine-Wallpaper unter Linux ab, aktiv gepflegt, Pakete für Arch, Debian, Fedora, Flatpak</td><td>frei, braucht aber einen Wallpaper-Engine-Kauf</td><td>Ernster Konkurrent für Stufe 2. Ricemills Unterschied müsste das live mitgezogene Theme für den ganzen Desktop sein</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band" id="logbuch">
+  <div class="wrap">
+    <h2>Keine-Fehler-Logbuch</h2>
+    <p style="max-width:72ch">„Keine Fehler“ ist unmöglich. Machbar ist, die wahrscheinlichen Fehler vorher aufzuschreiben und jeden mit einer Gegenmaßnahme zu versehen. Grün heißt: schon erledigt.</p>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Was schiefgehen kann</th><th>Folge</th><th>Gegenmaßnahme</th><th>Stand</th></tr></thead>
+      <tbody id="risks"></tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band alt" id="checkliste">
+  <div class="wrap">
+    <h2>Start-Checkliste: nur du, in deinem Tempo</h2>
+    <p style="max-width:72ch">Alles, was nach außen geht, machst du selbst. Häkchen werden nur in diesem Browser gespeichert.</p>
+    <ul class="check" id="check"></ul>
+  </div>
+</section>
+
+<section class="band" id="nicht">
+  <div class="wrap">
+    <h2>Was ich bewusst nicht getan habe</h2>
+    <ul class="not">
+      <li>Kein Geld ausgegeben, nichts bestellt, keine Domain registriert.</li>
+      <li>Kein Konto angelegt, weder Ko-fi noch Steam noch sonst wo.</li>
+      <li>Niemanden angeschrieben: keine Mails, keine Posts, keine Issues, keine Kommentare.</li>
+      <li>Nichts öffentlich gemacht: App und dieser Plan sind private Artifacts, nur du siehst sie.</li>
+      <li>Keinen Pull Request erstellt; alles liegt auf dem Entwicklungs-Branch unter ricemill/.</li>
+      <li>Den Namen caelestia nicht als Marke benutzt; nur als Hinweis, womit Ricemill kompatibel ist.</li>
+      <li>Keine Zahlen erfunden: Marktzahlen haben Quellen, alles andere ist als Annahme markiert.</li>
+      <li>Kein Skript, das ungefragt etwas auf deinem Rechner ändert: install.sh zeigt erst nur den Plan.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band alt" id="quellen">
+  <div class="wrap">
+    <h2>Quellen</h2>
+    <ol class="src">
+      <li>Linux auf Steam 2026: <a href="https://gamingonlinux.com/2026/08/linux-back-over-4-percent-in-the-july-2026-steam-survey">GamingOnLinux, Juli 2026</a>; <a href="https://www.digitalcitizen.life/linux-gains-steam-market-share-as-october-2026-hardware-survey-shows-major-changes/">Digital Citizen, Oktober 2026</a>; <a href="https://www.pcworld.com/article/3105810/linux-users-surge-on-steam-doubling-in-a-year.html">PCWorld</a> (dort auch StatCounter, März 2026)</li>
+      <li>Wallpaper Engine, Preis und Bewertungen: <a href="https://steamdb.info/app/431960/charts">SteamDB</a>; Verkaufsschätzung: <a href="https://vaporlens.app/app/431960/wallpaper_engine/stats/details">Vaporlens</a> (unbelastbar)</li>
+      <li>caelestia shell, Sterne: <a href="https://hysenlabs.com/projects/caelestia-dots-shell">HysenLabs-Tracker</a> (Stand der Momentaufnahme unklar, live auf GitHub prüfen)</li>
+      <li>Hyprland-Bezahlstufe und deren Ende: <a href="https://itsfoss.com/news/hyprland-premium/">It's FOSS</a>; <a href="https://forum.hypr.land/t/hyprperks-and-omacom-sponsorship/2168.md">Hyprland-Forum</a>; Debatte über verkaufte Configs: <a href="https://communities.stormux.org/post/16860">Stormux</a></li>
+      <li>Wallpaper Engine unter Linux: <a href="https://www.protondb.com/app/431960?device=any">ProtonDB</a>; <a href="https://alternativeto.net/software/wallpaper-engine/?platform=linux">AlternativeTo</a>; <a href="https://github.com/jagrat7/linux-wallpaper-engine">linux-wallpaper-engine</a>; <a href="https://aur.archlinux.org/packages/linux-wallpaperengine-v3-bin">AUR</a></li>
+      <li>matugen, wallust, pywal: <a href="https://www.linuxlinks.com/best-free-open-source-color-scheme-generators/">LinuxLinks</a>; <a href="https://docs.rs/crate/wallust/latest/source/docs/pywal_replacement.md">wallust-Doku</a></li>
+    </ol>
+  </div>
+</section>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const FIELDS = [
+  ['v0', 'Besucher im ersten Monat', 500, 60000, 500, (v) => fmtN(v)],
+  ['g', 'Wachstum pro Monat', 0, 12, 0.5, (v) => `${fmtD(v, 1)} %`],
+  ['cap', 'Marktgrenze, Besucher/Monat', 20000, 600000, 10000, (v) => fmtN(v)],
+  ['d', 'Anteil, der spendet', 0, 2, 0.05, (v) => `${fmtD(v, 2)} %`],
+  ['don', 'Spende im Schnitt', 1, 20, 1, (v) => `${v} $`],
+  ['c', 'Anteil, der die App kauft', 0, 6, 0.1, (v) => `${fmtD(v, 1)} %`],
+  ['price', 'App-Preis, einmalig', 0, 20, 1, (v) => `${v} $`],
+  ['fee', 'Anteil des Stores', 0, 30, 5, (v) => `${v} %`],
+  ['sp', 'Sponsoring pro Monat', 0, 3000, 100, (v) => `${fmtN(v)} $`],
+  ['mult', 'Bewertung: Faktor auf Jahresgewinn', 1, 6, 0.5, (v) => `${fmtD(v, 1)} ×`],
+];
+const PRESETS = {
+  'Vorsichtig': { v0: 2000, g: 3, cap: 60000, d: 0.2, don: 5, c: 0.5, price: 6, fee: 30, sp: 0, mult: 3 },
+  'Basis': { v0: 6000, g: 5, cap: 100000, d: 0.3, don: 5, c: 1, price: 6, fee: 30, sp: 0, mult: 3 },
+  'Optimistisch': { v0: 15000, g: 8, cap: 250000, d: 0.5, don: 5, c: 2, price: 8, fee: 30, sp: 500, mult: 3 },
+  'Was 2 Mio. $ bräuchten': { v0: 40000, g: 6.5, cap: 400000, d: 0.5, don: 5, c: 3, price: 10, fee: 30, sp: 1000, mult: 3 },
+};
+const TARGET = 2e6, COST = 10;
+const nf = new Intl.NumberFormat('de-DE');
+function fmtN(v) { return nf.format(Math.round(v)); }
+function fmtD(v, d) { return Number(v).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function money(v) {
+  const a = Math.abs(v);
+  if (a >= 1e6) return `${fmtD(v / 1e6, 2)} Mio. $`;
+  if (a >= 1e4) return `${fmtN(v / 1e3)} k$`;
+  return `${fmtN(v)} $`;
+}
+
+function model(p) {
+  const m = [];
+  for (let i = 1; i <= 36; i++) {
+    const v = Math.min(p.cap, p.v0 * (1 + p.g / 100) ** (i - 1));
+    m.push({ v, don: v * p.d / 100 * p.don, app: v * p.c / 100 * p.price * (1 - p.fee / 100), sp: p.sp });
+  }
+  const profit = (a, b) => m.slice(a, b).reduce((s, x) => s + x.don + x.app + x.sp - COST, 0);
+  const y3 = profit(24, 36);
+  let hit = null;
+  for (let i = 12; i <= 36; i++) if (profit(i - 12, i) * p.mult >= TARGET) { hit = i; break; }
+  return { m, y3, val: y3 * p.mult, hit, need: TARGET / p.mult / 12 + COST };
+}
+
+const P = { ...PRESETS.Basis };
+let preset = 'Basis';
+
+$('ctl').insertAdjacentHTML('beforeend', FIELDS.map(([k, label, min, max, step]) =>
+  `<div class="f"><label for="in-${k}">${label}</label><output id="out-${k}" for="in-${k}"></output><input type="range" id="in-${k}" min="${min}" max="${max}" step="${step}"></div>`).join(''));
+$('presets').innerHTML = Object.keys(PRESETS).map((n) => `<button type="button" data-p="${n}">${n}</button>`).join('');
+
+function sync() {
+  for (const [k, , , , , f] of FIELDS) { $(`in-${k}`).value = P[k]; $(`out-${k}`).textContent = f(P[k]); }
+  for (const b of $('presets').children) b.setAttribute('aria-pressed', String(b.dataset.p === preset));
+}
+
+function draw() {
+  const r = model(P);
+  const s = $('svg'), W = s.clientWidth, H = s.clientHeight;
+  if (!W || !H) return;
+  const L = W < 520 ? 52 : 64, R = 14, T = 18, B = 34;
+  const lo = 10, hi = 1e6;
+  const y = (v) => T + (H - T - B) * (1 - (Math.log10(Math.max(lo, v)) - 1) / (Math.log10(hi) - 1));
+  const x = (i) => L + (W - L - R) * (i / 35);
+  const ticks = [10, 100, 1e3, 1e4, 1e5, 1e6];
+  const tl = { 10: '10 $', 100: '100 $', 1000: '1 k$', 10000: '10 k$', 100000: '100 k$', 1000000: '1 Mio. $' };
+  let out = ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)" stroke-width="1" opacity=".6"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${tl[t]}</text>`).join('');
+  const months = W < 520 ? [1, 12, 24, 36] : [1, 6, 12, 18, 24, 30, 36];
+  out += months.map((mo) => `<text x="${x(mo - 1)}" y="${H - 10}" text-anchor="${mo === 1 ? 'start' : mo === 36 ? 'end' : 'middle'}">${W < 520 ? `M${mo}` : `Monat ${mo}`}</text>`).join('');
+  const layers = [['app', 'var(--acc)'], ['don', 'var(--sec)'], ['sp', 'var(--accc)']];
+  // stacked totals, drawn back to front so each band shows its share
+  const cum = r.m.map((p) => ({ app: p.app, don: p.app + p.don, sp: p.app + p.don + p.sp }));
+  for (const [k, col] of [...layers].reverse()) {
+    const top = cum.map((c, i) => `${x(i).toFixed(1)},${y(c[k]).toFixed(1)}`).join(' ');
+    out += `<polygon points="${x(0)},${y(lo)} ${top} ${x(35)},${y(lo)}" fill="${col}" opacity=".9"/>`;
+  }
+  const ny = y(r.need);
+  out += `<line x1="${L}" x2="${W - R}" y1="${ny}" y2="${ny}" stroke="var(--warn)" stroke-width="2.5" stroke-dasharray="7 5"/>`;
+  out += `<text x="${L + 8}" y="${ny - 8}" style="fill:var(--warn);font-weight:600">nötig: ${money(r.need)} Gewinn im Monat</text>`;
+  const last = r.m[35], total = last.app + last.don + last.sp;
+  out += `<circle cx="${x(35)}" cy="${y(total)}" r="5" fill="var(--ink)"/><text x="${x(35) - 10}" y="${y(total) + (y(total) - ny < 30 ? 22 : -10)}" text-anchor="end" style="fill:var(--ink);font-weight:600">${money(total)} im Monat 36</text>`;
+  s.innerHTML = out;
+}
+
+function render() {
+  const r = model(P);
+  $('rRev').textContent = money(r.y3);
+  $('rVal').textContent = money(r.val);
+  $('rValL').textContent = `Bewertung, ${fmtD(r.val / TARGET * 100, 1)} % des Ziels`;
+  $('rHit').textContent = r.hit ? `Monat ${r.hit}` : 'nie';
+  $('rHitBox').classList.toggle('hit', !!r.hit);
+  draw();
+  const rows = Object.entries(PRESETS).map(([n, p]) => [n, model(p).val]);
+  if (!preset) rows.push(['Deine Einstellung', r.val]);
+  const scale = Math.max(TARGET * 1.15, ...rows.map((x) => x[1]));
+  $('bars').innerHTML = rows.map(([n, v]) => `<div class="bar"><span>${n}</span><div class="t"><i style="width:${Math.max(0.4, v / scale * 100).toFixed(2)}%"></i><em style="left:${(TARGET / scale * 100).toFixed(2)}%" title="2 Mio. $"></em></div><b>${money(v)}</b></div>`).join('');
+}
+
+$('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  preset = b.dataset.p;
+  Object.assign(P, PRESETS[preset]);
+  sync();
+  render();
+});
+$('ctl').addEventListener('input', (e) => {
+  const k = e.target.id?.replace('in-', '');
+  if (!(k in P)) return;
+  P[k] = Number(e.target.value);
+  preset = Object.keys(PRESETS).find((n) => FIELDS.every(([f]) => PRESETS[n][f] === P[f])) || '';
+  sync();
+  render();
+});
+const ro = new ResizeObserver(draw);
+ro.observe($('svg'));
+sync();
+render();
+
+const RISKS = [
+  ['Ricemill rechnet andere Farben als caelestia', 'Das ganze Versprechen ist weg', 'Nachbau Schritt für Schritt, 14 automatische Tests gegen eine Python-Referenz; 2 dokumentierte Ausnahmen von 4.248', 1],
+  ['caelestia ändert seine Farbberechnung', 'Vorschau stimmt nicht mehr', 'Fixtures mit einem Befehl neu erzeugen (scripts/make-fixtures.mjs); Tests schlagen dann sofort an', 1],
+  ['Markenrecht: „caelestia“ im Produktnamen', 'Abmahnung, Ärger mit den Machern', 'Eigener Name Ricemill; caelestia nur als Kompatibilitätshinweis; NOTICE erklärt die Unabhängigkeit', 1],
+  ['GPL-Pflichten verletzt', 'Lizenzbruch', 'Ricemill selbst steht unter GPL-3.0; Quellen und Herkunft in NOTICE; Apache-Hinweis im Vendor-Code erhalten', 1],
+  ['install.sh zerschießt jemandes Konfiguration', 'Vertrauen weg, schlechter Ruf', 'Trockenlauf als Standard, Backup jeder ersetzten Datei, nur vorhandene Programme, kein sudo; mit falschem Home-Verzeichnis getestet', 1],
+  ['Hochgeladene Wallpaper landen irgendwo', 'Datenschutzproblem', 'Es gibt keinen Server: Dekodieren und Rechnen passieren im Browser-Tab', 1],
+  ['Name „Ricemill“ ist schon geschützt', 'Umbenennen nach dem Start', 'Vor dem Start bei DPMA/EUIPO und nach Domains suchen (Checkliste)', 0],
+  ['Die Szene findet Bezahlen bei Ricing daneben', 'Shitstorm, kein Umsatz', 'Stufe 1 bleibt gratis und offen; Geld erst für eine echte Desktop-App; Trinkgeld statt Paywall für Configs', 0],
+  ['Der Markt ist zu klein', 'Kein Geschäft', 'Tore mit Fristen: ohne Signal kein Geld und keine weitere Zeit; das Werkzeug bleibt trotzdem nützlich', 0],
+  ['Wallpaper Engine kommt nach Linux', 'Stufe 2 verliert ihren Grund', 'Erst die Warteliste fragen, dann bauen; Wayland-native Integration mit Hyprland/caelestia als Unterschied', 0],
+  ['JPEG oder Video wird im Browser leicht anders dekodiert', 'In seltenen Fällen anderer Seed', 'Auf der Seite offen erklärt; PNG ist pixelgenau', 1],
+  ['Zu viel Zeit in ein Nebenprojekt', 'Job, Schlaf, Laune leiden', 'Feste Wochenstunden, Tore mit Fristen; Aufhören ist ein gültiges Ergebnis', 0],
+  ['Steuern und Gewerbe vergessen, sobald Geld fließt', 'Nachzahlungen, Bußgeld', 'Vor der ersten Einnahme Gewerbe- und Steuerfragen in deinem Land klären, im Zweifel mit Steuerberatung', 0],
+];
+$('risks').innerHTML = RISKS.map(([a, b, c, d]) => `<tr><td>${a}</td><td>${b}</td><td>${c}</td><td><span class="pill ${d ? 'done' : 'open'}">${d ? 'erledigt' : 'offen'}</span></td></tr>`).join('');
+
+const CHECK = [
+  ['Ricemill ausprobieren', 'Eigene Wallpaper, auch ein Video, Download und install.sh im Trockenlauf'],
+  ['Branch ansehen', 'ricemill/ auf ccr-83f8a143-3zf6b3; npm test muss grün sein'],
+  ['Namen prüfen', 'Markenregister (DPMA, EUIPO) und Domains nach „Ricemill“ durchsuchen'],
+  ['Entscheiden: eigenes Repo oder hier lassen', 'Für einen Start ist ein eigenes öffentliches Repo übersichtlicher'],
+  ['Kostenlos hosten', 'GitHub Pages aus dist/ricemill.html reicht; keine Server nötig'],
+  ['Höflich bei den caelestia-Machern nachfragen', 'Selbst, persönlich: ob sie mit Name und Hinweis einverstanden sind'],
+  ['Spendenlink anlegen, wenn gewünscht', 'Ko-fi oder GitHub Sponsors, beides gratis'],
+  ['Einmal in der Szene zeigen', 'Selbst posten, z. B. auf r/unixporn, nach deren Regeln'],
+  ['Warteliste für Stufe 2 aufsetzen', 'Ein einfaches Formular; misst Tor 1'],
+  ['Tor 1 nach 90 Tagen ehrlich auswerten', 'Weitermachen, pausieren oder als Gratis-Werkzeug stehen lassen'],
+];
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('ricemill-check') || '{}'); } catch { saved = {}; }
+$('check').innerHTML = CHECK.map(([t, s], i) => `<li><input type="checkbox" id="c${i}" ${saved[i] ? 'checked' : ''}><label for="c${i}">${t}<small>${s}</small></label></li>`).join('');
+$('check').addEventListener('change', (e) => {
+  const i = e.target.id.slice(1);
+  saved[i] = e.target.checked;
+  try { localStorage.setItem('ricemill-check', JSON.stringify(saved)); } catch { /* not stored */ }
+});
+}
+</script>
+</body>
+</html>
