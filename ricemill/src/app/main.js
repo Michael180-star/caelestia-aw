@@ -29,7 +29,14 @@ try {
   if (['default', 'hard'].includes(saved.flavour)) S.flavour = saved.flavour;
 } catch { /* storage unavailable: defaults are fine */ }
 
-const downloadsReady = window.claude?.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
+// Inside claude.ai the page saves files through the host's `downloads` capability;
+// opened as a plain file it falls back to an <a download> link.
+let downloadsP = null;
+const downloadsCap = () => {
+  if (!downloadsP && window.claude?.use) downloadsP = window.claude.use('downloads').catch(() => null);
+  return downloadsP ?? Promise.resolve(null);
+};
+downloadsCap();
 
 // ---------- desktop ----------
 const screen = $('screen');
@@ -343,7 +350,7 @@ async function download() {
   const n = baseName();
   const data = zip(bundle().map((f) => ({ ...f, path: `${n}/${f.path}` })));
   const filename = `${n}.zip`;
-  const downloads = await downloadsReady;
+  const downloads = await downloadsCap();
   if (downloads) {
     try {
       await downloads.save({ filename, data: new Blob([data], { type: 'application/zip' }) });
