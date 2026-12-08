@@ -1,0 +1,28 @@
+Ricemill
+Licensed under the GNU General Public License v3.0 only (see LICENSE).
+
+This project includes or is derived from:
+
+1. caelestia-cli (https://github.com/caelestia-dots/cli), GPL-3.0.
+   - src/templates/* are caelestia-cli's theme templates, unchanged.
+   - src/engine/scheme.js and src/engine/image.js port the algorithms of
+     caelestia-cli's utils/material (generator, score) and utils/colourfulness.
+   - src/app/export.js reproduces the output formats of utils/theme.py.
+
+2. materialyoucolor-python (https://github.com/T-Dynamos/materialyoucolor-python), MIT.
+   - src/engine/quantize.js ports its C++ quantizer (Wu + WSMeans).
+
+3. Material Color Utilities (https://github.com/material-foundation/material-color-utilities),
+   Copyright Google LLC, Apache License 2.0.
+   - vendor/material-color-utilities.js is a bundle of its TypeScript sources at
+     commit fac5217ed82f8e9674d4b23e590afd33862fcd2b with two documented patches
+     (see scripts/vendor-mcu.mjs). The Apache-2.0 header is kept in the file.
+
+4. stb_image (https://github.com/nothings/stb), public domain / MIT, and
+   libjpeg-turbo (https://libjpeg-turbo.org), IJG/BSD-style licences.
+   - src/engine/jpeg.js reimplements the arithmetic of their JPEG encoder and
+     decoder paths; no code is copied verbatim.
+
+Trademarks: "caelestia" is the name of the caelestia-dots project. Ricemill is
+an independent project, not made by, endorsed by or affiliated with it. The
+name is used only to say what Ricemill is compatible with.

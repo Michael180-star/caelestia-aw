@@ -211,17 +211,24 @@ export function modeFor(rgba, width, height) {
 }
 
 /**
- * Full analysis of a decoded wallpaper frame.
- * @returns {{seed: Hct, seedHex: string, variant: string, mode: string, thumb: object}}
+ * Full analysis of a decoded wallpaper frame, plus the intermediate values the
+ * app shows (thumbnail after the JPEG round trip, quantized palette, and the
+ * colourfulness and tone that picked the variant and mode).
  */
 export function analyse(rgba, width, height) {
   const thumb = caelestiaThumbnail(rgba, width, height);
-  const seed = seedFromThumbnail(thumb);
+  const quantized = quantizeCelebi(rgbaToArgb(thumb.rgba), 128);
+  const seed = scorePrimary(quantized);
+  const avg = averageColour(thumb.rgba, thumb.width, thumb.height);
+  const tone = Hct.fromInt(argbFromRgb(...avg)).tone;
   return {
     seed,
     seedHex: (seed.toInt() >>> 0).toString(16).slice(2),
     variant: variantFor(thumb.rgba),
-    mode: modeFor(thumb.rgba, thumb.width, thumb.height),
+    mode: tone > 60 ? 'light' : 'dark',
     thumb,
+    quantized,
+    colourfulness: colourfulness(thumb.rgba),
+    tone,
   };
 }

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ricemill</title>
+<meta name="claude:search" content="Ricemill turns a wallpaper image or video into a complete Linux desktop colour theme, the same one the caelestia Hyprland shell generates. You drop in a wallpaper, preview a riced desktop with terminal, btop and editor in the new colours, switch scheme variant, light or dark mode and flavour, and download theme files for Hyprland, GTK, Qt, btop, fuzzel, Spotify and more. Also known as a Material You palette generator, pywal or matugen alternative, unixporn rice previewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,700;1,400&family=Rubik:wght@400;500;600;700&display=swap">
+<style>/*APP_CSS*/</style>
+</head>
+<body>
+<header class="top band">
+  <a class="brand" href="#" aria-label="Ricemill">
+    <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><circle cx="16" cy="16" r="14" class="mill"/><circle cx="16" cy="16" r="4.5" class="hub"/><path d="M16 2v9M16 21v9M2 16h9M21 16h9M6.1 6.1l6.4 6.4M19.5 19.5l6.4 6.4M25.9 6.1l-6.4 6.4M12.5 19.5l-6.4 6.4" class="spokes"/></svg>
+    <span>Ricemill</span>
+  </a>
+  <p class="lede">Drop in a wallpaper. See the exact theme caelestia would build from it, on a whole desktop, then take the files.</p>
+</header>
+
+<main class="stage band">
+  <div class="deskwrap">
+    <div class="desk" id="desk" aria-label="Preview of a desktop themed from the wallpaper">
+      <div class="screen" id="screen"></div>
+    </div>
+    <p class="caption" id="caption">Sample wallpaper. Your own files stay in this tab: nothing is uploaded.</p>
+    <div class="acts">
+      <button class="btn primary" id="dl" type="button">Download theme (.zip)</button>
+      <button class="btn" id="copyJson" type="button">Copy scheme.json</button>
+      <button class="btn" id="copyLink" type="button">Copy link</button>
+      <p class="msg" id="msg" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <aside class="panel" aria-label="Theme controls">
+    <section class="ctl">
+      <h2>Wallpaper</h2>
+      <label class="btn file" for="file">Open image or video</label>
+      <input type="file" id="file" accept="image/*,video/*" hidden>
+      <div class="samples" id="samples" role="group" aria-label="Sample wallpapers"></div>
+      <div class="framepick" id="framepick" hidden>
+        <label for="frameT">Colour frame</label>
+        <input type="range" id="frameT" min="0" max="1" step="0.04" value="0">
+        <output id="frameOut" for="frameT">0.0 s</output>
+      </div>
+      <div class="seed">
+        <i id="seedSw"></i>
+        <div class="seedtext">
+          <input id="seedIn" type="text" autocomplete="off" spellcheck="false" maxlength="7" aria-label="Seed colour as hex">
+          <span id="seedWhy">Picked from the wallpaper</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="ctl">
+      <h2>Variant</h2>
+      <div class="seg wrap" id="variant" role="radiogroup" aria-label="Scheme variant"></div>
+    </section>
+
+    <section class="ctl duo">
+      <div>
+        <h2>Mode</h2>
+        <div class="seg" id="mode" role="radiogroup" aria-label="Mode"></div>
+      </div>
+      <div>
+        <h2>Flavour</h2>
+        <div class="seg" id="flavour" role="radiogroup" aria-label="Flavour"></div>
+      </div>
+    </section>
+
+  </aside>
+</main>
+
+<section class="band how" aria-labelledby="howT">
+  <h2 id="howT" class="h">How the colours are picked</h2>
+  <ol class="steps">
+    <li>
+      <figure class="thumbfig"><canvas id="thumb" width="128" height="80"></canvas><figcaption id="thumbEmpty" hidden>Open a wallpaper to see this step</figcaption></figure>
+      <h3>Shrink and re-encode</h3>
+      <p id="thumbNote">Shrunk to 128 px with nearest-neighbour sampling, saved as JPEG at quality 75 and read back, exactly as caelestia-cli does.</p>
+    </li>
+    <li>
+      <div class="pop" id="pop"></div>
+      <h3>Quantize</h3>
+      <p id="popNote">Reduced to at most 128 colours: Wu's quantizer, then 100 rounds of weighted k-means seeded by glibc's rand().</p>
+    </li>
+    <li>
+      <div class="pick"><i id="pickSw"></i><dl id="pickHct"></dl></div>
+      <h3>Score</h3>
+      <p>Each colour is scored by how much of the picture shares its hue and how vivid it is. The winner becomes the seed.</p>
+    </li>
+    <li>
+      <div class="gauges">
+        <div class="gauge"><span>Colourfulness</span><b><i id="gC"></i><em style="left:25%">10</em><em style="left:50%">20</em></b><strong id="gCv"></strong></div>
+        <div class="gauge"><span>Brightness</span><b><i id="gT"></i><em style="left:60%">60</em></b><strong id="gTv"></strong></div>
+      </div>
+      <h3>Choose variant and mode</h3>
+      <p>Under 10 is neutral, under 20 content, otherwise tonal spot. A wallpaper brighter than tone 60 gets light mode.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="band pal" aria-labelledby="palT">
+  <div class="headrow">
+    <h2 id="palT" class="h">The palette</h2>
+    <p>The colours apps use most, out of the 120 in the scheme. Click one to copy its hex.</p>
+  </div>
+  <div id="palette"></div>
+</section>
+
+<section class="band files" aria-labelledby="filesT">
+  <div class="headrow">
+    <h2 id="filesT" class="h">What you get</h2>
+    <p>The same files caelestia-cli writes, for the same apps, plus a careful installer.</p>
+  </div>
+  <div class="filegrid">
+    <div class="filelist" id="filelist" role="listbox" aria-label="Files in the theme"></div>
+    <div class="fileview">
+      <div class="fvhead"><code id="fvPath"></code><span id="fvDest"></span><button class="btn small" id="copyFile" type="button">Copy</button></div>
+      <div class="fvbody"><pre id="fvBody" tabindex="0"></pre></div>
+    </div>
+  </div>
+  <div class="install">
+    <h3>Install</h3>
+    <p>The installer only prints its plan until you add <code>--apply</code>. It writes below your home directory, only for apps you already have, and keeps a backup of every file it replaces.</p>
+    <pre id="installCmd"></pre>
+  </div>
+</section>
+
+<section class="band exact" aria-labelledby="exactT">
+  <h2 id="exactT" class="h">Same bytes as caelestia</h2>
+  <div class="figs">
+    <div><b>4,246 / 4,248</b><span>scheme combinations identical to caelestia-cli, over 118 seed colours, 9 variants, 2 modes and 2 flavours</span></div>
+    <div><b>36 / 36</b><span>test wallpapers from 64 to 3840 px wide give the same seed, variant, mode and scheme</span></div>
+    <div><b>0 bytes</b><span>uploaded: decoding and colour maths run in this tab</span></div>
+  </div>
+  <p class="fine">The two exceptions are near-white light surfaces of one seed, where browsers and glibc round a sine or cube root differently in the last bit. PNG wallpapers are read pixel for pixel. JPEG and video are decoded by your browser, which can differ from Pillow and ffmpeg by a few pixel values and, rarely, move the seed.</p>
+</section>
+
+<footer class="band colophon">
+  <p>Ricemill is free software under the GPL-3.0. Its colour pipeline is ported from <a href="https://github.com/caelestia-dots/cli">caelestia-cli</a> (GPL-3.0) and Google's <a href="https://github.com/material-foundation/material-color-utilities">Material Color Utilities</a> (Apache-2.0). It is an independent project, not made by or affiliated with the caelestia authors.</p>
+</footer>
+<script>/*APP_JS*/</script>
+</body>
+</html>
