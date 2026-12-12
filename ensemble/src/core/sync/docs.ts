@@ -1,0 +1,120 @@
+import type { State } from '../store'
+import type { Account, AccountUsage, Device, Job, Message, Output, Routine, Settings, Task, Thread } from '../types'
+import { dayKey } from '../time'
+import { mergeById, mergeLines, mergeRecords, mergeUsage } from './merge'
+
+export const MEMORY_PREFIX = 'memory:'
+
+export const paths = {
+  threads: '/threads.json',
+  routines: '/routines.json',
+  outputs: '/outputs.json',
+  accounts: '/accounts.json',
+  settings: '/settings.json',
+  messages: (threadId: string, at: number) => `/messages/${threadId}/${dayKey(at)}.json`,
+  task: (id: string) => `/tasks/${id}.json`,
+  device: (id: string) => `/devices/${id}.json`,
+  relay: (id: string) => `/relay/${id}.json`,
+  memory: (path: string) => `${MEMORY_PREFIX}${path}`,
+}
+
+const SHARED_SETTINGS = [
+  'name',
+  'address',
+  'language',
+  'model',
+  'effort',
+  'instructions',
+  'tone',
+  'length',
+  'proactivity',
+  'quietFrom',
+  'quietTo',
+  'pauseAll',
+  'rules',
+  'webTools',
+  'distribution',
+  'taskBudgetUsd',
+  'routineBudgetUsd',
+  'notify',
+  'timezone',
+  'onboarded',
+  'updatedAt',
+] as const satisfies readonly (keyof Settings)[]
+
+type SharedSettings = Pick<Settings, (typeof SHARED_SETTINGS)[number]>
+
+interface AccountsDoc {
+  accounts: Account[]
+  usage: Record<string, AccountUsage>
+}
+
+const values = <T>(r: Record<string, T>) => Object.values(r)
+
+export function buildDoc(path: string, s: State): string | null {
+  if (path.startsWith(MEMORY_PREFIX)) return s.memory[path.slice(MEMORY_PREFIX.length)]?.content ?? null
+  const json = (v: unknown) => JSON.stringify(v)
+  if (path === paths.threads) return json(values(s.threads))
+  if (path === paths.routines) return json(values(s.routines))
+  if (path === paths.outputs) return json(values(s.outputs))
+  if (path === paths.accounts) return json({ accounts: s.accounts, usage: s.usage } satisfies AccountsDoc)
+  if (path === paths.settings) return json(Object.fromEntries(SHARED_SETTINGS.map((k) => [k, s.settings[k]])))
+  const parts = path.split('/')
+  if (parts[1] === 'messages') {
+    const [threadId, day] = [parts[2], parts[3].replace('.json', '')]
+    return json(values(s.messages).filter((m) => m.threadId === threadId && dayKey(m.createdAt) === day))
+  }
+  if (parts[1] === 'tasks') {
+    const task = s.tasks[parts[2].replace('.json', '')]
+    return task ? json(task) : null
+  }
+  if (parts[1] === 'devices') {
+    const device = s.devices[parts[2].replace('.json', '')]
+    return device ? json(device) : null
+  }
+  if (parts[1] === 'relay') {
+    const job = s.jobs[parts[2].replace('.json', '')]
+    return job ? json(job) : null
+  }
+  return null
+}
+
+export function applyDoc(path: string, content: string, s: State): Partial<State> {
+  if (path.startsWith(MEMORY_PREFIX)) {
+    const docPath = path.slice(MEMORY_PREFIX.length)
+    const local = s.memory[docPath]
+    const dirty = s.dirty.includes(path)
+    const merged = local && dirty ? mergeLines(local.content, content) : content
+    return { memory: { ...s.memory, [docPath]: { path: docPath, content: merged, updatedAt: Date.now() } } }
+  }
+  const data = JSON.parse(content) as unknown
+  if (path === paths.threads) return { threads: mergeById(s.threads, data as Thread[]) }
+  if (path === paths.routines) return { routines: mergeById(s.routines, data as Routine[]) }
+  if (path === paths.outputs) return { outputs: mergeById(s.outputs, data as Output[]) }
+  if (path === paths.accounts) {
+    const doc = data as AccountsDoc
+    const usage = { ...s.usage }
+    for (const [id, u] of Object.entries(doc.usage)) usage[id] = mergeUsage(usage[id], u)
+    return { accounts: mergeRecords(s.accounts, doc.accounts), usage }
+  }
+  if (path === paths.settings) {
+    const remote = data as SharedSettings
+    return remote.updatedAt > s.settings.updatedAt ? { settings: { ...s.settings, ...remote } } : {}
+  }
+  const kind = path.split('/')[1]
+  if (kind === 'messages') return { messages: mergeById(s.messages, data as Message[]) }
+  if (kind === 'tasks') return { tasks: mergeById(s.tasks, [data as Task]) }
+  if (kind === 'devices') {
+    const device = data as Device
+    return device.id === s.deviceId ? {} : { devices: { ...s.devices, [device.id]: device } }
+  }
+  if (kind === 'relay') {
+    const job = data as Job
+    return s.jobs[job.id] ? {} : { jobs: { ...s.jobs, [job.id]: job } }
+  }
+  return {}
+}
+
+export function isMemoryPath(path: string): boolean {
+  return path.startsWith(MEMORY_PREFIX)
+}

@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import { availability, pickAccount, type PickOptions } from './accounts'
+import { account, usage } from './testkit'
+
+const now = new Date('2026-12-11T10:00:00').getTime()
+const hour = 3_600_000
+const opts = (over: Partial<PickOptions> = {}): PickOptions => ({
+  engine: 'local',
+  now,
+  distribution: 'subscriptions-first',
+  hasSecret: () => true,
+  recentRuns: {},
+  ...over,
+})
+
+describe('availability', () => {
+  it('weekly reserve blocks at 100 - reservePct', () => {
+    const a = account({ id: 'max', weeklyReservePct: 10 })
+    const resetsAt = now + 48 * hour
+    expect(availability(a, usage({ weekly: { utilization: 90, resetsAt } }), 'local', now, true)).toEqual({
+      ok: false,
+      reason: 'weekly-reserve',
+      until: resetsAt,
+    })
+    expect(availability(a, usage({ weekly: { utilization: 89.9, resetsAt } }), 'local', now, true).ok).toBe(true)
+  })
+
+  it('weekly block ends once the window has reset', () => {
+    const a = account({ id: 'max' })
+    expect(availability(a, usage({ weekly: { utilization: 100, resetsAt: now - 1 } }), 'local', now, true).ok).toBe(true)
+  })
+
+  it('five-hour block lifts after resetsAt', () => {
+    const a = account({ id: 'pro' })
+    expect(availability(a, usage({ blockedUntil: now + hour }), 'local', now, true)).toMatchObject({ reason: 'limit', until: now + hour })
+    expect(availability(a, usage({ blockedUntil: now - 1 }), 'local', now, true).ok).toBe(true)
+    expect(availability(a, usage({ fiveHour: { utilization: 100, resetsAt: now + hour } }), 'local', now, true).reason).toBe('limit')
+  })
+
+  it('api daily budget blocks until next local midnight', () => {
+    const a = account({ id: 'key', kind: 'api', dailyBudgetUsd: 5 })
+    const av = availability(a, usage({ day: '2026-12-11', dayUsd: 5 }), 'cloud', now, true)
+    expect(av).toEqual({ ok: false, reason: 'daily-budget', until: new Date('2026-12-12T00:00:00').getTime() })
+    expect(availability(a, usage({ day: '2026-12-10', dayUsd: 50 }), 'cloud', now, true).ok).toBe(true)
+  })
+
+  it('monthly budget blocks until first of next month', () => {
+    const a = account({ id: 'key', kind: 'api', monthlyBudgetUsd: 40 })
+    const av = availability(a, usage({ month: '2026-12', monthUsd: 41 }), 'cloud', now, true)
+    expect(av).toEqual({ ok: false, reason: 'monthly-budget', until: new Date('2027-01-01T00:00:00').getTime() })
+  })
+
+  it('existingLogin subscription needs no secret', () => {
+    expect(availability(account({ id: 'pc', existingLogin: true }), undefined, 'local', now, false).ok).toBe(true)
+    expect(availability(account({ id: 'tok' }), undefined, 'local', now, false).reason).toBe('no-secret')
+  })
+})
+
+describe('pickAccount', () => {
+  it('cloud engine never picks a subscription account', () => {
+    const accounts = [account({ id: 'max' }), account({ id: 'key', kind: 'api', order: 1 })]
+    expect(pickAccount(accounts, {}, opts({ engine: 'cloud' }))).toEqual({ account: accounts[1] })
+    expect(pickAccount([accounts[0]], {}, opts({ engine: 'cloud' }))).toEqual({ waitUntil: null })
+  })
+
+  it('subscriptions-first prefers subscriptions over api', () => {
+    const accounts = [account({ id: 'key', kind: 'api', order: 0 }), account({ id: 'max', order: 1 })]
+    expect(pickAccount(accounts, {}, opts())).toEqual({ account: accounts[1] })
+  })
+
+  it('moves on to the next subscription when the first is at its limit', () => {
+    const accounts = [account({ id: 'pro', order: 0 }), account({ id: 'max', order: 1 })]
+    const u = { pro: usage({ blockedUntil: now + hour }) }
+    expect(pickAccount(accounts, u, opts())).toEqual({ account: accounts[1] })
+  })
+
+  it('ordered respects order', () => {
+    const accounts = [account({ id: 'b', kind: 'api', order: 1 }), account({ id: 'a', order: 2 }), account({ id: 'c', kind: 'api', order: 0 })]
+    expect(pickAccount(accounts, {}, opts({ distribution: 'ordered' }))).toEqual({ account: accounts[2] })
+  })
+
+  it('balanced picks the account furthest below its share', () => {
+    const accounts = [account({ id: 'a', share: 75 }), account({ id: 'b', share: 25, order: 1 })]
+    expect(pickAccount(accounts, {}, opts({ distribution: 'balanced', recentRuns: { a: 3, b: 0 } }))).toEqual({ account: accounts[1] })
+    expect(pickAccount(accounts, {}, opts({ distribution: 'balanced', recentRuns: { a: 2, b: 1 } }))).toEqual({ account: accounts[0] })
+  })
+
+  it('waitUntil is the earliest reset among blocked accounts', () => {
+    const accounts = [account({ id: 'pro' }), account({ id: 'max', order: 1 }), account({ id: 'key', kind: 'api', order: 2, dailyBudgetUsd: 1 })]
+    const u = {
+      pro: usage({ blockedUntil: now + 3 * hour }),
+      max: usage({ weekly: { utilization: 95, resetsAt: now + 2 * hour } }),
+      key: usage({ day: '2026-12-11', dayUsd: 2 }),
+    }
+    expect(pickAccount(accounts, u, opts())).toEqual({ waitUntil: now + 2 * hour })
+  })
+
+  it('waitUntil is null when nothing could ever run', () => {
+    expect(pickAccount([], {}, opts())).toEqual({ waitUntil: null })
+    const accounts = [account({ id: 'off', enabled: false }), account({ id: 'tok', order: 1 })]
+    expect(pickAccount(accounts, {}, opts({ hasSecret: () => false }))).toEqual({ waitUntil: null })
+  })
+})

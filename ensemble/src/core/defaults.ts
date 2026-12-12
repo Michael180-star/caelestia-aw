@@ -1,0 +1,63 @@
+import type { Routine, Settings, Thread } from './types'
+import { ALL_DAYS, WEEKDAYS } from './schedule'
+
+export const MAIN_THREAD = 'main'
+export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] as const
+export const DEFAULT_MODEL = 'claude-opus-5-5'
+
+export function defaultSettings(language: Settings['language']): Settings {
+  return {
+    language,
+    name: '',
+    address: 'du',
+    autostart: true,
+    keepInTray: true,
+    theme: 'dark',
+    accent: '#D97757',
+    chatFont: 'sans',
+    customFont: '',
+    fontScale: 1,
+    compact: false,
+    motion: 'full',
+    mascots: 'sometimes',
+    model: DEFAULT_MODEL,
+    effort: 'high',
+    instructions: '',
+    tone: 'warm',
+    length: 'normal',
+    proactivity: 'normal',
+    quietFrom: '22:00',
+    quietTo: '07:00',
+    pauseAll: false,
+    permission: 'auto',
+    rules: [],
+    folders: [],
+    terminal: true,
+    webTools: true,
+    distribution: 'subscriptions-first',
+    taskBudgetUsd: 5,
+    routineBudgetUsd: 2,
+    notify: { 'needs-you': true, done: true, brief: true, checkin: false, limit: true },
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Vienna',
+    onboarded: false,
+    updatedAt: 0,
+  }
+}
+
+export function mainThread(now: number, title: string): Thread {
+  return { id: MAIN_THREAD, kind: 'main', title, createdAt: now, updatedAt: now, sessions: {} }
+}
+
+export function builtinRoutines(now: number, runOn: Routine['runOn'], titles: { brief: string; checkin: string }): Routine[] {
+  const base = { prompt: '', runOn, enabled: true, threadId: MAIN_THREAD, lastRunAt: null, createdAt: now, updatedAt: now }
+  return [
+    { ...base, id: 'brief', builtin: 'brief', title: titles.brief, schedule: { type: 'daily', time: '07:30', days: WEEKDAYS } },
+    {
+      ...base,
+      id: 'checkin',
+      builtin: 'checkin',
+      title: titles.checkin,
+      schedule: { type: 'interval', everyHours: 3, from: '10:00', to: '19:00', days: ALL_DAYS },
+    },
+  ]
+}
