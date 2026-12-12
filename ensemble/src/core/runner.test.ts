@@ -172,7 +172,7 @@ describe('runner', () => {
       deviceId: 'phone',
       accounts: [account({ id: 'max' }), account({ id: 'other', kind: 'api' }), account({ id: 'home', kind: 'api', home: true })],
       secrets: { max: true, other: true, home: true },
-      cloud: { accountId: 'home', agentId: 'a', routineAgentId: 'r', environmentId: 'e', memoryStoreId: 'm', syncStoreId: 's' },
+      cloud: { accountId: 'home', agentId: 'a', environmentId: 'e', memoryStoreId: 'm', syncStoreId: 's' },
     })
     const { runner } = setup({ platform: 'android', engines: { cloud } })
     runner.send('main', 'Hallo')

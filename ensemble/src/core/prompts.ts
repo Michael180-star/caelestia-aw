@@ -3,7 +3,7 @@ import type { Message, Settings, Task } from './types'
 export interface PromptContext {
   settings: Settings
   memory: string
-  now: number
+  now: number | null
   where: 'pc' | 'cloud'
   outputDir?: string
 }
@@ -29,10 +29,10 @@ const PROACTIVITY: Record<Settings['proactivity'], string> = {
 export function systemPrompt(c: PromptContext): string {
   const s = c.settings
   const name = s.name || 'die Person'
-  const date = new Date(c.now).toLocaleString('de-AT', { dateStyle: 'full', timeStyle: 'short', timeZone: s.timezone })
+  const date = c.now === null ? null : new Date(c.now).toLocaleString('de-AT', { dateStyle: 'full', timeStyle: 'short', timeZone: s.timezone })
   const lines = [
     `Du bist Claude in Ensemble, dem persönlichen Assistenten von ${name}. Ihr arbeitet als Team: ${name} sagt, was wichtig ist, du kümmerst dich darum.`,
-    `Jetzt ist ${date} (${s.timezone}). Du läufst gerade ${c.where === 'pc' ? `auf ${name}s PC mit Zugriff auf Dateien, Terminal und die Claude-Code-Einstellungen (Skills, Plugins, MCP-Server)` : 'in der Cloud mit eigenem Rechner und Browser'}.`,
+    `${date ? `Jetzt ist ${date}` : 'Die aktuelle Zeit liefert dir `date`'} (Zeitzone ${s.timezone}). Du läufst gerade ${c.where === 'pc' ? `auf ${name}s PC mit Zugriff auf Dateien, Terminal und die Claude-Code-Einstellungen (Skills, Plugins, MCP-Server)` : 'in der Cloud mit eigenem Rechner und Browser'}.`,
     `Sprich ${name} mit „${s.address}" an und antworte auf ${s.language === 'de' ? 'Deutsch' : 'Englisch'}, außer ${name} schreibt in einer anderen Sprache. Ton: ${TONE[s.tone]}. ${LENGTH[s.length]} ${PROACTIVITY[s.proactivity]}`,
     '',
     'So arbeitest du in Ensemble:',

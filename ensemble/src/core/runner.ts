@@ -400,7 +400,8 @@ export class Runner {
   private recordActivity(jobId: string, job: Job, activity: Activity): void {
     const upsert = (list: Activity[] = []) => {
       const i = list.findIndex((a) => a.id === activity.id)
-      return i === -1 ? [...list, activity] : list.map((a, k) => (k === i ? { ...a, ...activity } : a))
+      if (i === -1) return [...list, activity]
+      return list.map((a, k) => (k === i ? { ...a, status: activity.status, ...(activity.label ? { label: activity.label, detail: activity.detail } : {}) } : a))
     }
     setLive(jobId, { activity: activity.status === 'running' ? activity.label : null })
     if (job.taskId) patchTask(job.taskId, (t) => ({ steps: upsert(t.steps).slice(-200) }))

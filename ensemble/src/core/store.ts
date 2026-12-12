@@ -19,6 +19,7 @@ export interface PersistedState {
   dirty: string[]
   synced: Record<string, SyncedRef>
   deviceId: string
+  runsCheckedAt: number
 }
 
 export interface SyncedRef {
@@ -56,6 +57,7 @@ export const PERSISTED_KEYS: (keyof PersistedState)[] = [
   'dirty',
   'synced',
   'deviceId',
+  'runsCheckedAt',
 ]
 
 export function initialState(): State {
@@ -77,6 +79,7 @@ export function initialState(): State {
     dirty: [],
     synced: {},
     deviceId: '',
+    runsCheckedAt: 0,
     ready: false,
     live: {},
     secrets: {},

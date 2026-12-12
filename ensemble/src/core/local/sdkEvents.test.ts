@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { mapSdkMessage, newSdkState } from './sdkEvents'
+
+const now = 5
+describe('sdk events', () => {
+  it('init yields session', () => {
+    expect(mapSdkMessage({ type: 'system', subtype: 'init', session_id: 'abc' }, newSdkState(), now)).toEqual([{ type: 'session', sessionId: 'abc' }])
+  })
+
+  it('assistant text and tool use', () => {
+    const s = newSdkState()
+    const out = mapSdkMessage(
+      { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Ich schau nach.' }, { type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'git status' } }] } },
+      s,
+      now,
+    )
+    expect(out).toEqual([
+      { type: 'text', text: 'Ich schau nach.' },
+      { type: 'activity', activity: { id: 'tu1', label: 'bash', detail: 'git status', status: 'running', at: now } },
+    ])
+    expect(mapSdkMessage({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', is_error: true }] } }, s, now)).toEqual([
+      { type: 'activity', activity: { id: 'tu1', label: '', status: 'error', at: now } },
+    ])
+  })
+
+  it('subagent output stays out of the chat', () => {
+    expect(mapSdkMessage({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'text', text: 'intern' }] } }, newSdkState(), now)).toEqual([])
+  })
+
+  it('stream_event text_delta yields delta', () => {
+    expect(mapSdkMessage({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Hal' } } }, newSdkState(), now)).toEqual([{ type: 'text', text: 'Hal', delta: true }])
+  })
+
+  it('result success yields cost and done', () => {
+    const s = newSdkState()
+    expect(mapSdkMessage({ type: 'result', subtype: 'success', total_cost_usd: 0.12, result: 'Fertig', is_error: false }, s, now)).toEqual([
+      { type: 'cost', usd: 0.12 },
+      { type: 'done', text: 'Fertig' },
+    ])
+  })
+
+  it('a steered turn waits for the second result before done', () => {
+    const s = newSdkState()
+    s.pendingTurns = 2
+    expect(mapSdkMessage({ type: 'result', subtype: 'success', total_cost_usd: 0.1, result: 'a' }, s, now).some((e) => e.type === 'done')).toBe(false)
+    const [cost, done] = mapSdkMessage({ type: 'result', subtype: 'success', total_cost_usd: 0.3, result: 'b' }, s, now)
+    expect(cost.type === 'cost' && cost.usd).toBeCloseTo(0.2)
+    expect(done).toEqual({ type: 'done', text: 'b' })
+  })
+
+  it('rate limit event and rate limit error yield limit-hit with the last reset', () => {
+    const s = newSdkState()
+    const resetsAt = 1_800_000_000
+    expect(mapSdkMessage({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', utilization: 1, resetsAt } }, s, now)).toEqual([
+      { type: 'rate-limit', info: { status: 'rejected', window: 'five_hour', utilization: 100, resetsAt: resetsAt * 1000 } },
+    ])
+    expect(mapSdkMessage({ type: 'assistant', error: 'rate_limit', message: { content: [] } }, s, now)).toEqual([{ type: 'limit-hit', resetsAt: resetsAt * 1000 }])
+  })
+
+  it('auth errors are fatal', () => {
+    expect(mapSdkMessage({ type: 'assistant', error: 'authentication_failed', message: { content: [] } }, newSdkState(), now)).toEqual([{ type: 'error', message: 'authentication_failed' }])
+  })
+})

@@ -158,6 +158,7 @@ export interface Routine {
   threadId: string
   lastRunAt: number | null
   deploymentId?: string
+  deployed?: string
   createdAt: number
   updatedAt: number
   deletedAt?: number
@@ -240,7 +241,6 @@ export interface Device {
 export interface CloudIds {
   accountId: string
   agentId: string
-  routineAgentId: string
   environmentId: string
   memoryStoreId: string
   syncStoreId: string
