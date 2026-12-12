@@ -5,12 +5,11 @@ import { normalizeRateLimit, type RawRateLimit } from '../limits'
 export interface SdkMapState {
   costUsd: number
   resetsAt: number | null
-  pendingTurns: number
   tools: Set<string>
 }
 
 export function newSdkState(): SdkMapState {
-  return { costUsd: 0, resetsAt: null, pendingTurns: 1, tools: new Set() }
+  return { costUsd: 0, resetsAt: null, tools: new Set() }
 }
 
 type Block = { type: string; id?: string; text?: string; name?: string; input?: unknown; tool_use_id?: string; is_error?: boolean }
@@ -45,11 +44,11 @@ export function mapSdkMessage(raw: unknown, s: SdkMapState, now: number): RunEve
     }
     case 'assistant': {
       if (m.error && LIMIT_ERRORS.has(m.error)) return [{ type: 'limit-hit', resetsAt: s.resetsAt }]
-      if (m.error && FATAL_ERRORS.has(m.error)) return [{ type: 'error', message: m.error }]
-      if (m.parent_tool_use_id) return []
-      const out: RunEvent[] = []
       const blocks = Array.isArray(m.message?.content) ? m.message.content : []
       const text = blocks.filter((b) => b.type === 'text' && b.text?.trim()).map((b) => b.text).join('')
+      if (m.error && FATAL_ERRORS.has(m.error)) return [{ type: 'error', message: text || m.error, account: m.error }]
+      if (m.parent_tool_use_id) return []
+      const out: RunEvent[] = []
       if (text) out.push({ type: 'text', text })
       for (const b of blocks) {
         if (b.type !== 'tool_use' || !b.id) continue
@@ -75,12 +74,8 @@ export function mapSdkMessage(raw: unknown, s: SdkMapState, now: number): RunEve
       const total = m.total_cost_usd ?? s.costUsd
       if (total > s.costUsd) out.push({ type: 'cost', usd: total - s.costUsd })
       s.costUsd = total
-      s.pendingTurns = Math.max(0, s.pendingTurns - 1)
       if (m.api_error_status === 429) return [...out, { type: 'limit-hit', resetsAt: s.resetsAt }]
-      if (m.subtype === 'success' && !m.is_error) {
-        if (s.pendingTurns === 0) out.push({ type: 'done', text: m.result ?? '' })
-        return out
-      }
+      if (m.subtype === 'success' && !m.is_error) return [...out, { type: 'done', text: m.result ?? '' }]
       return [...out, { type: 'error', message: m.errors?.join('; ') || m.result || m.subtype || 'Claude Code hat abgebrochen' }]
     }
     default:

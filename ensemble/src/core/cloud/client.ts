@@ -25,6 +25,8 @@ function conflict(e: unknown): never {
   throw e
 }
 
+export const NO_RETRY = { maxRetries: 0 }
+
 export function memoryApi(client: Client): MemoryApi {
   const memories = client.beta.memoryStores.memories
   const item = (m: { id: string; path: string; content_sha256: string }): RemoteItem => ({ id: m.id, path: m.path, sha: m.content_sha256 })
@@ -39,10 +41,10 @@ export function memoryApi(client: Client): MemoryApi {
       return { ...item(m), content: m.content ?? '' }
     },
     async create(storeId, path, content) {
-      return item(await memories.create(storeId, { path, content }).catch(conflict))
+      return item(await memories.create(storeId, { path, content }, NO_RETRY).catch(conflict))
     },
     async update(storeId, id, content, sha) {
-      return item(await memories.update(id, { memory_store_id: storeId, content, precondition: { type: 'content_sha256', content_sha256: sha } }).catch(conflict))
+      return item(await memories.update(id, { memory_store_id: storeId, content, precondition: { type: 'content_sha256', content_sha256: sha } }, NO_RETRY).catch(conflict))
     },
     async remove(storeId, id) {
       await memories.delete(id, { memory_store_id: storeId })

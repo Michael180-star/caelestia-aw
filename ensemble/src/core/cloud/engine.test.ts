@@ -51,6 +51,39 @@ describe('cloud engine', () => {
     expect(create).toMatchObject({ agent: { type: 'agent_with_overrides', id: 'agent_1', system: 'sys' }, environment_id: 'env_1', async_tools: { type: 'enabled' }, budget: { max_list_cost: { amount: '500' } } })
   })
 
+  it('holds a message sent mid-turn until the turn ends, then continues', async () => {
+    const api = new FakeAnthropic()
+    const batches = [
+      [{ id: 'e1', type: 'agent.message', content: [{ type: 'text', text: 'Erstens.' }] }],
+      [{ id: 'e2', type: 'session.status_idle', stop_reason: { type: 'end_turn' } }],
+      [
+        { id: 'e3', type: 'agent.message', content: [{ type: 'text', text: 'Zweitens.' }] },
+        { id: 'e4', type: 'session.status_idle', stop_reason: { type: 'end_turn' } },
+      ],
+    ]
+    let poll = 0
+    api
+      .on('POST', '/v1/sessions', () => ({ id: 'sesn_1', type: 'session', status: 'idle' }))
+      .on('POST', '/v1/sessions/:id/events', () => ({ data: [] }))
+      .on('GET', '/v1/sessions/:id/events', () => ({ data: (batches[poll++] ?? []).map((e) => ({ processed_at: `2026-12-11T10:00:0${poll}Z`, ...e })), next_page: null }))
+      .on('GET', '/v1/files', () => ({ data: [], has_more: false }))
+    const engine = new CloudEngine({ fetch: api.fetch, ids: () => ids, settings: () => settings, knownOutputs: () => new Set(), pollMs: 5 })
+    const events: RunEvent[] = []
+    const run = await engine.start(
+      { jobId: 'j', account: account({ id: 'home', kind: 'api' }), secret: 'sk', prompt: 'Eins', system: 's', model: settings.model, effort: 'high', permission: 'auto', threadId: 'main' },
+      (e) => events.push(e),
+      async () => '',
+    )
+    run.steer('Und zwei')
+    await wait(80)
+    const messages = api.sent('/v1/sessions/sesn_1/events').filter((e) => (e as { type: string }).type === 'user.message')
+    expect(messages).toEqual([
+      { type: 'user.message', content: [{ type: 'text', text: 'Eins' }] },
+      { type: 'user.message', content: [{ type: 'text', text: 'Und zwei' }] },
+    ])
+    expect(events.filter((e) => e.type === 'done')).toEqual([{ type: 'done', text: 'Erstens.\n\nZweitens.' }])
+  })
+
   it('never answers a denied custom tool call', async () => {
     const api = new FakeAnthropic()
     scriptedSession(api, [

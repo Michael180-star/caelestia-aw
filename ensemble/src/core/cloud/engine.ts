@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { CloudIds, OutputKind, RunEvent, Settings, ToolCall } from '../types'
 import type { EngineAdapter, EngineRun, EngineStart } from '../runner'
-import { cloudClient, type Client } from './client'
+import { cloudClient, isAuthError, type Client } from './client'
 import { customTools, sessionResources, toolset } from './setup'
 import { mapCloudEvent, newMapState, type CloudEvent } from './events'
 
@@ -103,6 +103,7 @@ export class CloudEngine implements EngineAdapter {
     let timer: ReturnType<typeof setTimeout> | null = null
     const approvals = new Map<string, CloudEvent>()
     const started = new Set<string>()
+    const held: string[] = []
 
     const runTool = async (e: CloudEvent) => {
       if (started.has(e.id)) return
@@ -140,6 +141,10 @@ export class CloudEngine implements EngineAdapter {
       }
       for (const out of mapCloudEvent(e, map, Date.now())) {
         if (out.type === 'approval') approvals.set(out.approval.id, approvals.get(out.approval.id) ?? e)
+        if (out.type === 'done' && held.length) {
+          await client.beta.sessions.events.send(id, { events: [userMessage(held.splice(0).join('\n\n'))] })
+          continue
+        }
         if (out.type === 'done') {
           await collectOutputs()
           stopped = true
@@ -165,7 +170,7 @@ export class CloudEngine implements EngineAdapter {
       } catch (err) {
         if (err instanceof Anthropic.APIError && (err.status === 401 || err.status === 403 || err.status === 404)) {
           stopped = true
-          emit({ type: 'error', message: err.message })
+          emit({ type: 'error', message: err.message, account: isAuthError(err) ? 'authentication_failed' : undefined })
           return
         }
       }
@@ -175,7 +180,7 @@ export class CloudEngine implements EngineAdapter {
     void poll()
 
     return {
-      steer: (text) => void client.beta.sessions.events.send(id, { events: [userMessage(text)] }),
+      steer: (text) => void held.push(text),
       stop: () => {
         if (stopped) return
         stopped = true

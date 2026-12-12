@@ -1,0 +1,65 @@
+import type { DesktopApi, InvokeChannel } from '../../electron/channels'
+import type { ProxyResponse } from '../../electron/http'
+import type { Connector, RunEvent, ToolCall, UsageSnapshot } from '../core/types'
+import type { LocalStatus, Platform } from './types'
+import { uid } from '../core/ids'
+import { requestParts, toResponse } from './http'
+
+const NAMES: Record<string, string> = { linux: 'Linux-PC', win32: 'Windows-PC', darwin: 'Mac' }
+
+export function desktopPlatform(api: DesktopApi): Platform {
+  const invoke = <T = void>(channel: InvokeChannel, ...args: unknown[]) => api.invoke(channel, ...args) as Promise<T>
+
+  const proxyFetch: typeof fetch = async (input, init) => {
+    const { signal, ...req } = await requestParts(input, init)
+    const id = uid('http')
+    const abort = () => void invoke('http:abort', id)
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      const res = await invoke<ProxyResponse>('http:fetch', id, req)
+      return toResponse(res.status, res.headers, res.body, res.statusText)
+    } finally {
+      signal.removeEventListener('abort', abort)
+    }
+  }
+
+  return {
+    kind: 'desktop',
+    name: NAMES[api.platform] ?? 'PC',
+    fetch: proxyFetch,
+    secrets: {
+      get: (key) => invoke<string | null>('secrets:get', key),
+      set: (key, value) => invoke('secrets:set', key, value),
+      remove: (key) => invoke('secrets:remove', key),
+    },
+    notify: (n) => invoke('app:notify', n),
+    openExternal: (url) => invoke('app:open-external', url),
+    onResume: (cb) => api.on('app:resume', cb),
+    local: {
+      status: () => invoke<LocalStatus>('local:status'),
+      install: () => invoke<LocalStatus>('local:install'),
+      start: (req) => invoke('local:start', req),
+      steer: (runId, text) => void invoke('local:steer', runId, text),
+      stop: (runId) => void invoke('local:stop', runId),
+      approve: (runId, id, allow) => void invoke('local:approve', runId, id, allow),
+      probe: (kind, secret) => invoke<UsageSnapshot | null>('local:probe', kind, secret),
+      onEvent: (cb) => api.on('local:event', (runId: string, e: RunEvent) => cb(runId, e)),
+      onToolCall: (cb) =>
+        api.on('local:tool-call', async (id: string, runId: string, call: Omit<ToolCall, 'threadId'>) => {
+          const text = await cb(runId, call).catch((e: unknown) => `Fehler: ${e instanceof Error ? e.message : String(e)}`)
+          void invoke('local:tool-result', id, text)
+        }),
+      onStatus: (cb) => api.on('local:status', (s: LocalStatus) => cb(s)),
+    },
+    pc: {
+      outputDir: () => invoke<string>('pc:output-dir'),
+      pickFolder: () => invoke<string | null>('pc:pick-folder'),
+      openPath: (path) => invoke('pc:open-path', path),
+      claudeMemory: () => invoke<string>('pc:claude-memory'),
+      claudeConnectors: () => invoke<Connector[]>('pc:claude-connectors'),
+      setAutostart: (on) => invoke('pc:autostart', on),
+      setTray: (on, labels) => invoke('app:tray', on, labels),
+      setChrome: (color, symbol) => invoke('app:chrome', color, symbol),
+    },
+  }
+}

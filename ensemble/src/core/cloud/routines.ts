@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { CloudIds, Routine, Settings } from '../types'
-import type { Client } from './client'
+import { NO_RETRY, type Client } from './client'
 import { configHash, sessionResources } from './setup'
 import { toCron } from '../schedule'
 import { briefPrompt, checkinPrompt } from '../prompts'
@@ -95,7 +95,7 @@ export async function finishedRuns(client: Client, routines: Routine[], since: n
 
 export async function claim(client: Client, syncStoreId: string, runId: string): Promise<boolean> {
   try {
-    await client.beta.memoryStores.memories.create(syncStoreId, { path: `/claims/${runId}.json`, content: JSON.stringify({ at: Date.now() }) })
+    await client.beta.memoryStores.memories.create(syncStoreId, { path: `/claims/${runId}.json`, content: JSON.stringify({ at: Date.now() }) }, NO_RETRY)
     return true
   } catch (e) {
     if (e instanceof Anthropic.APIError && e.status === 409) return false

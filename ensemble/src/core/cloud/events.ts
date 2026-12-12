@@ -1,5 +1,5 @@
-import type { Approval, RunEvent } from '../types'
-import { describeTool } from '../activity'
+import type { RunEvent } from '../types'
+import { approvalFor, describeTool } from '../activity'
 
 export interface CloudEvent {
   id: string
@@ -27,13 +27,6 @@ const textOf = (content: unknown) =>
         .join('')
     : ''
 
-export function approvalFor(e: CloudEvent): Approval {
-  const name = String(e.name ?? 'tool')
-  const input = (e.input ?? {}) as Record<string, unknown>
-  const { label, detail } = describeTool(name, input)
-  return { id: e.id, tool: name, summary: detail ? `${label}: ${detail}` : label, detail: JSON.stringify(input, null, 2).slice(0, 4000), state: 'pending' }
-}
-
 export function mapCloudEvent(e: CloudEvent, s: MapState, now: number): RunEvent[] {
   switch (e.type) {
     case 'agent.message': {
@@ -51,7 +44,7 @@ export function mapCloudEvent(e: CloudEvent, s: MapState, now: number): RunEvent
       s.toolNames.set(e.id, name)
       const denied = e.evaluated_permission === 'deny'
       const out: RunEvent[] = [{ type: 'activity', activity: { id: e.id, ...described, status: denied ? 'error' : 'running', at: now } }]
-      if (e.evaluated_permission === 'ask') out.push({ type: 'approval', approval: approvalFor(e) })
+      if (e.evaluated_permission === 'ask') out.push({ type: 'approval', approval: approvalFor(e.id, String(e.name ?? 'tool'), (e.input ?? {}) as Record<string, unknown>) })
       return out
     }
     case 'agent.tool_result':

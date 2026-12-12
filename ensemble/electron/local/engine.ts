@@ -1,0 +1,197 @@
+import { app } from 'electron'
+import { query, type CanUseTool, type EffortLevel, type McpServerConfig, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { approvalFor } from '../../src/core/activity'
+import { mapSdkMessage, newSdkState } from '../../src/core/local/sdkEvents'
+import type { Connector, PermissionLevel, RunEvent, ToolCall, UsageSnapshot } from '../../src/core/types'
+import type { LocalRunRequest } from '../../src/platform/types'
+import { desktopServers } from '../pc'
+import { binary } from './claude'
+import { ensembleServer } from './tools'
+
+class Inbox implements AsyncIterable<SDKUserMessage> {
+  private items: SDKUserMessage[] = []
+  private wake: (() => void) | null = null
+  private closed = false
+
+  push(text: string) {
+    if (this.closed) return
+    this.items.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null })
+    this.wake?.()
+  }
+
+  close() {
+    this.closed = true
+    this.wake?.()
+  }
+
+  async *[Symbol.asyncIterator]() {
+    for (;;) {
+      const next = this.items.shift()
+      if (next) yield next
+      else if (this.closed) return
+      else await new Promise<void>((resolve) => (this.wake = resolve))
+    }
+  }
+}
+
+interface Run {
+  inbox: Inbox
+  abort: AbortController
+  held: string[]
+  approvals: Map<string, (allow: boolean) => void>
+}
+
+const DENIED = 'Der Mensch hat das abgelehnt.'
+
+function authEnv(kind: LocalRunRequest['kind'], secret: string | null) {
+  const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: `ensemble/${app.getVersion()}` }
+  delete env.ANTHROPIC_API_KEY
+  delete env.ANTHROPIC_AUTH_TOKEN
+  delete env.CLAUDE_CODE_OAUTH_TOKEN
+  if (secret) env[kind === 'api' ? 'ANTHROPIC_API_KEY' : 'CLAUDE_CODE_OAUTH_TOKEN'] = secret
+  return env
+}
+
+function requireBinary() {
+  const path = binary()
+  if (!path) throw new Error('Claude Code ist noch nicht installiert.')
+  return path
+}
+
+async function connectorServers(list: Connector[]): Promise<Record<string, McpServerConfig>> {
+  const desktop = list.some((c) => c.source === 'claude-desktop') ? await desktopServers() : {}
+  const entries = list.flatMap((c): [string, McpServerConfig][] => {
+    if (c.source === 'claude-desktop') return desktop[c.name] ? [[c.name, desktop[c.name]]] : []
+    if (c.transport === 'stdio') return c.command ? [[c.name, { type: 'stdio', command: c.command, args: c.args ?? [] }]] : []
+    return c.url ? [[c.name, { type: c.transport, url: c.url }]] : []
+  })
+  return Object.fromEntries(entries)
+}
+
+const alwaysAsk: Options['hooks'] = {
+  PreToolUse: [
+    {
+      hooks: [
+        async (input) =>
+          'tool_name' in input && String(input.tool_name).startsWith('mcp__ensemble__')
+            ? {}
+            : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask' } },
+      ],
+    },
+  ],
+}
+
+function permissionOptions(level: PermissionLevel, ask: CanUseTool): Partial<Options> {
+  if (level === 'full') return { permissionMode: 'bypassPermissions', allowDangerouslySkipPermissions: true }
+  if (level === 'auto') return { permissionMode: 'auto', canUseTool: ask }
+  return { permissionMode: 'default', canUseTool: ask, hooks: level === 'ask-always' ? alwaysAsk : undefined }
+}
+
+export class LocalRuns {
+  private runs = new Map<string, Run>()
+
+  constructor(
+    private emit: (runId: string, e: RunEvent) => void,
+    private callTool: (runId: string, call: Omit<ToolCall, 'threadId'>) => Promise<string>,
+    private outputDir: () => Promise<string>,
+  ) {}
+
+  async start(req: LocalRunRequest) {
+    const run: Run = { inbox: new Inbox(), abort: new AbortController(), held: [], approvals: new Map() }
+    const ask: CanUseTool = (name, input, { toolUseID, signal }) =>
+      new Promise((resolve) => {
+        const answer = (allow: boolean) => {
+          run.approvals.delete(toolUseID)
+          resolve(allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: DENIED })
+        }
+        run.approvals.set(toolUseID, answer)
+        signal.addEventListener('abort', () => answer(false), { once: true })
+        this.emit(req.runId, { type: 'approval', approval: approvalFor(toolUseID, name, input) })
+      })
+    const out = await this.outputDir()
+    const [cwd = out, ...more] = req.folders
+    const options: Options = {
+      pathToClaudeCodeExecutable: requireBinary(),
+      cwd,
+      additionalDirectories: req.folders.length ? [...more, out] : [],
+      env: authEnv(req.kind, req.secret),
+      settingSources: ['user', 'project', 'local'],
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: req.system },
+      includePartialMessages: true,
+      resume: req.resume,
+      model: req.model,
+      effort: req.effort as EffortLevel,
+      ...permissionOptions(req.permission, ask),
+      allowedTools: ['mcp__ensemble'],
+      disallowedTools: req.terminal ? [] : ['Bash'],
+      mcpServers: {
+        ...(await connectorServers(req.connectors)),
+        ensemble: ensembleServer(req.tools, (name, input) => this.callTool(req.runId, { name, input })),
+      },
+      plugins: req.plugins.map((path) => ({ type: 'local', path })),
+      abortController: run.abort,
+    }
+    this.runs.set(req.runId, run)
+    run.inbox.push(req.prompt)
+    void this.consume(req.runId, run, query({ prompt: run.inbox, options }))
+  }
+
+  private async consume(runId: string, run: Run, messages: AsyncIterable<unknown>) {
+    const state = newSdkState()
+    let finished = false
+    const report = (message: string) => {
+      if (!finished && !run.abort.signal.aborted) this.emit(runId, { type: 'error', message })
+    }
+    try {
+      for await (const raw of messages) {
+        for (const e of mapSdkMessage(raw, state, Date.now())) {
+          if (e.type === 'done' && run.held.length) {
+            run.inbox.push(run.held.splice(0).join('\n\n'))
+            continue
+          }
+          if (e.type === 'done' || e.type === 'error' || e.type === 'limit-hit') {
+            finished = true
+            run.inbox.close()
+          }
+          this.emit(runId, e)
+        }
+      }
+      report('Claude Code wurde unerwartet beendet.')
+    } catch (err) {
+      report(err instanceof Error ? err.message : String(err))
+    } finally {
+      for (const answer of run.approvals.values()) answer(false)
+      this.runs.delete(runId)
+    }
+  }
+
+  steer(runId: string, text: string) {
+    this.runs.get(runId)?.held.push(text)
+  }
+
+  stop(runId: string) {
+    this.runs.get(runId)?.abort.abort()
+  }
+
+  approve(runId: string, approvalId: string, allow: boolean) {
+    this.runs.get(runId)?.approvals.get(approvalId)?.(allow)
+  }
+}
+
+export async function probe(kind: LocalRunRequest['kind'], secret: string | null): Promise<UsageSnapshot | null> {
+  if (kind === 'api') return null
+  const inbox = new Inbox()
+  const q = query({ prompt: inbox, options: { pathToClaudeCodeExecutable: requireBinary(), env: authEnv(kind, secret), settingSources: [], persistSession: false } })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('Zeitüberschreitung beim Abfragen der Limits')), 30_000)))
+  try {
+    const usage = await Promise.race([q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }), timeout])
+    if (!usage.rate_limits_available || !usage.rate_limits) return null
+    const { five_hour, seven_day, seven_day_opus, seven_day_sonnet } = usage.rate_limits
+    return { five_hour, seven_day, seven_day_opus, seven_day_sonnet }
+  } finally {
+    clearTimeout(timer)
+    inbox.close()
+    q.close()
+  }
+}

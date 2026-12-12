@@ -1,0 +1,69 @@
+import { app } from 'electron'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
+import type { Connector } from '../src/core/types'
+
+type Servers = Record<string, McpServerConfig & { url?: string; command?: string; args?: string[] }>
+
+const readJson = async (path: string) => {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+const desktopConfig = () =>
+  process.platform === 'darwin'
+    ? join(homedir(), 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
+    : join(app.getPath('appData'), 'Claude', 'claude_desktop_config.json')
+
+export async function outputDir() {
+  const dir = join(app.getPath('documents'), 'Ensemble')
+  await mkdir(dir, { recursive: true })
+  return dir
+}
+
+export async function claudeMemory() {
+  try {
+    return await readFile(join(homedir(), '.claude', 'CLAUDE.md'), 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+export async function desktopServers(): Promise<Servers> {
+  return (await readJson(desktopConfig()))?.mcpServers ?? {}
+}
+
+function toConnectors(servers: Servers, source: Connector['source']): Connector[] {
+  return Object.entries(servers).map(([name, s]) => ({
+    id: `${source}:${name}`,
+    name,
+    enabled: true,
+    transport: s.type === 'http' || s.type === 'sse' ? s.type : 'stdio',
+    url: s.url,
+    command: s.command,
+    args: s.args,
+    source,
+  }))
+}
+
+export async function claudeConnectors(): Promise<Connector[]> {
+  const code = (await readJson(join(homedir(), '.claude.json')))?.mcpServers ?? {}
+  return [...toConnectors(code, 'claude-code'), ...toConnectors(await desktopServers(), 'claude-desktop')]
+}
+
+export async function setAutostart(on: boolean) {
+  if (process.platform !== 'linux') {
+    app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] })
+    return
+  }
+  const file = join(homedir(), '.config', 'autostart', 'ensemble.desktop')
+  if (!on) return rm(file, { force: true })
+  const exec = process.env.APPIMAGE ?? process.execPath
+  await mkdir(join(homedir(), '.config', 'autostart'), { recursive: true })
+  await writeFile(file, `[Desktop Entry]\nType=Application\nName=Ensemble\nExec="${exec}" --hidden\nX-GNOME-Autostart-enabled=true\n`)
+}

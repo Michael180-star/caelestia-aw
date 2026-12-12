@@ -39,10 +39,9 @@ describe('sdk events', () => {
     ])
   })
 
-  it('a steered turn waits for the second result before done', () => {
+  it('cost is reported as the delta of the cumulative total', () => {
     const s = newSdkState()
-    s.pendingTurns = 2
-    expect(mapSdkMessage({ type: 'result', subtype: 'success', total_cost_usd: 0.1, result: 'a' }, s, now).some((e) => e.type === 'done')).toBe(false)
+    mapSdkMessage({ type: 'result', subtype: 'success', total_cost_usd: 0.1, result: 'a' }, s, now)
     const [cost, done] = mapSdkMessage({ type: 'result', subtype: 'success', total_cost_usd: 0.3, result: 'b' }, s, now)
     expect(cost.type === 'cost' && cost.usd).toBeCloseTo(0.2)
     expect(done).toEqual({ type: 'done', text: 'b' })
@@ -57,7 +56,8 @@ describe('sdk events', () => {
     expect(mapSdkMessage({ type: 'assistant', error: 'rate_limit', message: { content: [] } }, s, now)).toEqual([{ type: 'limit-hit', resetsAt: resetsAt * 1000 }])
   })
 
-  it('auth errors are fatal', () => {
-    expect(mapSdkMessage({ type: 'assistant', error: 'authentication_failed', message: { content: [] } }, newSdkState(), now)).toEqual([{ type: 'error', message: 'authentication_failed' }])
+  it('auth errors name the account problem and keep the readable text', () => {
+    const raw = { type: 'assistant', error: 'authentication_failed', message: { content: [{ type: 'text', text: 'Not logged in · Please run /login' }] } }
+    expect(mapSdkMessage(raw, newSdkState(), now)).toEqual([{ type: 'error', message: 'Not logged in · Please run /login', account: 'authentication_failed' }])
   })
 })

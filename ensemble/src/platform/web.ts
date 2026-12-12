@@ -1,0 +1,27 @@
+import type { Platform } from './types'
+
+const PREFIX = 'ensemble-secret:'
+
+export function webPlatform(): Platform {
+  return {
+    kind: 'web',
+    name: 'Browser',
+    fetch: (input, init) => fetch(input, init),
+    secrets: {
+      get: async (key) => localStorage.getItem(PREFIX + key),
+      set: async (key, value) => localStorage.setItem(PREFIX + key, value),
+      remove: async (key) => localStorage.removeItem(PREFIX + key),
+    },
+    async notify(n) {
+      if (!('Notification' in window)) return
+      if (Notification.permission === 'default') await Notification.requestPermission()
+      if (Notification.permission === 'granted') new Notification(n.title, { body: n.body, tag: n.tag })
+    },
+    openExternal: async (url) => void window.open(url, '_blank', 'noopener'),
+    onResume(cb) {
+      const listener = () => document.visibilityState === 'visible' && cb()
+      document.addEventListener('visibilitychange', listener)
+      return () => document.removeEventListener('visibilitychange', listener)
+    },
+  }
+}

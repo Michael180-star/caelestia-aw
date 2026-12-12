@@ -20,6 +20,7 @@ import { uid } from './ids'
 import { briefPrompt, checkinPrompt, continuePrompt, systemPrompt, taskPrompt, transcript } from './prompts'
 import { parseReply } from './brief'
 import { handleTool } from './tools'
+import { isAuthError } from './cloud/client'
 
 export interface EngineStart {
   jobId: string
@@ -43,6 +44,7 @@ export interface EngineRun {
 }
 
 export interface EngineAdapter {
+  available?(): boolean
   start(req: EngineStart, emit: (e: RunEvent) => void, onTool: (call: ToolCall) => Promise<string>): Promise<EngineRun>
 }
 
@@ -59,7 +61,8 @@ export interface RunnerDeps {
   maxParallel?: number
 }
 
-export type Plan = { engine: Engine; account: Account } | { relay: true } | { waitUntil: number | null; reason: 'limits' | 'no-engine' }
+export type WaitReason = 'limits' | 'accounts' | 'no-engine'
+export type Plan = { engine: Engine; account: Account } | { relay: true } | { waitUntil: number | null; reason: WaitReason }
 
 export interface PlanContext {
   accounts: Account[]
@@ -96,7 +99,7 @@ export function planExecution(ctx: PlanContext): Plan {
     if ('account' in pick) return { engine, account: pick.account }
     if (pick.waitUntil !== null && (waitUntil === null || pick.waitUntil < waitUntil)) waitUntil = pick.waitUntil
   }
-  return { waitUntil, reason: anyEngine ? 'limits' : 'no-engine' }
+  return { waitUntil, reason: !anyEngine ? 'no-engine' : waitUntil === null ? 'accounts' : 'limits' }
 }
 
 export function pcOnline(devices: Record<string, Device>, now: number): boolean {
@@ -227,7 +230,10 @@ export class Runner {
       now,
       hasSecret: (id) => s.secrets[id] === true,
       recentRuns,
-      engines: (['local', 'cloud'] as Engine[]).filter((e) => this.deps.engines[e] && (e === 'local' || s.cloud)),
+      engines: (['local', 'cloud'] as Engine[]).filter((e) => {
+        const adapter = this.deps.engines[e]
+        return adapter !== undefined && adapter.available?.() !== false && (e === 'local' || s.cloud !== null)
+      }),
       cloudAccountId: s.cloud?.accountId ?? null,
       pcOnline: pcOnline(s.devices, now),
       platform: this.deps.platform,
@@ -252,7 +258,7 @@ export class Runner {
     await this.launch(job, plan.engine, plan.account)
   }
 
-  private wait(job: Job, waitUntil: number | null, reason: 'limits' | 'no-engine'): void {
+  private wait(job: Job, waitUntil: number | null, reason: WaitReason): void {
     const first = job.state !== 'waiting'
     patchJob(job.id, { state: 'waiting', waitUntil: waitUntil ?? this.now() + 5 * 60_000 })
     if (job.taskId) patchTask(job.taskId, { status: 'waiting', waitUntil })
@@ -303,7 +309,7 @@ export class Runner {
       )
       if (entry.stopped) entry.run.stop()
     } catch (e) {
-      this.onEvent(job.id, { type: 'error', message: e instanceof Error ? e.message : String(e) })
+      this.onEvent(job.id, { type: 'error', message: e instanceof Error ? e.message : String(e), account: isAuthError(e) ? 'authentication_failed' : undefined })
     }
   }
 
@@ -392,7 +398,12 @@ export class Runner {
         this.finish(jobId, job.kind === 'task' ? e.text || entry.text : entry.text || e.text)
         break
       case 'error':
-        this.fail(jobId, e.message)
+        if (!e.account) {
+          this.fail(jobId, e.message)
+          break
+        }
+        setUsage(entry.account.id, (u) => ({ ...u, error: e.account!, checkedAt: now }), emptyUsage(now))
+        this.requeue(jobId)
         break
     }
   }
@@ -462,12 +473,16 @@ export class Runner {
   }
 
   private finishRoutine(job: Job, created: string[], text: string): void {
+    this.deliverRoutine({ routineId: job.routineId, threadId: job.threadId, seed: job.id, jobId: job.id }, text, created)
+  }
+
+  deliverRoutine(run: { routineId?: string; threadId: string; seed: string; jobId?: string }, text: string, created: string[] = []): void {
     const reply = parseReply(text)
-    const routine = job.routineId ? store.get().routines[job.routineId] : undefined
     if (reply.quiet || (!reply.body && !reply.tasks.length && !created.length)) return
-    const refs = [...created, ...this.createBriefTasks(reply.tasks, job.threadId, job.id, routine?.id)]
+    const routine = run.routineId ? store.get().routines[run.routineId] : undefined
+    const refs = [...created, ...this.createBriefTasks(reply.tasks, run.threadId, run.seed, routine?.id)]
     const kind = routine?.builtin === 'brief' ? 'brief' : routine?.builtin === 'checkin' ? 'checkin' : undefined
-    appendMessage({ threadId: job.threadId, role: 'assistant', text: reply.body, taskRefs: refs, kind, jobId: job.id })
+    appendMessage({ id: `msg-${run.seed}`, threadId: run.threadId, role: 'assistant', text: reply.body, taskRefs: refs, kind, jobId: run.jobId })
     this.deps.notify(kind ?? 'checkin', routine?.title ?? 'Ensemble', firstParagraph(reply.body))
   }
 
@@ -482,7 +497,7 @@ export class Runner {
     this.deps.notify('needs-you', 'Budget erreicht', 'Eine Aufgabe hat ihr Budget erreicht und wartet auf dich.')
   }
 
-  createBriefTasks(items: ReturnType<typeof parseReply>['tasks'], threadId: string, seed: string, routineId?: string): string[] {
+  private createBriefTasks(items: ReturnType<typeof parseReply>['tasks'], threadId: string, seed: string, routineId?: string): string[] {
     const refs: string[] = []
     items.forEach((item, i) => {
       const id = `${seed}-${i}`
@@ -500,7 +515,7 @@ export class Runner {
     const job = store.get().jobs[jobId]
     const entry = this.release(jobId)
     if (!job) return
-    if (job.attempts < 2 && !/auth|invalid.*key|401|403/i.test(message)) {
+    if (job.attempts < 2) {
       patchJob(jobId, { state: 'waiting', waitUntil: this.now() + 30_000, error: message })
       return
     }

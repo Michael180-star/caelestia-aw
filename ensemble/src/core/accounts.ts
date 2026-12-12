@@ -15,6 +15,7 @@ export function availability(a: Account, u: AccountUsage | undefined, engine: En
   if (engine === 'cloud' && a.kind === 'subscription') return blocked('engine')
   if (needsSecret(a) && !hasSecret) return blocked('no-secret')
   if (!u) return OK
+  if (u.error) return blocked('account')
 
   if (a.kind === 'subscription') {
     const weekly = u.weekly

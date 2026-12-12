@@ -37,7 +37,7 @@ export interface AccountUsage {
   error: string | null
 }
 
-export type BlockReason = 'disabled' | 'no-secret' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget'
+export type BlockReason = 'disabled' | 'no-secret' | 'account' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget'
 
 export interface Availability {
   ok: boolean
@@ -228,7 +228,7 @@ export type RunEvent =
   | { type: 'rate-limit'; info: RateLimitInfo }
   | { type: 'limit-hit'; resetsAt: number | null }
   | { type: 'done'; text: string }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; account?: string }
 
 export interface Device {
   id: string
@@ -276,6 +276,7 @@ export interface Settings {
   permission: PermissionLevel
   rules: string[]
   folders: string[]
+  plugins: string[]
   terminal: boolean
   webTools: boolean
   distribution: Distribution

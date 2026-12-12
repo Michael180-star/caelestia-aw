@@ -32,6 +32,7 @@ export function defaultSettings(language: Settings['language']): Settings {
     permission: 'auto',
     rules: [],
     folders: [],
+    plugins: [],
     terminal: true,
     webTools: true,
     distribution: 'subscriptions-first',

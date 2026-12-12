@@ -1,0 +1,36 @@
+export const INVOKE = [
+  'secrets:get',
+  'secrets:set',
+  'secrets:remove',
+  'http:fetch',
+  'http:abort',
+  'app:notify',
+  'app:open-external',
+  'app:tray',
+  'app:chrome',
+  'pc:output-dir',
+  'pc:pick-folder',
+  'pc:open-path',
+  'pc:claude-memory',
+  'pc:claude-connectors',
+  'pc:autostart',
+  'local:status',
+  'local:install',
+  'local:start',
+  'local:steer',
+  'local:stop',
+  'local:approve',
+  'local:probe',
+  'local:tool-result',
+] as const
+
+export const EVENTS = ['local:event', 'local:tool-call', 'local:status', 'app:resume'] as const
+
+export type InvokeChannel = (typeof INVOKE)[number]
+export type EventChannel = (typeof EVENTS)[number]
+
+export interface DesktopApi {
+  platform: string
+  invoke(channel: InvokeChannel, ...args: unknown[]): Promise<unknown>
+  on(channel: EventChannel, cb: (...args: never[]) => void): () => void
+}

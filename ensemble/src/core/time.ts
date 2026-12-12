@@ -23,3 +23,14 @@ export function nextMonthStart(at: number): number {
 export function clock(at: number, lang: string): string {
   return new Date(at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })
 }
+
+export function inQuietHours(from: string, to: string, at: number): boolean {
+  const d = new Date(at)
+  const minutes = d.getHours() * 60 + d.getMinutes()
+  const [start, end] = [from, to].map((t) => {
+    const [h, m] = t.split(':').map(Number)
+    return h * 60 + m
+  })
+  if (start === end) return false
+  return start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end
+}

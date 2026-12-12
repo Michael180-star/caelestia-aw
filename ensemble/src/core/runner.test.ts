@@ -70,6 +70,18 @@ describe('runner', () => {
     expect(store.get().usage.pro.blockedUntil).toBe(clock + 2 * HOUR)
   })
 
+  it('a rejected login marks the account and moves the job to the next one', async () => {
+    const { runner, local } = setup()
+    const task = createTask({ title: 'Mails', goal: 'Sortieren' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'error', message: 'Not logged in', account: 'authentication_failed' })
+    await flush()
+    expect(store.get().usage.pro.error).toBe('authentication_failed')
+    expect(local.starts[1].account.id).toBe('max')
+    expect(store.get().tasks[task.id].status).toBe('running')
+  })
+
   it('limit-hit with no account sets waiting with earliest reset and resumes on its own', async () => {
     store.set({ usage: { max: usage({ blockedUntil: clock + 3 * HOUR }) } })
     const { runner, local } = setup()

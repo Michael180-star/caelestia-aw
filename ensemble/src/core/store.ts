@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Account, AccountUsage, CloudIds, Connector, Device, Job, MemoryDoc, Message, Output, Routine, Settings, Task, Thread } from './types'
+import type { LocalStatus } from '../platform/types'
 import { defaultSettings } from './defaults'
 
 export interface PersistedState {
@@ -38,6 +39,7 @@ export interface State extends PersistedState {
   live: Record<string, LiveRun>
   secrets: Record<string, boolean>
   syncStatus: 'off' | 'idle' | 'syncing' | 'error'
+  localStatus: LocalStatus | null
 }
 
 export const PERSISTED_KEYS: (keyof PersistedState)[] = [
@@ -84,6 +86,7 @@ export function initialState(): State {
     live: {},
     secrets: {},
     syncStatus: 'off',
+    localStatus: null,
   }
 }
 

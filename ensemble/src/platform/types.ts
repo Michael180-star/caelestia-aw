@@ -1,4 +1,4 @@
-import type { Connector, Device, RunEvent, ToolCall, ToolSpec, UsageSnapshot } from '../core/types'
+import type { Connector, Device, PermissionLevel, RunEvent, ToolCall, ToolSpec, UsageSnapshot } from '../core/types'
 
 export interface LocalRunRequest {
   runId: string
@@ -8,9 +8,10 @@ export interface LocalRunRequest {
   resume?: string
   model: string
   effort: string
-  permission: 'auto' | 'default' | 'bypassPermissions'
+  permission: PermissionLevel
   system: string
   folders: string[]
+  plugins: string[]
   terminal: boolean
   connectors: Connector[]
   tools: ToolSpec[]
@@ -45,6 +46,8 @@ export interface PcBridge {
   claudeMemory(): Promise<string>
   claudeConnectors(): Promise<Connector[]>
   setAutostart(on: boolean): Promise<void>
+  setTray(on: boolean, labels: { open: string; quit: string }): Promise<void>
+  setChrome(color: string, symbol: string): Promise<void>
 }
 
 export interface Platform {

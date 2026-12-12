@@ -1,4 +1,4 @@
-import type { Activity } from './types'
+import type { Activity, Approval } from './types'
 
 const base = (p: unknown) => (typeof p === 'string' ? p.split(/[\\/]/).filter(Boolean).pop() ?? p : '')
 const short = (s: unknown, n = 70) => {
@@ -46,4 +46,9 @@ export function describeTool(name: string, input: Record<string, unknown>): Pick
   const detail = KINDS[key]?.(input)
   if (detail !== undefined) return { label: ALIASES[key] ?? key, detail }
   return { label: 'tool', detail: name }
+}
+
+export function approvalFor(id: string, name: string, input: Record<string, unknown>): Approval {
+  const { label, detail } = describeTool(name, input)
+  return { id, tool: name, summary: detail ? `${label}: ${detail}` : label, detail: JSON.stringify(input, null, 2).slice(0, 4000), state: 'pending' }
 }
