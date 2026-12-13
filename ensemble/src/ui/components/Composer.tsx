@@ -110,7 +110,7 @@ export function Composer() {
         onClick={text ? send : speechSupported ? () => void listen() : () => input.current?.focus()}
         aria-label={text ? t('composer.send') : t('composer.dictate')}
       >
-        {text || !speechSupported ? <ArrowUp size={20} strokeWidth={2} /> : <VoiceIcon size={22} />}
+        {text || !speechSupported ? <ArrowUp size={18} strokeWidth={2} /> : <VoiceIcon size={20} />}
       </button>
       <AnimatePresence>
         {menu && (

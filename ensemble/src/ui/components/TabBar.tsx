@@ -20,7 +20,7 @@ export function TabBar() {
         <button key={id} role="tab" aria-selected={tab === id} className={`tabbar__tab${tab === id ? ' is-active' : ''}`} onClick={() => ui.set({ tab: id })}>
           {tab === id && <motion.span layoutId="tab-pill" className="tabbar__pill" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
           <span className="tabbar__icon">
-            <Icon />
+            <Icon size={28} />
             {id === 'tasks' && needs > 0 && <span className="tabbar__badge">{needs}</span>}
           </span>
           <span className="tabbar__label">{t(`tab.${id}`)}</span>
