@@ -151,7 +151,7 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
     case 'ask_user': {
       const question = str(i.question)
       if (call.taskId) patchTask(call.taskId, { status: 'needs-you' })
-      appendMessage({ threadId: call.threadId, role: 'assistant', text: question, taskRefs: call.taskId ? [call.taskId] : undefined })
+      appendMessage({ threadId: call.threadId, role: 'assistant', kind: 'question', text: question, taskRefs: call.taskId ? [call.taskId] : undefined })
       deps.asked(question)
       return 'Frage gestellt. Beende jetzt deinen Zug; die Antwort kommt als nächste Nachricht.'
     }

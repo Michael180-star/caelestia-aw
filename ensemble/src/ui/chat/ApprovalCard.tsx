@@ -1,19 +1,26 @@
 import { useState } from 'react'
-import type { Message } from '../../core/types'
+import type { Approval, Message } from '../../core/types'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { useApp } from '../context'
 import { HandIcon } from '../icons'
 import { activityLabel } from './activity'
 
-export function ApprovalCard({ message }: { message: Message & { approval: NonNullable<Message['approval']> } }) {
+export function useApprovalState(message: Message | undefined): Approval['state'] | 'expired' | undefined {
+  const app = useApp()
+  const jobState = useEnsemble((s) => (message?.jobId ? s.jobs[message.jobId]?.state : undefined))
+  const approval = message?.approval
+  if (!approval) return undefined
+  const live = approval.state === 'pending' && jobState === 'running' && app.runner.isRunning(message.jobId!)
+  return approval.state === 'pending' && !live ? 'expired' : approval.state
+}
+
+export function ApprovalCard({ message }: { message: Message & { approval: Approval } }) {
   const t = useT()
   const app = useApp()
   const [open, setOpen] = useState(false)
-  const jobState = useEnsemble((s) => (message.jobId ? s.jobs[message.jobId]?.state : undefined))
+  const state = useApprovalState(message)!
   const { approval } = message
-  const live = approval.state === 'pending' && jobState === 'running' && app.runner.isRunning(message.jobId!)
-  const state = approval.state === 'pending' && !live ? 'expired' : approval.state
   return (
     <div className={`approval approval--${state}`}>
       <div className="approval__head">

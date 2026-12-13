@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { FileText, Globe, LayoutDashboard, Presentation, Sheet as SheetIcon } from 'lucide-react'
+import { FileText, Globe, LayoutDashboard, Presentation, Sheet as SheetIcon, StickyNote } from 'lucide-react'
 import type { Output } from '../../core/types'
 import { useEnsemble } from '../../core/store'
 import { useT, type Key } from '../../i18n'
@@ -14,6 +14,7 @@ const QUICK: { key: Key; template: Key; Icon: typeof FileText }[] = [
   { key: 'make.deck', template: 'make.deckTemplate', Icon: Presentation },
   { key: 'make.site', template: 'make.siteTemplate', Icon: Globe },
   { key: 'make.dashboard', template: 'make.dashboardTemplate', Icon: LayoutDashboard },
+  { key: 'make.whiteboard', template: 'make.whiteboardTemplate', Icon: StickyNote },
 ]
 
 export function Make() {

@@ -89,7 +89,7 @@ export interface Approval {
   state: 'pending' | 'allowed' | 'denied'
 }
 
-type MessageKind = 'brief' | 'checkin' | 'task-update' | 'limit' | 'approval' | 'error'
+type MessageKind = 'brief' | 'checkin' | 'task-update' | 'question' | 'limit' | 'approval' | 'error'
 
 export interface Message {
   id: string
