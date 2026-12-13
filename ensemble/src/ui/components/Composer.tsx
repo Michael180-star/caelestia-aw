@@ -1,0 +1,107 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { ArrowUp, ListTodo, Mic, Plus, Repeat } from 'lucide-react'
+import { createTask } from '../../core/actions'
+import { useEnsemble } from '../../core/store'
+import { useT } from '../../i18n'
+import { useApp } from '../context'
+import { titleFrom } from '../format'
+import { VoiceIcon } from '../icons'
+import { dictate, speechSupported } from '../speech'
+import { ui, useUi } from '../state'
+
+export function Composer() {
+  const t = useT()
+  const app = useApp()
+  const draft = useUi((s) => s.draft)
+  const focus = useUi((s) => s.focus)
+  const threadId = useUi((s) => s.threadId)
+  const listening = useUi((s) => s.listening)
+  const language = useEnsemble((s) => s.settings.language)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const stopDictation = useRef<(() => void) | null>(null)
+  const [menu, setMenu] = useState(false)
+  const text = draft.trim()
+
+  useEffect(() => {
+    if (focus) input.current?.focus()
+  }, [focus])
+
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 168)}px`
+  }, [draft])
+
+  const send = () => {
+    if (!text) return
+    app.runner.send(threadId, text)
+    ui.set({ draft: '' })
+  }
+
+  const asTask = () => {
+    setMenu(false)
+    if (!text) return ui.set({ newTask: '' })
+    const task = createTask({ title: titleFrom(text), goal: text, threadId })
+    app.runner.startTask(task.id)
+    ui.set({ draft: '', tab: 'tasks' })
+  }
+
+  const listen = async () => {
+    if (listening) return stopDictation.current?.()
+    const before = draft ? `${draft} ` : ''
+    ui.set({ listening: true })
+    try {
+      stopDictation.current = await dictate(language, (heard) => ui.set({ draft: before + heard }), () => ui.set({ listening: false }))
+    } catch {
+      ui.set({ listening: false })
+    }
+  }
+
+  return (
+    <div className="composer">
+      <button className="icon-btn" onClick={() => setMenu((m) => !m)} aria-label={t('composer.more')} aria-expanded={menu}>
+        <Plus size={22} strokeWidth={1.6} />
+      </button>
+      <textarea
+        ref={input}
+        rows={1}
+        value={draft}
+        placeholder={listening ? t('composer.listening') : t('composer.placeholder')}
+        enterKeyHint="send"
+        onChange={(e) => ui.set({ draft: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            send()
+          }
+        }}
+      />
+      {speechSupported && text && (
+        <button className="icon-btn" onClick={() => void listen()} aria-label={t('composer.dictate')}>
+          <Mic size={21} strokeWidth={1.6} />
+        </button>
+      )}
+      <button
+        className={`composer__send${listening ? ' is-listening' : ''}`}
+        onClick={text ? send : speechSupported ? () => void listen() : () => input.current?.focus()}
+        aria-label={text ? t('composer.send') : t('composer.dictate')}
+      >
+        {text || !speechSupported ? <ArrowUp size={20} strokeWidth={2} /> : <VoiceIcon size={22} />}
+      </button>
+      <AnimatePresence>
+        {menu && (
+          <motion.div className="popover composer__menu" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.14 }}>
+            <button onClick={asTask}>
+              <ListTodo size={18} /> {text ? t('composer.asTask') : t('composer.newTask')}
+            </button>
+            <button onClick={() => (setMenu(false), ui.set({ screen: 'routines' }))}>
+              <Repeat size={18} /> {t('composer.routine')}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}

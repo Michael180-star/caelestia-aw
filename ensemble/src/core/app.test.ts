@@ -11,7 +11,7 @@ import type { Routine } from './types'
 
 const HOUR = 3_600_000
 const now = new Date('2026-12-11T10:00:00').getTime()
-const text = { mainThread: 'Ensemble', brief: 'Morgen-Brief', checkin: 'Check-in' }
+const text = (key: 'mainThread' | 'brief' | 'checkin') => ({ mainThread: 'Ensemble', brief: 'Morgen-Brief', checkin: 'Check-in' })[key]
 const ids = { accountId: 'home', agentId: 'agent_1', environmentId: 'env_1', memoryStoreId: 'mem_1', syncStoreId: 'sync_1' }
 const settings = { ...defaultSettings('de'), onboarded: true, notify: { 'needs-you': false, done: false, brief: false, checkin: false, limit: false } }
 
@@ -24,6 +24,7 @@ function platform(api?: FakeAnthropic): Platform {
     secrets: { get: async (k) => secrets[k] ?? null, set: async (k, v) => void (secrets[k] = v), remove: async (k) => void delete secrets[k] },
     notify: async () => undefined,
     openExternal: async () => undefined,
+    saveFile: async () => null,
     onResume: () => () => undefined,
   }
 }

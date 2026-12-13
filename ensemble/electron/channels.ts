@@ -11,6 +11,7 @@ export const INVOKE = [
   'pc:output-dir',
   'pc:pick-folder',
   'pc:open-path',
+  'pc:save-file',
   'pc:claude-memory',
   'pc:claude-connectors',
   'pc:autostart',

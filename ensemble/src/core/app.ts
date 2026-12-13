@@ -4,15 +4,16 @@ import { Runner } from './runner'
 import { availability } from './accounts'
 import { patchRoutine, appendMessage, heartbeat, setMemoryDoc, setUsage, upsertRoutine, upsertThread, patchSettings } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
+import type { Output } from './types'
 import { uid } from './ids'
 import { applyUsageSnapshot, emptyUsage } from './limits'
 import { importSections, renderForPrompt } from './memory'
-import { loadPersisted, persistChanges } from './persist'
+import { clearPersisted, loadPersisted, persistChanges, snapshot } from './persist'
 import { previousRun } from './schedule'
 import { store } from './store'
 import { inQuietHours } from './time'
 import { cloudClient, isAuthError, memoryApi, type Client } from './cloud/client'
-import { CloudEngine } from './cloud/engine'
+import { BETA_FILES, CloudEngine } from './cloud/engine'
 import { claim, finishedRuns, syncDeployment } from './cloud/routines'
 import { ensureCloud } from './cloud/setup'
 import { LocalEngine } from './local/adapter'
@@ -24,11 +25,7 @@ const SYNC_MS = 20_000
 const PROBE_MS = 10 * 60_000
 const CATCH_UP_MS = 24 * 3_600_000
 
-export interface AppText {
-  mainThread: string
-  brief: string
-  checkin: string
-}
+export type AppText = (key: 'mainThread' | 'brief' | 'checkin') => string
 
 export class Ensemble {
   runner!: Runner
@@ -47,7 +44,7 @@ export class Ensemble {
     const now = Date.now()
     const s = store.get()
     store.set({ deviceId: s.deviceId || uid('dev'), runsCheckedAt: s.runsCheckedAt || now })
-    if (!s.threads[MAIN_THREAD]) upsertThread(mainThread(now, this.text.mainThread))
+    if (!s.threads[MAIN_THREAD]) upsertThread(mainThread(now, this.text('mainThread')))
     if (s.settings.onboarded) this.ensureBuiltins()
     await this.refreshSecrets()
     this.stopPersist = persistChanges()
@@ -243,12 +240,40 @@ export class Ensemble {
     await this.sync()
   }
 
+  async openOutput(output: Output): Promise<'opened' | 'saved' | 'elsewhere'> {
+    const { where } = output
+    if (where.type === 'local') {
+      if (where.device !== store.get().deviceId || !this.platform.pc) return 'elsewhere'
+      await this.platform.pc.openPath(where.path)
+      return 'opened'
+    }
+    const ids = store.get().cloud
+    const key = ids && (await this.platform.secrets.get(ids.accountId))
+    if (!key) throw new Error('Die Cloud ist auf diesem Gerät nicht eingerichtet.')
+    const res = await cloudClient(key, this.platform.fetch).beta.files.download(where.fileId, { betas: [...BETA_FILES] })
+    const path = await this.platform.saveFile(output.name, new Uint8Array(await res.arrayBuffer()))
+    return this.platform.kind === 'desktop' && path ? 'opened' : 'saved'
+  }
+
   async importClaudeMemory(): Promise<number> {
     const text = await this.platform.pc?.claudeMemory()
     if (!text?.trim()) return 0
     const docs = importSections(store.get().memory, text)
     for (const [path, content] of Object.entries(docs)) setMemoryDoc(path, content)
     return Object.keys(docs).length
+  }
+
+  exportData(): Uint8Array {
+    const data = snapshot()
+    delete data.dirty
+    delete data.synced
+    return new TextEncoder().encode(JSON.stringify(data, null, 2))
+  }
+
+  async resetAll(): Promise<void> {
+    this.stop()
+    for (const a of store.get().accounts) await this.platform.secrets.remove(a.id)
+    await clearPersisted()
   }
 
   finishOnboarding(): void {
@@ -259,6 +284,6 @@ export class Ensemble {
   private ensureBuiltins() {
     const s = store.get()
     const runOn = s.cloud ? 'cloud' : 'pc'
-    for (const r of builtinRoutines(Date.now(), runOn, { brief: this.text.brief, checkin: this.text.checkin })) if (!s.routines[r.id]) upsertRoutine(r)
+    for (const r of builtinRoutines(Date.now(), runOn, { brief: this.text('brief'), checkin: this.text('checkin') })) if (!s.routines[r.id]) upsertRoutine(r)
   }
 }

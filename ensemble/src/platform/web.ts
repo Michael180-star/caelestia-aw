@@ -18,6 +18,13 @@ export function webPlatform(): Platform {
       if (Notification.permission === 'granted') new Notification(n.title, { body: n.body, tag: n.tag })
     },
     openExternal: async (url) => void window.open(url, '_blank', 'noopener'),
+    async saveFile(name, data) {
+      const url = URL.createObjectURL(new Blob([data.slice()]))
+      const a = Object.assign(document.createElement('a'), { href: url, download: name })
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      return null
+    },
     onResume(cb) {
       const listener = () => document.visibilityState === 'visible' && cb()
       document.addEventListener('visibilitychange', listener)

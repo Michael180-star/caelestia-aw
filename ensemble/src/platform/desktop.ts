@@ -34,6 +34,7 @@ export function desktopPlatform(api: DesktopApi): Platform {
     },
     notify: (n) => invoke('app:notify', n),
     openExternal: (url) => invoke('app:open-external', url),
+    saveFile: (name, data) => invoke<string>('pc:save-file', name, data),
     onResume: (cb) => api.on('app:resume', cb),
     local: {
       status: () => invoke<LocalStatus>('local:status'),

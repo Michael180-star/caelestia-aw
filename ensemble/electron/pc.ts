@@ -1,7 +1,7 @@
 import { app } from 'electron'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Connector } from '../src/core/types'
 
@@ -24,6 +24,20 @@ export async function outputDir() {
   const dir = join(app.getPath('documents'), 'Ensemble')
   await mkdir(dir, { recursive: true })
   return dir
+}
+
+const exists = (path: string) => access(path).then(() => true, () => false)
+
+export async function saveFile(name: string, data: Uint8Array) {
+  const dir = join(await outputDir(), 'Cloud')
+  await mkdir(dir, { recursive: true })
+  const safe = basename(name).replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_') || 'datei'
+  const ext = extname(safe)
+  const stem = safe.slice(0, safe.length - ext.length)
+  let path = join(dir, safe)
+  for (let i = 2; await exists(path); i++) path = join(dir, `${stem} (${i})${ext}`)
+  await writeFile(path, data)
+  return path
 }
 
 export async function claudeMemory() {

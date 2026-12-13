@@ -11,7 +11,6 @@ export function account(over: Partial<Account> & Pick<Account, 'id'>): Account {
     dailyBudgetUsd: null,
     monthlyBudgetUsd: null,
     existingLogin: false,
-    home: false,
     updatedAt: 0,
     ...over,
   }

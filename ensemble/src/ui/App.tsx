@@ -1,0 +1,113 @@
+import { useEffect, useState } from 'react'
+import { AnimatePresence, motion, MotionConfig } from 'motion/react'
+import { useEnsemble } from '../core/store'
+import { Chat } from './chat/Chat'
+import { Composer } from './components/Composer'
+import { Header } from './components/Header'
+import { Orb } from './components/Orb'
+import { TabBar } from './components/TabBar'
+import { Make } from './make/Make'
+import { Mascots } from './mascot/Mascots'
+import { Nav } from './Nav'
+import { Onboarding } from './screens/Onboarding'
+import { ScreenHost } from './screens/ScreenHost'
+import { ui, useUi } from './state'
+import { NewTask } from './tasks/NewTask'
+import { TaskDetail } from './tasks/TaskDetail'
+import { Tasks } from './tasks/Tasks'
+import { useTheme } from './useTheme'
+
+const WIDE = '(min-width: 900px)'
+
+function useWide() {
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches)
+  useEffect(() => {
+    const mq = matchMedia(WIDE)
+    const on = () => setWide(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
+export function App() {
+  useTheme()
+  const ready = useEnsemble((s) => s.ready)
+  const onboarded = useEnsemble((s) => s.settings.onboarded)
+  const motionLevel = useEnsemble((s) => s.settings.motion)
+  return (
+    <MotionConfig reducedMotion={motionLevel === 'full' ? 'user' : 'always'}>
+      <div className="titlebar" />
+      {!ready ? (
+        <div className="boot">
+          <Orb state="working" />
+        </div>
+      ) : onboarded ? (
+        <Shell />
+      ) : (
+        <Onboarding />
+      )}
+    </MotionConfig>
+  )
+}
+
+function Shell() {
+  const wide = useWide()
+  const tab = useUi((s) => s.tab)
+  const menu = useUi((s) => s.menu)
+  const taskId = useUi((s) => s.taskId)
+  const newTask = useUi((s) => s.newTask)
+  return (
+    <div className={`app${wide ? ' app--wide' : ''}`}>
+      {wide && (
+        <aside className="sidebar">
+          <Nav />
+        </aside>
+      )}
+      <main className="main">
+        <Header />
+        <div className="stage">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={tab} className="stage__view" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.18 }}>
+              {tab === 'chat' ? <Chat /> : tab === 'tasks' ? <Tasks /> : <Make />}
+            </motion.div>
+          </AnimatePresence>
+          <Mascots />
+        </div>
+        <div className="dock">
+          {tab === 'chat' && <Composer />}
+          <TabBar />
+        </div>
+      </main>
+      <AnimatePresence>
+        {!wide && menu && (
+          <motion.div key="drawer" className="drawer-layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
+            <div className="sheet-scrim" onClick={() => ui.set({ menu: false })} />
+            <motion.aside className="drawer" initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', stiffness: 420, damping: 40 }}>
+              <Nav />
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <ScreenHost />
+      <AnimatePresence>
+        {taskId && <TaskDetail key={taskId} id={taskId} />}
+        {newTask !== null && <NewTask key="new-task" template={newTask} />}
+      </AnimatePresence>
+      <Toast />
+    </div>
+  )
+}
+
+function Toast() {
+  const toast = useUi((s) => s.toast)
+  return (
+    <AnimatePresence>
+      {toast && (
+        <motion.div key={toast.id} className="toast" role="status" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}>
+          {toast.text}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}

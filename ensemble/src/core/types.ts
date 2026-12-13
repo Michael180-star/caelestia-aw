@@ -15,7 +15,6 @@ export interface Account {
   dailyBudgetUsd: number | null
   monthlyBudgetUsd: number | null
   existingLogin: boolean
-  home: boolean
   updatedAt: number
   deletedAt?: number
 }
@@ -180,6 +179,7 @@ export interface Job {
   taskId?: string
   routineId?: string
   prompt: string
+  notes?: string
   state: JobState
   waitUntil: number | null
   engine?: Engine

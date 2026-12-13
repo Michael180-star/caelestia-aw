@@ -1,11 +1,18 @@
 import { CapacitorHttp } from '@capacitor/core'
 import { App } from '@capacitor/app'
+import { Directory, Filesystem } from '@capacitor/filesystem'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { SecureStorage } from '@aparajita/capacitor-secure-storage'
+import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import type { Platform } from './types'
 import { requestParts, toResponse } from './http'
 
 const decoder = new TextDecoder()
+
+function bytesToBase64(bytes: Uint8Array) {
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
 
 function base64ToBytes(data: string) {
   const bin = atob(data)
@@ -30,24 +37,34 @@ const nativeFetch: typeof fetch = async (input, init) => {
 const tagIds = new Map<string, number>()
 let nextId = 1
 
+function notificationId(tag?: string) {
+  if (!tag) return nextId++
+  if (!tagIds.has(tag)) tagIds.set(tag, nextId++)
+  return tagIds.get(tag)!
+}
+
 export function androidPlatform(): Platform {
   return {
     kind: 'android',
     name: 'Handy',
     fetch: nativeFetch,
     secrets: {
-      get: (key) => SecureStorage.getItem(key),
-      set: (key, value) => SecureStorage.setItem(key, value),
-      remove: (key) => SecureStorage.removeItem(key),
+      get: (key) => SecureStoragePlugin.get({ key }).then((r) => r.value, () => null),
+      set: async (key, value) => void (await SecureStoragePlugin.set({ key, value })),
+      remove: async (key) => void (await SecureStoragePlugin.remove({ key }).catch(() => null)),
     },
     async notify(n) {
       if ((await LocalNotifications.checkPermissions()).display !== 'granted') {
         if ((await LocalNotifications.requestPermissions()).display !== 'granted') return
       }
-      const id = n.tag ? (tagIds.get(n.tag) ?? tagIds.set(n.tag, nextId++).get(n.tag)!) : nextId++
-      await LocalNotifications.schedule({ notifications: [{ id, title: n.title, body: n.body }] })
+      await LocalNotifications.schedule({ notifications: [{ id: notificationId(n.tag), title: n.title, body: n.body }] })
     },
     openExternal: async (url) => void window.open(url, '_blank'),
+    async saveFile(name, data) {
+      const path = `Ensemble/${name.replace(/[\\/]/g, '_')}`
+      await Filesystem.writeFile({ path, data: bytesToBase64(data), directory: Directory.Documents, recursive: true })
+      return path
+    },
     onResume(cb) {
       const handle = App.addListener('resume', cb)
       return () => void handle.then((h) => h.remove())

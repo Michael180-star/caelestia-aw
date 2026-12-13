@@ -61,6 +61,7 @@ export interface Platform {
   }
   notify(n: { title: string; body: string; tag?: string }): Promise<void>
   openExternal(url: string): Promise<void>
+  saveFile(name: string, data: Uint8Array): Promise<string | null>
   onResume(cb: () => void): () => void
   local?: LocalBridge
   pc?: PcBridge

@@ -7,7 +7,7 @@ import type { EventChannel, InvokeChannel } from './channels'
 import { abortFetch, proxyFetch, type ProxyRequest } from './http'
 import { install, status } from './local/claude'
 import { LocalRuns, probe } from './local/engine'
-import { claudeConnectors, claudeMemory, outputDir, setAutostart } from './pc'
+import { claudeConnectors, claudeMemory, outputDir, saveFile, setAutostart } from './pc'
 import { secrets } from './secrets'
 
 const DEV_URL = process.env.ENSEMBLE_DEV_URL
@@ -51,7 +51,7 @@ function createWindow(visible: boolean) {
     icon: icon(),
     backgroundColor: '#262624',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#262624', symbolColor: '#A6A39B', height: 44 },
+    titleBarOverlay: { color: '#262624', symbolColor: '#A6A39B', height: 32 },
     webPreferences: {
       preload: join(import.meta.dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -145,6 +145,11 @@ function registerIpc() {
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
   handle('pc:open-path', async (path: string) => void (await shell.openPath(path)))
+  handle('pc:save-file', async (name: string, data: Uint8Array) => {
+    const path = await saveFile(name, data)
+    await shell.openPath(path)
+    return path
+  })
   handle('pc:claude-memory', claudeMemory)
   handle('pc:claude-connectors', claudeConnectors)
   handle('pc:autostart', setAutostart)

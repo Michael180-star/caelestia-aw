@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { initialState, store } from './store'
 import { Runner, type EngineAdapter, type EngineStart, type RunnerDeps } from './runner'
 import { account, usage } from './testkit'
-import { createTask, upsertRoutine } from './actions'
+import { createTask, upsertJob, upsertRoutine } from './actions'
 import { continuePrompt } from './prompts'
 import type { RunEvent, Routine } from './types'
 
@@ -136,6 +136,40 @@ describe('runner', () => {
     expect(local.steered).toEqual(['Und noch was'])
   })
 
+  it('messages sent while a run waits for a limit join that run', async () => {
+    store.set({ usage: { pro: usage({ blockedUntil: clock + HOUR }), max: usage({ blockedUntil: clock + HOUR }) } })
+    const { runner, local } = setup()
+    runner.send('main', 'Erste Frage')
+    await flush()
+    runner.send('main', 'Und noch was')
+    const task = createTask({ title: 'Bericht', goal: 'Schreiben' })
+    runner.startTask(task.id)
+    await flush()
+    runner.startTask(task.id, 'Bitte auf Englisch')
+    expect(Object.values(store.get().jobs)).toHaveLength(2)
+    clock += 2 * HOUR
+    runner.tick()
+    await flush()
+    expect(local.starts).toHaveLength(2)
+    const [chat, work] = local.starts
+    expect(chat.prompt).toContain('Erste Frage')
+    expect(chat.prompt).toContain('Und noch was')
+    expect(chat.prompt.indexOf('Erste Frage')).toBe(chat.prompt.lastIndexOf('Erste Frage'))
+    expect(work.prompt).toContain('Bitte auf Englisch')
+  })
+
+  it('a message relayed from the phone steers the chat the PC is running', async () => {
+    const { runner, local } = setup()
+    runner.send('main', 'Hallo')
+    await flush()
+    upsertJob({ id: 'j-phone', kind: 'chat', threadId: 'main', prompt: 'Noch was vom Handy', state: 'pending', waitUntil: null, attempts: 0, origin: 'phone', target: 'pc', createdAt: clock + 1, updatedAt: clock + 1 })
+    runner.tick()
+    await flush()
+    expect(local.starts).toHaveLength(1)
+    expect(local.steered).toEqual(['Noch was vom Handy'])
+    expect(store.get().jobs['j-phone']).toBeUndefined()
+  })
+
   it('chat reply text ends up in one assistant bubble', async () => {
     const { runner, local } = setup()
     runner.send('main', 'Wie spät?')
@@ -182,7 +216,7 @@ describe('runner', () => {
     const cloud = new FakeEngine()
     store.set({
       deviceId: 'phone',
-      accounts: [account({ id: 'max' }), account({ id: 'other', kind: 'api' }), account({ id: 'home', kind: 'api', home: true })],
+      accounts: [account({ id: 'max' }), account({ id: 'other', kind: 'api' }), account({ id: 'home', kind: 'api' })],
       secrets: { max: true, other: true, home: true },
       cloud: { accountId: 'home', agentId: 'a', environmentId: 'e', memoryStoreId: 'm', syncStoreId: 's' },
     })

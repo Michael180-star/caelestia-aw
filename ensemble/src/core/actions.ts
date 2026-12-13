@@ -1,5 +1,5 @@
 import { store, type LiveRun, type State } from './store'
-import type { Account, AccountUsage, Device, Job, Message, Output, Routine, Settings, Task, Thread } from './types'
+import type { Account, AccountUsage, Connector, Device, Job, Message, Output, Routine, Settings, Task, Thread } from './types'
 import { paths } from './sync/docs'
 import { uid } from './ids'
 import { MAIN_THREAD } from './defaults'
@@ -112,6 +112,14 @@ export function addOutput(output: Omit<Output, 'id' | 'createdAt' | 'updatedAt'>
 
 export function setMemoryDoc(path: string, content: string): void {
   commit((s) => ({ memory: { ...s.memory, [path]: { path, content, updatedAt: now() } } }), [paths.memory(path)])
+}
+
+export function upsertConnector(connector: Connector): void {
+  store.set((s) => ({ connectors: s.connectors.some((c) => c.id === connector.id) ? s.connectors.map((c) => (c.id === connector.id ? connector : c)) : [...s.connectors, connector] }))
+}
+
+export function removeConnector(id: string): void {
+  store.set((s) => ({ connectors: s.connectors.filter((c) => c.id !== id) }))
 }
 
 export function upsertJob(job: Job): void {

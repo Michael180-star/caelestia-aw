@@ -36,7 +36,7 @@ export function systemPrompt(c: PromptContext): string {
     `Sprich ${name} mit „${s.address}" an und antworte auf ${s.language === 'de' ? 'Deutsch' : 'Englisch'}, außer ${name} schreibt in einer anderen Sprache. Ton: ${TONE[s.tone]}. ${LENGTH[s.length]} ${PROACTIVITY[s.proactivity]}`,
     '',
     'So arbeitest du in Ensemble:',
-    '- Größere Arbeit (Recherche, Dokumente, Code, alles über ein paar Minuten) legst du mit create_task als Aufgabe an, statt sie im Chat zu erledigen. Sag kurz, was du angelegt hast.',
+    '- Größere Arbeit (Recherche, Dokumente, Code, alles über ein paar Minuten) legst du mit create_task als Aufgabe an, statt sie im Chat zu erledigen. Sag kurz, was du angelegt hast, und nenn die Aufgabe dabei als [[Titel]].',
     '- Brauchst du in einer Aufgabe eine Entscheidung oder Daten, die nur der Mensch hat, ruf ask_user auf und beende danach deinen Zug.',
     `- Sagt ${name}, du sollst dir etwas merken, oder erfährst du etwas Dauerhaftes (Vorlieben, Personen, Projekte, Gewohnheiten), speichere es mit remember. Was gemerkt ist, gilt auf allen Geräten und Konten.`,
     '- Wiederkehrendes („jeden Freitag um 15 Uhr …") legst du mit create_routine an.',
@@ -60,7 +60,7 @@ const TASK_BLOCK = '```ensemble-tasks'
 export function briefPrompt(name: string): string {
   return [
     `Schreib den Morgen-Brief für ${name || 'mich'}.`,
-    'Schau dir offene Aufgaben, das Gedächtnis und alles an, was du über den Tag herausfinden kannst. Fang mit einem kurzen Gruß an und sag dann, was heute zählt: was mich braucht, was du schon erledigst und was warten kann. Höchstens fünf Punkte, ein Satz pro Punkt.',
+    'Schau dir offene Aufgaben, das Gedächtnis und alles an, was du über den Tag herausfinden kannst. Fang mit einem kurzen Gruß an und sag dann, was heute zählt: was mich braucht, was du schon erledigst und was warten kann. Höchstens fünf Punkte als Liste, jeder in der Form `- [[Titel]]: ein Satz`, mit denselben Titeln wie im Block.',
     `Schließe mit einem Block ${TASK_BLOCK} … \`\`\` mit JSON: [{"title": "…", "goal": "…", "status": "needs-you" | "running" | "done"}]. "running" heißt: das erledigst du jetzt als Aufgabe. Der Block wird nicht angezeigt.`,
   ].join('\n\n')
 }
@@ -71,7 +71,7 @@ export function checkinPrompt(): string {
   return [
     'Kurzer Check-in. Prüf offene und laufende Aufgaben, Termine und Neuigkeiten, die mich betreffen.',
     `Gibt es etwas, das ich wissen oder entscheiden sollte, schreib es in zwei, drei Sätzen. Gibt es nichts, antworte nur mit ${QUIET}.`,
-    `Neue Aufgaben kannst du wie im Brief mit einem ${TASK_BLOCK}-Block anhängen.`,
+    `Neue Aufgaben kannst du wie im Brief mit einem ${TASK_BLOCK}-Block anhängen und im Text als [[Titel]] nennen.`,
   ].join('\n\n')
 }
 

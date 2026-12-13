@@ -14,7 +14,7 @@ export interface CloudDeps {
 }
 
 const cents = (usd: number) => String(Math.max(1, Math.round(usd * 100)))
-const BETA_FILES = ['managed-agents-2026-04-01'] as const
+export const BETA_FILES = ['managed-agents-2026-04-01'] as const
 
 const KIND_BY_EXT: Record<string, OutputKind> = {
   md: 'document', docx: 'document', pdf: 'document', txt: 'document',
