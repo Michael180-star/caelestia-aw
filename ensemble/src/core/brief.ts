@@ -33,6 +33,6 @@ export function parseReply(text: string): ParsedReply {
       continue
     }
   }
-  const body = text.replace(BLOCK, '').replace(QUIET, '').trim()
+  const body = text.replace(BLOCK, '').replaceAll(QUIET, '').trim()
   return { body, tasks, quiet: text.includes(QUIET) && !body }
 }

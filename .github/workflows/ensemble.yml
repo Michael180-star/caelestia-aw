@@ -2,6 +2,7 @@ name: Ensemble
 
 on:
   push:
+    branches: ['**']
     paths: ['ensemble/**', '.github/workflows/ensemble.yml']
     tags: ['ensemble-v*']
   workflow_dispatch:

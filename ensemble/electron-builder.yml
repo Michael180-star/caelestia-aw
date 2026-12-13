@@ -11,6 +11,7 @@ files:
 publish: null
 linux:
   target: [AppImage, pacman, deb]
+  artifactName: "${productName}-${version}.${ext}"
   syncDesktopName: true
   category: Utility
   executableName: ensemble

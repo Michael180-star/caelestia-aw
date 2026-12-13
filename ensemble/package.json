@@ -29,7 +29,6 @@
     "@capacitor/background-runner": "^4.1.0",
     "@capacitor/core": "^9.2.0",
     "@capacitor/filesystem": "^9.0.0",
-    "@capacitor/keyboard": "^9.0.0",
     "@capacitor/local-notifications": "^9.0.0",
     "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
