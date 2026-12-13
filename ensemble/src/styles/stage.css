@@ -21,7 +21,7 @@
 }
 
 .chat {
-  padding: 18px 20px 28px;
+  padding: 18px 16px 28px;
   mask-image: linear-gradient(to bottom, transparent, #000 22px);
 }
 
@@ -32,7 +32,7 @@
 }
 
 .view {
-  padding: 18px 20px 28px;
+  padding: 18px 16px 28px;
 }
 
 .view__head {

@@ -5,9 +5,9 @@
 
 .divider {
   align-self: center;
-  color: var(--muted);
-  font-size: 14px;
-  margin: 18px 0 10px;
+  color: var(--faint);
+  font-size: 13px;
+  margin: 10px 0 5px;
 }
 
 .msg {
@@ -25,12 +25,12 @@
 }
 
 .bubble {
-  max-width: min(88%, 620px);
+  max-width: min(calc(100% - 40px), 620px);
   border-radius: var(--radius-bubble);
-  padding: 14px 20px;
+  padding: 10px 16px;
   font-family: var(--font-chat);
   font-size: calc(17px * var(--scale));
-  line-height: 1.42;
+  line-height: 1.38;
   overflow-wrap: anywhere;
 }
 
@@ -67,26 +67,26 @@
   align-items: center;
   gap: 8px;
   color: var(--muted);
-  font-size: 15px;
-  margin: 6px 0 8px 18px;
+  font-size: 14px;
+  margin: 6px 0 8px 30px;
   position: relative;
 }
 
 .msg__connector {
   position: absolute;
-  left: -12px;
-  top: 12px;
-  width: 10px;
+  left: -14px;
+  top: 10px;
+  width: 8px;
   height: 16px;
   border-left: 1.5px solid var(--line-strong);
   border-top: 1.5px solid var(--line-strong);
-  border-top-left-radius: 10px;
+  border-top-left-radius: 8px;
 }
 
 .msg__check {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
   display: grid;
   place-items: center;
   background: var(--done-bg);

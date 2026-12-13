@@ -1,8 +1,8 @@
 .header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  padding: 14px 20px 6px;
+  padding: 14px 16px 6px;
 }
 
 .round {
@@ -11,11 +11,15 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--surface);
+  background: var(--raised);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow);
   color: var(--text);
   transition: background 0.15s;
+}
+
+.header .round {
+  margin-top: 6px;
 }
 
 .round:hover {
@@ -39,7 +43,7 @@
 
 .orb {
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--raised);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow);
   display: grid;

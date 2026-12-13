@@ -10,7 +10,7 @@ const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0)
 const daysAgo = (at: number, now: number) => Math.round((startOfDay(now) - startOfDay(at)) / DAY)
 
 export function clockTime(at: number, lang: Lang): string {
-  return new Intl.DateTimeFormat(locale(lang), { hour: 'numeric', minute: '2-digit' }).format(at)
+  return new Intl.DateTimeFormat(locale(lang), { hour: 'numeric', minute: '2-digit' }).format(at).replace(/\s([AP])M$/, (_, p: string) => ` ${p.toLowerCase()}m`)
 }
 
 export function stamp(at: number, now: number, lang: Lang, words: { yesterday: string }): string {

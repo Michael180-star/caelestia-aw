@@ -12,7 +12,7 @@ function Svg({ size = 24, children, ...rest }: IconProps) {
 
 export const MenuIcon = (p: IconProps) => (
   <Svg {...p}>
-    <path d="M4 7h16M4 12h16M4 17h9" />
+    <path d="M3.8 5.5h16.4M3.8 12h16.4M3.8 18.5h8" />
   </Svg>
 )
 

@@ -20,7 +20,7 @@ export function useOrbState(listening = false): OrbState {
 
 const WAVE = 'M-24 32q4-5 8 0t8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0'
 
-export function Orb({ state, onClick, size = 72 }: { state: OrbState; onClick?: () => void; size?: number }) {
+export function Orb({ state, onClick, size = 76 }: { state: OrbState; onClick?: () => void; size?: number }) {
   const t = useT()
   return (
     <button className={`orb orb--${state}`} style={{ width: size, height: size }} onClick={onClick} aria-label={t(`orb.${state}`)} title={t(`orb.${state}`)}>
