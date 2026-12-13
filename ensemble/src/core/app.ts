@@ -25,7 +25,7 @@ const PROBE_MS = 10 * 60_000
 const CATCH_UP_MS = 24 * 3_600_000
 const RUNS_WINDOW_MS = 7 * 86_400_000
 
-export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | RunnerText, vars?: Record<string, string>) => string
+export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noKey' | 'noCloud' | 'runNotStarted' | RunnerText, vars?: Record<string, string>) => string
 
 export class Ensemble {
   runner!: Runner
@@ -34,6 +34,7 @@ export class Ensemble {
   private syncing: Promise<void> | null = null
   private starting = new Set<string>()
   private agentSynced = -1
+  private backgroundState = ''
 
   constructor(
     readonly platform: Platform,
@@ -72,7 +73,7 @@ export class Ensemble {
       engines: { local: localEngine, cloud },
       platform: this.platform.kind,
       secret: (id) => this.platform.secrets.get(id),
-      notify: (kind, title, body) => this.notify(kind, title, body),
+      notify: (kind, title, body, tag) => this.notify(kind, title, body, tag),
       text: this.text,
       memory: () => renderForPrompt(store.get().memory),
       claim: (key, at) => this.claim(key, at),
@@ -144,11 +145,11 @@ export class Ensemble {
     heartbeat({ id: s.deviceId, name: this.platform.name, kind: this.platform.kind, seenAt: now, freeSubscription: free })
   }
 
-  private notify(kind: NotifyKind, title: string, body: string) {
+  private notify(kind: NotifyKind, title: string, body: string, tag?: string) {
     const s = store.get().settings
     if (!s.notify[kind] || inQuietHours(s.quietFrom, s.quietTo, Date.now())) return
     if (document.visibilityState === 'visible' && document.hasFocus()) return
-    void this.platform.notify({ title, body, tag: kind === 'limit' ? kind : undefined })
+    void this.platform.notify({ title, body, tag: kind === 'limit' ? kind : tag })
   }
 
   sync(): Promise<void> {
@@ -159,7 +160,7 @@ export class Ensemble {
   private async syncOnce() {
     const ids = store.get().cloud
     const key = ids && (await this.platform.secrets.get(ids.accountId).catch(() => null))
-    if (!ids || !key) return
+    if (!ids || !key) return this.configureBackground(null)
     store.set({ syncStatus: 'syncing' })
     const client = cloudClient(key, this.platform.fetch)
     const api = memoryApi(client)
@@ -184,6 +185,29 @@ export class Ensemble {
     store.set({ syncStatus: failure ? 'error' : 'idle' })
     if (isAuthError(failure)) setUsage(ids.accountId, (u) => ({ ...u, error: 'authentication_failed', checkedAt: Date.now() }), emptyUsage())
     this.runner.tick()
+    await this.configureBackground(key)
+  }
+
+  private async configureBackground(key: string | null) {
+    const { background } = this.platform
+    if (!background) return
+    const { routines, settings, runsCheckedAt } = store.get()
+    const watched = Object.values(routines).filter((r) => r.runOn === 'cloud' && r.deploymentId && !r.deletedAt)
+    const config = key
+      ? {
+          key,
+          routines: Object.fromEntries(watched.map((r) => [r.deploymentId!, { title: r.title, notify: settings.notify[r.builtin === 'brief' ? 'brief' : 'checkin'] }])),
+          quietFrom: settings.quietFrom,
+          quietTo: settings.quietTo,
+        }
+      : null
+    const state = JSON.stringify([config, Math.max(0, ...watched.map((r) => r.lastRunAt ?? 0))])
+    if (state === this.backgroundState) return
+    const sent = await background(config && { ...config, since: Math.max(runsCheckedAt, Date.now() - RUNS_WINDOW_MS) }).then(
+      () => true,
+      () => false,
+    )
+    if (sent) this.backgroundState = state
   }
 
   private knownOutputs(): Set<string> {
@@ -237,9 +261,9 @@ export class Ensemble {
       const seed = `run-${run.runId}`
       if (run.costUsd > 0) setUsage(cloud.accountId, (u) => addSpend(u, run.costUsd, now, deviceId), emptyUsage())
       if (run.sessionId) for (const output of await sessionOutputs(client, run.sessionId, this.knownOutputs())) addOutput(output)
-      if (run.error) appendMessage({ id: `msg-${seed}`, threadId: routine.threadId, role: 'event', kind: 'error', text: `${routine.title}: ${run.error}` })
+      if (run.error !== null) appendMessage({ id: `msg-${seed}`, threadId: routine.threadId, role: 'event', kind: 'error', text: `${routine.title}: ${run.error || this.text('runNotStarted')}` })
       else this.runner.deliverRoutine({ routineId: routine.id, threadId: routine.threadId, seed }, run.text)
-      patchRoutine(routine.id, { lastRunAt: run.createdAt })
+      patchRoutine(routine.id, routine.schedule.type === 'once' ? { lastRunAt: run.createdAt, enabled: false } : { lastRunAt: run.createdAt })
     }
     const latest = runs.at(-1)?.createdAt ?? since
     store.set({ runsCheckedAt: oldestPending !== null ? oldestPending - 1 : Math.max(since, latest) })
@@ -285,7 +309,7 @@ export class Ensemble {
 
   async setupCloud(accountId: string): Promise<void> {
     const key = await this.platform.secrets.get(accountId)
-    if (!key) throw new Error('Für dieses Konto ist kein API-Schlüssel gespeichert.')
+    if (!key) throw new Error(this.text('noKey'))
     const first = !store.get().cloud
     const ids = await ensureCloud(cloudClient(key, this.platform.fetch), accountId, store.get().settings, store.get().cloud)
     store.set({ cloud: ids })
@@ -303,7 +327,7 @@ export class Ensemble {
     }
     const ids = store.get().cloud
     const key = ids && (await this.platform.secrets.get(ids.accountId))
-    if (!key) throw new Error('Die Cloud ist auf diesem Gerät nicht eingerichtet.')
+    if (!key) throw new Error(this.text('noCloud'))
     const res = await cloudClient(key, this.platform.fetch).beta.files.download(where.fileId, { betas: [...BETA_FILES] })
     const path = await this.platform.saveFile(output.name, new Uint8Array(await res.arrayBuffer()))
     return this.platform.kind === 'desktop' && path ? 'opened' : 'saved'
@@ -326,6 +350,7 @@ export class Ensemble {
 
   async resetAll(): Promise<void> {
     this.stop()
+    await this.platform.background?.(null).catch(() => undefined)
     for (const a of store.get().accounts) await this.platform.secrets.remove(a.id)
     await clearPersisted()
   }

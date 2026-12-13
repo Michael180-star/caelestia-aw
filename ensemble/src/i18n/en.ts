@@ -102,6 +102,9 @@ export const en: Record<Key, string> = {
   'limit.over': 'Pause over',
   'error.title': 'That didn’t work.',
   'error.retry': 'Retry',
+  'error.noKey': 'No API key is saved for this account.',
+  'error.noCloud': 'The cloud is not set up on this device.',
+  'error.runNotStarted': 'The run did not start.',
 
   'tasks.new': 'New task',
   'tasks.empty': 'No tasks yet. Claude creates them for bigger jobs, or you can start one yourself.',
@@ -170,6 +173,7 @@ export const en: Record<Key, string> = {
   'routines.from': 'From',
   'routines.to': 'To',
   'routines.at': 'At',
+  'routines.past': 'This time has already passed.',
   'routines.where': 'Where',
   'routines.channel': 'Channel',
   'routines.runNow': 'Run now',

@@ -8,16 +8,25 @@ function hm(value: string): [number, number] {
   return [h || 0, m || 0]
 }
 
+function minutes(value: string): number {
+  const [h, m] = hm(value)
+  return h * 60 + m
+}
+
+function intervalHours(s: Extract<Schedule, { type: 'interval' }>): number[] {
+  const from = minutes(s.from)
+  const span = (minutes(s.to) - from + 1440) % 1440 || 1439
+  const step = Math.max(1, Math.round(s.everyHours)) * 60
+  const hours: number[] = []
+  for (let offset = 0; offset <= span; offset += step) hours.push(Math.floor((from + offset) / 60) % 24)
+  return hours.sort((a, b) => a - b)
+}
+
 function candidates(s: Exclude<Schedule, { type: 'once' }>, day: Date): number[] {
   if (!s.days.includes(day.getDay())) return []
   const at = (h: number, m: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m).getTime()
   if (s.type === 'daily') return [at(...hm(s.time))]
-  const [fh, fm] = hm(s.from)
-  const [th, tm] = hm(s.to)
-  const step = Math.max(1, Math.round(s.everyHours))
-  const out: number[] = []
-  for (let h = fh; h * 60 + fm <= th * 60 + tm; h += step) out.push(at(h, fm))
-  return out
+  return intervalHours(s).map((h) => at(h, minutes(s.from) % 60))
 }
 
 function scan(s: Schedule, from: number, direction: 1 | -1, accept: (t: number) => boolean): number | null {
@@ -53,16 +62,18 @@ function cronDays(days: number[]): string {
   return parts.join(',')
 }
 
-export function toCron(s: Schedule): string {
+function wallClock(at: number, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at)
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value)
+  return { month: part('month'), day: part('day'), hour: part('hour'), minute: part('minute') }
+}
+
+export function toCron(s: Schedule, timeZone: string): string {
   if (s.type === 'daily') {
     const [h, m] = hm(s.time)
     return `${m} ${h} * * ${cronDays(s.days)}`
   }
-  if (s.type === 'interval') {
-    const [fh, fm] = hm(s.from)
-    const [th] = hm(s.to)
-    return `${fm} ${fh}-${th}/${Math.max(1, Math.round(s.everyHours))} * * ${cronDays(s.days)}`
-  }
-  const d = new Date(s.at)
-  return `${d.getMinutes()} ${d.getHours()} ${d.getDate()} ${d.getMonth() + 1} *`
+  if (s.type === 'interval') return `${minutes(s.from) % 60} ${intervalHours(s).join(',')} * * ${cronDays(s.days)}`
+  const w = wallClock(s.at, timeZone)
+  return `${w.minute} ${w.hour} ${w.day} ${w.month} *`
 }

@@ -64,7 +64,7 @@ export interface RunnerDeps {
   engines: Partial<Record<Engine, EngineAdapter>>
   platform: Device['kind']
   secret(accountId: string): Promise<string | null>
-  notify(kind: NotifyKind, title: string, body: string): void
+  notify(kind: NotifyKind, title: string, body: string, tag?: string): void
   text(key: RunnerText, vars?: Record<string, string>): string
   memory(): string
   claim?(key: string, at: number): Promise<boolean>
@@ -672,7 +672,7 @@ export class Runner {
     const refs = [...created, ...this.createBriefTasks(reply.tasks, run.threadId, run.seed, routine?.id)]
     const kind = routine?.builtin === 'brief' ? 'brief' : routine?.builtin === 'checkin' ? 'checkin' : undefined
     appendMessage({ id: `msg-${run.seed}`, threadId: run.threadId, role: 'assistant', text: reply.body, taskRefs: refs, kind, jobId: run.jobId })
-    this.deps.notify(kind ?? 'checkin', routine?.title ?? 'Ensemble', firstParagraph(reply.body))
+    this.deps.notify(kind ?? 'checkin', routine?.title ?? 'Ensemble', firstParagraph(reply.body), run.seed)
   }
 
   private pauseForBudget(jobId: string): void {

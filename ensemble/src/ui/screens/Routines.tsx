@@ -92,7 +92,9 @@ function RoutineEditor({ routine, onClose }: { routine: Routine; onClose: () => 
   const set = (patch: Partial<Routine>) => setDraft((d) => ({ ...d, ...patch }))
   const setSchedule = (schedule: Schedule) => set({ schedule })
   const s = draft.schedule
-  const valid = draft.title.trim() && (draft.builtin || draft.prompt.trim()) && (s.type === 'once' || s.days.length > 0)
+  const retimed = s.type === 'once' && (routine.schedule.type !== 'once' || s.at !== routine.schedule.at)
+  const past = retimed && s.at <= Date.now()
+  const valid = draft.title.trim() && (draft.builtin || draft.prompt.trim()) && (s.type === 'once' ? !past : s.days.length > 0)
 
   const toggleDay = (day: number) => {
     if (s.type === 'once') return
@@ -107,7 +109,7 @@ function RoutineEditor({ routine, onClose }: { routine: Routine; onClose: () => 
   }
 
   const save = () => {
-    upsertRoutine({ ...draft, title: draft.title.trim(), prompt: draft.prompt.trim(), runOn: cloud ? draft.runOn : 'pc' })
+    upsertRoutine({ ...draft, title: draft.title.trim(), prompt: draft.prompt.trim(), runOn: cloud ? draft.runOn : 'pc', enabled: retimed || draft.enabled })
     onClose()
   }
 
@@ -185,7 +187,7 @@ function RoutineEditor({ routine, onClose }: { routine: Routine; onClose: () => 
         </div>
       )}
       {s.type === 'once' ? (
-        <Field label={t('routines.at')}>
+        <Field label={t('routines.at')} hint={past ? t('routines.past') : undefined}>
           <input className="field" type="datetime-local" value={toLocalInput(s.at)} onChange={(e) => e.target.value && setSchedule({ type: 'once', at: new Date(e.target.value).getTime() })} />
         </Field>
       ) : (

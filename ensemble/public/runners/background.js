@@ -1,5 +1,8 @@
 const API = 'https://api.anthropic.com/v1'
 const KEEP = 200
+const HANGING_MS = 6 * 3600000
+const QUIET = '<ruhig/>'
+const TASKS = /```ensemble-tasks[\s\S]*?```/g
 
 function read(key) {
   const entry = CapacitorKV.get(key)
@@ -26,10 +29,28 @@ function quiet(config, now) {
   return from <= to ? at >= from && at < to : at >= from || at < to
 }
 
-function notificationId(runId) {
+function notificationId(tag) {
   let hash = 0
-  for (let i = 0; i < runId.length; i++) hash = (hash * 31 + runId.charCodeAt(i)) | 0
+  for (let i = 0; i < tag.length; i++) hash = (hash * 31 + tag.charCodeAt(i)) | 0
   return Math.abs(hash) % 2000000000
+}
+
+function summary(text) {
+  const body = text.replace(TASKS, '').split(QUIET).join('').trim()
+  if (!body && (text.includes(QUIET) || !text.includes('```ensemble-tasks'))) return null
+  const first = (body.split(/\n\s*\n/)[0] || '').replace(/^#+\s*/, '')
+  return first.length > 280 ? first.slice(0, 279) + '…' : first
+}
+
+async function reply(run, key) {
+  const session = await get('/sessions/' + run.session_id, key)
+  if (session.status === 'running' || session.status === 'rescheduling') return null
+  const events = (await get('/sessions/' + run.session_id + '/events?order=asc&limit=200', key)).data || []
+  return events
+    .filter((e) => e.type === 'agent.message' && Array.isArray(e.content))
+    .map((e) => e.content.filter((b) => b && b.type === 'text').map((b) => b.text).join(''))
+    .filter((t) => t.trim())
+    .join('\n\n')
 }
 
 addEventListener('configure', (resolve, reject, config) => {
@@ -46,24 +67,34 @@ addEventListener('check', async (resolve, reject) => {
   try {
     const config = read('config')
     if (!config) return resolve()
+    const now = Date.now()
+    const since = Math.max(read('cursor') || 0, config.since)
     const seen = read('seen') || []
-    const query = 'limit=100&created_at[gt]=' + encodeURIComponent(new Date(config.since).toISOString())
+    const silent = quiet(config, new Date(now))
+    const query = 'limit=100&created_at[gt]=' + encodeURIComponent(new Date(since).toISOString())
     const runs = (await get('/deployment_runs?' + query, config.key)).data || []
-    const silent = quiet(config, new Date())
+    let latest = since
+    let pending = null
     for (const run of runs) {
       const routine = config.routines[run.deployment_id]
-      if (!routine || seen.includes(run.id)) continue
-      if (!run.error && run.session_id) {
-        const session = await get('/sessions/' + run.session_id, config.key)
-        if (session.status === 'running' || session.status === 'rescheduling') continue
+      if (!routine) continue
+      const created = Date.parse(run.created_at)
+      if (!seen.includes(run.id)) {
+        const text = run.error || !run.session_id ? '' : await reply(run, config.key)
+        if (text === null) {
+          if (now - created < HANGING_MS) pending = pending === null ? created : Math.min(pending, created)
+          continue
+        }
+        seen.push(run.id)
+        const body = summary(text)
+        if (body !== null && routine.notify && !silent) {
+          CapacitorNotifications.schedule([{ id: notificationId('run-' + run.id), title: routine.title, body: body, autoCancel: true }])
+        }
       }
-      seen.push(run.id)
-      if (silent || !routine.notify) continue
-      CapacitorNotifications.schedule([
-        { id: notificationId(run.id), title: routine.title, body: run.error ? config.texts.failed : config.texts.done, autoCancel: true },
-      ])
+      latest = Math.max(latest, created)
     }
     CapacitorKV.set('seen', JSON.stringify(seen.slice(-KEEP)))
+    CapacitorKV.set('cursor', JSON.stringify(pending === null ? latest : pending - 1))
     resolve()
   } catch (e) {
     reject(e)

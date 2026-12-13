@@ -7,6 +7,12 @@ import { briefPrompt, checkinPrompt } from '../prompts'
 import { mapCloudEvent, newMapState, type CloudEvent } from './events'
 
 const cents = (usd: number) => String(Math.max(1, Math.round(usd * 100)))
+const ONCE_GRACE_MS = 3_600_000
+
+function active(r: Routine, settings: Settings, now: number): boolean {
+  if (!r.enabled || settings.pauseAll) return false
+  return r.schedule.type !== 'once' || r.schedule.at > now - ONCE_GRACE_MS
+}
 
 export function routinePrompt(r: Routine, settings: Settings): string {
   if (r.builtin === 'brief') return briefPrompt(settings.name)
@@ -14,19 +20,19 @@ export function routinePrompt(r: Routine, settings: Settings): string {
   return r.prompt
 }
 
-export async function deploymentSpec(r: Routine, ids: CloudIds, settings: Settings) {
+export async function deploymentSpec(r: Routine, ids: CloudIds, settings: Settings, now = Date.now()) {
   const spec = {
     name: `Ensemble · ${r.title}`.slice(0, 120),
     agent: ids.agentId,
     environment_id: ids.environmentId,
     initial_events: [{ type: 'user.message' as const, content: [{ type: 'text' as const, text: routinePrompt(r, settings) }] }],
-    schedule: { type: 'cron' as const, expression: toCron(r.schedule), timezone: settings.timezone },
+    schedule: { type: 'cron' as const, expression: toCron(r.schedule, settings.timezone), timezone: settings.timezone },
     resources: sessionResources(ids),
     budget: { type: 'limit' as const, max_list_cost: { amount: cents(settings.routineBudgetUsd), currency: 'USD' as const } },
     async_tools: { type: 'enabled' as const },
     metadata: { app: 'ensemble', routine: r.id },
   }
-  return { spec, hash: await configHash({ spec, enabled: r.enabled && !settings.pauseAll, deleted: !!r.deletedAt }) }
+  return { spec, hash: await configHash({ spec, enabled: active(r, settings, now), deleted: !!r.deletedAt }) }
 }
 
 export interface DeploymentChange {
@@ -35,8 +41,8 @@ export interface DeploymentChange {
   deployed: string
 }
 
-export async function syncDeployment(client: Client, ids: CloudIds, r: Routine, settings: Settings): Promise<DeploymentChange | null> {
-  const { spec, hash } = await deploymentSpec(r, ids, settings)
+export async function syncDeployment(client: Client, ids: CloudIds, r: Routine, settings: Settings, now = Date.now()): Promise<DeploymentChange | null> {
+  const { spec, hash } = await deploymentSpec(r, ids, settings, now)
   if (r.deployed === hash) return null
   let id = r.deploymentId
   if (!id) {
@@ -53,10 +59,10 @@ export async function syncDeployment(client: Client, ids: CloudIds, r: Routine, 
   }
   if (id && !(await client.beta.deployments.update(id, spec).then(() => true, ignoreMissing))) id = undefined
   if (!id) id = (await client.beta.deployments.create(spec)).id
-  const active = r.enabled && !settings.pauseAll
+  const on = active(r, settings, now)
   const current = await client.beta.deployments.retrieve(id)
-  if (active && current.status === 'paused') await client.beta.deployments.unpause(id)
-  if (!active && current.status === 'active') await client.beta.deployments.pause(id)
+  if (on && current.status === 'paused') await client.beta.deployments.unpause(id)
+  if (!on && current.status === 'active') await client.beta.deployments.pause(id)
   return { routineId: r.id, deploymentId: id, deployed: hash }
 }
 
@@ -86,7 +92,7 @@ export async function finishedRuns(client: Client, routines: Routine[], since: n
     if (!routine) continue
     const createdAt = Date.parse(run.created_at)
     if (run.error || !run.session_id) {
-      runs.push({ runId: run.id, routineId: routine.id, sessionId: null, createdAt, text: '', error: run.error?.type ?? 'Lauf nicht gestartet', costUsd: 0 })
+      runs.push({ runId: run.id, routineId: routine.id, sessionId: null, createdAt, text: '', error: run.error?.message || run.error?.type || '', costUsd: 0 })
       continue
     }
     const session = await client.beta.sessions.retrieve(run.session_id)

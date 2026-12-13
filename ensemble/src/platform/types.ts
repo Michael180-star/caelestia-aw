@@ -51,6 +51,14 @@ export interface PcBridge {
   setChrome(color: string, symbol: string): Promise<void>
 }
 
+export interface BackgroundConfig {
+  key: string
+  since: number
+  routines: Record<string, { title: string; notify: boolean }>
+  quietFrom: string
+  quietTo: string
+}
+
 export interface Platform {
   kind: Device['kind']
   name: string
@@ -64,6 +72,7 @@ export interface Platform {
   openExternal(url: string): Promise<void>
   saveFile(name: string, data: Uint8Array): Promise<string | null>
   onResume(cb: () => void): () => void
+  background?(config: BackgroundConfig | null): Promise<void>
   local?: LocalBridge
   pc?: PcBridge
 }

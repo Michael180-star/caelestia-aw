@@ -100,6 +100,9 @@ export const de = {
   'limit.over': 'Pause vorbei',
   'error.title': 'Das hat nicht geklappt.',
   'error.retry': 'Nochmal',
+  'error.noKey': 'Für dieses Konto ist kein API-Schlüssel gespeichert.',
+  'error.noCloud': 'Die Cloud ist auf diesem Gerät nicht eingerichtet.',
+  'error.runNotStarted': 'Der Lauf wurde nicht gestartet.',
 
   'tasks.new': 'Neue Aufgabe',
   'tasks.empty': 'Noch keine Aufgaben. Größere Sachen legt Claude hier selbst an, du kannst aber auch direkt eine starten.',
@@ -168,6 +171,7 @@ export const de = {
   'routines.from': 'Von',
   'routines.to': 'Bis',
   'routines.at': 'Zeitpunkt',
+  'routines.past': 'Dieser Zeitpunkt ist schon vorbei.',
   'routines.where': 'Wo',
   'routines.channel': 'Kanal',
   'routines.runNow': 'Jetzt ausführen',

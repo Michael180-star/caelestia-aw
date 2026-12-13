@@ -1,10 +1,12 @@
 import { CapacitorHttp } from '@capacitor/core'
 import { App } from '@capacitor/app'
+import { BackgroundRunner } from '@capacitor/background-runner'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import type { Platform } from './types'
 import { requestParts, toResponse } from './http'
+import { notificationId } from '../core/ids'
 
 const decoder = new TextDecoder()
 
@@ -34,13 +36,11 @@ const nativeFetch: typeof fetch = async (input, init) => {
   return toResponse(res.status, res.headers, body)
 }
 
-const tagIds = new Map<string, number>()
-let nextId = 1
+let untagged = 1
 
-function notificationId(tag?: string) {
-  if (!tag) return nextId++
-  if (!tagIds.has(tag)) tagIds.set(tag, nextId++)
-  return tagIds.get(tag)!
+async function mayNotify(): Promise<boolean> {
+  if ((await LocalNotifications.checkPermissions()).display === 'granted') return true
+  return (await LocalNotifications.requestPermissions()).display === 'granted'
 }
 
 export function androidPlatform(): Platform {
@@ -54,10 +54,8 @@ export function androidPlatform(): Platform {
       remove: async (key) => void (await SecureStoragePlugin.remove({ key }).catch(() => null)),
     },
     async notify(n) {
-      if ((await LocalNotifications.checkPermissions()).display !== 'granted') {
-        if ((await LocalNotifications.requestPermissions()).display !== 'granted') return
-      }
-      await LocalNotifications.schedule({ notifications: [{ id: notificationId(n.tag), title: n.title, body: n.body }] })
+      if (!(await mayNotify())) return
+      await LocalNotifications.schedule({ notifications: [{ id: n.tag ? notificationId(n.tag) : untagged++, title: n.title, body: n.body }] })
     },
     openExternal: async (url) => void window.open(url, '_blank'),
     async saveFile(name, data) {
@@ -68,6 +66,10 @@ export function androidPlatform(): Platform {
     onResume(cb) {
       const handle = App.addListener('resume', cb)
       return () => void handle.then((h) => h.remove())
+    },
+    async background(config) {
+      if (config) await mayNotify()
+      await BackgroundRunner.dispatchEvent({ label: 'app.ensemble.agent.check', event: 'configure', details: config ?? {} })
     },
   }
 }

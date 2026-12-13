@@ -95,22 +95,37 @@ export interface ToolDeps {
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
-function parseSchedule(i: Record<string, unknown>): Schedule | null {
-  const days = str(i.days)
-    ? str(i.days)
-        .split(',')
-        .map((d) => Number(d.trim()))
-        .filter((d) => d >= 0 && d <= 6)
-    : ALL_DAYS
-  if (i.schedule === 'daily' && /^\d{1,2}:\d{2}$/.test(str(i.time))) return { type: 'daily', time: str(i.time), days }
-  if (i.schedule === 'interval' && typeof i.every_hours === 'number') {
-    return { type: 'interval', everyHours: i.every_hours, from: str(i.from) || '09:00', to: str(i.to) || '18:00', days }
-  }
+function hhmm(value: unknown, fallback = ''): string | null {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(str(value) || fallback)
+  return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null
+}
+
+function weekdays(value: unknown): number[] | null {
+  if (!str(value)) return ALL_DAYS
+  const days = str(value)
+    .split(',')
+    .map((d) => d.trim())
+    .filter(Boolean)
+    .map((d) => Number(d) % 7)
+  return days.length && days.every((d) => Number.isInteger(d) && d >= 0) ? [...new Set(days)] : null
+}
+
+export function parseSchedule(i: Record<string, unknown>): Schedule | null {
   if (i.schedule === 'once') {
     const at = Date.parse(str(i.at))
-    if (Number.isFinite(at)) return { type: 'once', at }
+    return Number.isFinite(at) ? { type: 'once', at } : null
   }
-  return null
+  const days = weekdays(i.days)
+  if (!days) return null
+  if (i.schedule === 'daily') {
+    const time = hhmm(i.time)
+    return time ? { type: 'daily', time, days } : null
+  }
+  const every = Number(i.every_hours)
+  const from = hhmm(i.from, '09:00')
+  const to = hhmm(i.to, '18:00')
+  if (i.schedule !== 'interval' || !(every > 0) || !from || !to) return null
+  return { type: 'interval', everyHours: Math.min(12, Math.max(1, Math.round(every))), from, to, days }
 }
 
 export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string> {
@@ -142,6 +157,7 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
       const schedule = parseSchedule(i)
       if (!schedule) return 'Fehler: Zeitplan unvollständig. daily braucht time, interval every_hours, once at.'
       const now = Date.now()
+      if (schedule.type === 'once' && schedule.at <= now) return 'Fehler: Der Zeitpunkt liegt in der Vergangenheit.'
       const routine: Routine = {
         id: uid('r'),
         title: str(i.title) || 'Routine',
