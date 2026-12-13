@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ensemble</string>
+    <string name="title_activity_main">Ensemble</string>
+    <string name="package_name">app.ensemble.agent</string>
+    <string name="custom_url_scheme">app.ensemble.agent</string>
+</resources>

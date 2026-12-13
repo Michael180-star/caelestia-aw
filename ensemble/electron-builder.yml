@@ -1,0 +1,25 @@
+appId: app.ensemble.desktop
+productName: Ensemble
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - "!node_modules/**/*"
+publish: null
+linux:
+  target: [AppImage, pacman, deb]
+  syncDesktopName: true
+  category: Utility
+  executableName: ensemble
+  maintainer: Ensemble
+  synopsis: Claude, der mitdenkt
+  desktop:
+    entry:
+      StartupWMClass: Ensemble
+win:
+  target: nsis
+nsis:
+  oneClick: true

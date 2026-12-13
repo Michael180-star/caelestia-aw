@@ -1,6 +1,7 @@
 {
   "name": "ensemble",
   "productName": "Ensemble",
+  "desktopName": "ensemble.desktop",
   "version": "0.1.0",
   "description": "Proaktiver Claude-Agent für Desktop und Android",
   "private": true,
@@ -14,7 +15,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "electron:dev": "node scripts/build-electron.mjs && vite build && electron .",
-    "dist:linux": "npm run build && electron-builder --linux AppImage pacman deb",
+    "dist:linux": "npm run build && electron-builder --linux",
     "dist:win": "npm run build && electron-builder --win nsis",
     "android:sync": "vite build && cap sync android",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
@@ -28,11 +29,8 @@
     "@capacitor/background-runner": "^4.1.0",
     "@capacitor/core": "^9.2.0",
     "@capacitor/filesystem": "^9.0.0",
-    "@capacitor/haptics": "^9.0.0",
     "@capacitor/keyboard": "^9.0.0",
     "@capacitor/local-notifications": "^9.0.0",
-    "@capacitor/preferences": "^9.0.2",
-    "@capacitor/status-bar": "^9.0.2",
     "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/source-serif-4": "^5.3.2",

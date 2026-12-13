@@ -1,0 +1,67 @@
+# Ensemble
+
+Ein Claude, der mitdenkt: Chat, Aufgaben, Routinen und ein Morgen-Brief, am PC und auf dem Handy. Ensemble nutzt
+beliebig viele Claude-Abos und API-Schlüssel gemeinsam, hält sich an deine Limits und macht von selbst weiter, sobald
+wieder etwas frei ist.
+
+Ensemble ist ein privates Projekt und nicht von Anthropic.
+
+## Installieren
+
+Die fertigen Pakete baut GitHub Actions bei jedem Push (Reiter *Actions*, Lauf *Ensemble*, unten bei *Artifacts*).
+In einem Fork muss Actions dafür einmal eingeschaltet werden.
+
+| System | Datei | Installation |
+| --- | --- | --- |
+| Android | `Ensemble.apk` | Auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. |
+| Arch / Hyprland | `Ensemble-*.pacman` | `sudo pacman -U Ensemble-*.pacman` |
+| Debian / Ubuntu | `Ensemble-*.deb` | `sudo apt install ./Ensemble-*.deb` |
+| Jede Linux-Distribution | `Ensemble-*.AppImage` | `chmod +x Ensemble-*.AppImage` und starten |
+| Windows | `Ensemble Setup *.exe` | Starten |
+
+Ein Tag `ensemble-v*` hängt alle Pakete zusätzlich an ein Release.
+
+## Erster Start
+
+1. **Konten verbinden.** Am PC übernimmt Ensemble auf Wunsch die Claude-Code-Anmeldung dieses Rechners und lädt dafür
+   Claude Code (etwa 300 MB). Weitere Abos fügst du mit einem Abo-Token hinzu, den `claude setup-token` ausgibt.
+   API-Schlüssel (Bezahlung nach Verbrauch) gibt es unter console.anthropic.com.
+2. **Cloud einschalten**, wenn Ensemble auch arbeiten soll, während der PC aus ist. Die Cloud läuft über einen
+   API-Schlüssel und kostet Guthaben. Abos arbeiten nur am PC.
+3. **Name und Morgen-Brief.** Der Brief kommt werktags zur gewählten Uhrzeit in den Hauptchat.
+
+Schlüssel bleiben auf dem Gerät, auf dem du sie eingibst: am PC verschlüsselt über den Schlüsselbund des Systems
+(unter Hyprland zum Beispiel `gnome-keyring`), auf Android im gesicherten Speicher. Auf jedem Gerät gibst du sie
+einmal selbst ein.
+
+## Konten und Limits
+
+- **Verteilung:** erst die Abos, nach Anteil oder in fester Reihenfolge (Konten & Limits).
+- **Wochenreserve:** pro Abo einstellbar, wie viel Prozent des Wochenlimits übrig bleiben.
+- **5-Stunden-Limit:** Ensemble wechselt zum nächsten Konto oder wartet und macht danach von selbst weiter.
+- **Budgets:** pro API-Schlüssel ein Tages- und Monatsbudget, dazu ein Budget pro Aufgabe und pro Routine.
+
+## Gedächtnis
+
+Was Claude über dich weiß, liegt in vier Themen (Profil, Vorlieben, Arbeitsweise, Notizen) und gilt für alle Konten und
+Geräte. Mit Cloud wird es zwischen PC und Handy abgeglichen. Unter *Gedächtnis* kannst du alles lesen, ändern oder aus
+Claude Code und anderen Claude-Konten übernehmen.
+
+## Hyprland
+
+```ini
+bind = SUPER, A, exec, ensemble --toggle
+```
+
+`--toggle` zeigt oder versteckt das Fenster, `--hidden` startet Ensemble nur im Tray.
+
+## Entwickeln
+
+```sh
+npm ci
+npm run dev          # Oberfläche im Browser
+npm run electron:dev # Desktop-App
+npm test
+npm run dist:linux   # AppImage, pacman, deb in release/
+npm run android:apk  # braucht Node 24, JDK 21 und das Android-SDK
+```
