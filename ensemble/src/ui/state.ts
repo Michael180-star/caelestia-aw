@@ -4,6 +4,12 @@ import { MAIN_THREAD } from '../core/defaults'
 export type Tab = 'chat' | 'tasks' | 'make'
 export type Screen = 'channels' | 'routines' | 'connections' | 'memory' | 'accounts' | 'settings' | 'pc'
 
+interface Question {
+  text: string
+  action: string
+  resolve: (ok: boolean) => void
+}
+
 interface UiState {
   tab: Tab
   screen: Screen | null
@@ -15,6 +21,7 @@ interface UiState {
   focus: number
   listening: boolean
   toast: { id: number; text: string } | null
+  ask: Question | null
 }
 
 export const useUi = create<UiState>(() => ({
@@ -28,6 +35,7 @@ export const useUi = create<UiState>(() => ({
   focus: 0,
   listening: false,
   toast: null,
+  ask: null,
 }))
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -42,5 +50,12 @@ export const ui = {
     clearTimeout(toastTimer)
     useUi.setState({ toast: { id: Date.now(), text } })
     toastTimer = setTimeout(() => useUi.setState({ toast: null }), 3600)
+  },
+  fail(e: unknown) {
+    ui.toast(e instanceof Error ? e.message : String(e))
+  },
+  confirm(text: string, action: string): Promise<boolean> {
+    useUi.getState().ask?.resolve(false)
+    return new Promise((resolve) => useUi.setState({ ask: { text, action, resolve } }))
   },
 }

@@ -28,7 +28,7 @@ export function OutputRow({ output }: { output: Output }) {
       if (result === 'elsewhere') ui.toast(t('output.elsewhere', { device: where }))
       if (result === 'saved') ui.toast(t('output.saved'))
     } catch (e) {
-      ui.toast(e instanceof Error ? e.message : String(e))
+      ui.fail(e)
     }
   }
   return (

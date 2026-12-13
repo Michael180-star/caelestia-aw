@@ -23,7 +23,7 @@ export function ThisPc() {
     try {
       await local?.install()
     } catch (e) {
-      ui.toast(e instanceof Error ? e.message : String(e))
+      ui.fail(e)
     }
   }
 

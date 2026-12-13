@@ -302,7 +302,7 @@ function DataSection() {
     if (path) ui.toast(t('settings.exported'))
   }
   const reset = async () => {
-    if (!confirm(t('settings.resetConfirm'))) return
+    if (!(await ui.confirm(t('settings.resetConfirm'), t('settings.reset')))) return
     await app.resetAll()
     location.reload()
   }

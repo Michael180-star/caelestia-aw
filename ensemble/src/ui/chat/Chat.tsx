@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { ChevronLeft } from 'lucide-react'
 import { MAIN_THREAD } from '../../core/defaults'
@@ -30,6 +30,7 @@ export function Chat() {
   const [shown, setShown] = useState(PAGE)
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  const gone = threadId !== MAIN_THREAD && (!thread || !!thread.deletedAt)
 
   const messages = useMemo(
     () =>
@@ -49,6 +50,10 @@ export function Chat() {
     pinned.current = true
     setShown(PAGE)
   }, [threadId])
+
+  useEffect(() => {
+    if (gone) ui.set({ threadId: MAIN_THREAD })
+  }, [gone])
 
   return (
     <div

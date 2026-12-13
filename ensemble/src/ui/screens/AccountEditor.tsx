@@ -66,8 +66,12 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
   }
 
   const save = async () => {
-    await persist()
-    onClose()
+    try {
+      await persist()
+      onClose()
+    } catch (e) {
+      ui.fail(e)
+    }
   }
 
   const enableCloud = async () => {
@@ -78,7 +82,7 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
       ui.toast(t('accounts.cloudReady'))
       onClose()
     } catch (e) {
-      ui.toast(e instanceof Error ? e.message : String(e))
+      ui.fail(e)
       setBusy(false)
     }
   }
@@ -92,8 +96,8 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
           {!isNew && (
             <button
               className="btn btn--ghost btn--danger"
-              onClick={() => {
-                if (!confirm(t('accounts.removeConfirm', { name: draft.name }))) return
+              onClick={async () => {
+                if (!(await ui.confirm(t('accounts.removeConfirm', { name: draft.name }), t('common.remove')))) return
                 removeAccount(draft.id)
                 void app.platform.secrets.remove(draft.id)
                 onClose()

@@ -91,7 +91,7 @@ function setTray(on: boolean, labels: { open: string; quit: string }) {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: labels.open, click: show },
     { type: 'separator' },
-    { label: labels.quit, click: () => ((quitting = true), app.quit()) },
+    { label: labels.quit, click: () => app.quit() },
   ]))
   tray.removeAllListeners('click')
   tray.on('click', toggle)

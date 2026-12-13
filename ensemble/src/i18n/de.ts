@@ -1,7 +1,9 @@
 export const de = {
   'common.add': 'Hinzufügen',
   'common.back': 'Zurück',
+  'common.cancel': 'Abbrechen',
   'common.close': 'Schließen',
+  'common.copyFailed': 'Kopieren hat nicht geklappt.',
   'common.delete': 'Löschen',
   'common.more': 'Mehr anzeigen',
   'common.next': 'Weiter',
@@ -153,6 +155,7 @@ export const de = {
 
   'channels.intro': 'Kanäle sind eigene Gespräche für Themen oder Projekte. Claude kennt dort den Verlauf des Kanals und dein Gedächtnis.',
   'channels.placeholder': 'Name, z. B. Umzug',
+  'channels.deleteConfirm': '„{title}“ und den Verlauf darin löschen?',
 
   'routines.new': 'Neue Routine',
   'routines.edit': 'Routine',

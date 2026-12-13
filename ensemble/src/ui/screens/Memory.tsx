@@ -16,17 +16,25 @@ export function Memory() {
   const [importing, setImporting] = useState(false)
 
   const fromClaudeCode = async () => {
-    const n = await app.importClaudeMemory()
-    ui.toast(n ? t('memory.imported', { n }) : t('memory.nothingNew'))
+    try {
+      const n = await app.importClaudeMemory()
+      ui.toast(n ? t('memory.imported', { n }) : t('memory.nothingNew'))
+    } catch (e) {
+      ui.fail(e)
+    }
   }
 
   const copyPrompt = async () => {
-    await navigator.clipboard.writeText(t('memory.exportPrompt'))
-    ui.toast(t('memory.promptCopied'))
+    try {
+      await navigator.clipboard.writeText(t('memory.exportPrompt'))
+      ui.toast(t('memory.promptCopied'))
+    } catch {
+      ui.toast(t('common.copyFailed'))
+    }
   }
 
-  const reset = () => {
-    if (!confirm(t('memory.resetConfirm'))) return
+  const reset = async () => {
+    if (!(await ui.confirm(t('memory.resetConfirm'), t('memory.reset')))) return
     for (const topic of TOPICS) setMemoryDoc(topicPath(topic), defaultDoc(topic))
   }
 
@@ -49,7 +57,7 @@ export function Memory() {
           {t('memory.copyPrompt')}
         </button>
       </Section>
-      <button className="btn btn--ghost btn--danger btn--block" onClick={reset}>
+      <button className="btn btn--ghost btn--danger btn--block" onClick={() => void reset()}>
         {t('memory.reset')}
       </button>
       {importing && <ImportSheet onClose={() => setImporting(false)} />}

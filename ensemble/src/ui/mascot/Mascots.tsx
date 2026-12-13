@@ -32,10 +32,11 @@ export function Mascots() {
   const show = (activity: Activity) => setVisit({ activity, key: Date.now() })
 
   useEffect(() => {
-    if (off) return
-    if (done > seen.current.done) show('cheer')
-    else if (brief > seen.current.brief) show('wave')
+    const before = seen.current
     seen.current = { done, brief }
+    if (off) return
+    if (done > before.done) show('cheer')
+    else if (brief > before.brief) show('wave')
   }, [done, brief, off])
 
   useEffect(() => {

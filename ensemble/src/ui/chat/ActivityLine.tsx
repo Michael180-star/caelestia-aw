@@ -3,13 +3,13 @@ import { ChevronDown } from 'lucide-react'
 import type { Activity } from '../../core/types'
 import { useT } from '../../i18n'
 import { CheckIcon, SpinnerIcon } from '../icons'
-import { activityText } from './activity'
+import { activityLabel, activityText } from './activity'
 
 export function ActivityLine({ steps, live }: { steps: Activity[]; live?: string | null }) {
   const t = useT()
   const [open, setOpen] = useState(false)
-  const running = steps.findLast((s) => s.status === 'running')
-  const current = live ?? (running ? activityText(t, running) : null)
+  const running = live ? steps.findLast((s) => s.status === 'running') : undefined
+  const current = running ? activityText(t, running) : live ? activityLabel(t, live) : null
   if (!steps.length && !current) return null
   return (
     <div className={`activity${open ? ' is-open' : ''}`}>

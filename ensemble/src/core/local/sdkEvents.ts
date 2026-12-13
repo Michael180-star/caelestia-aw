@@ -33,7 +33,6 @@ type Sdk = {
   parent_tool_use_id?: string | null
 }
 
-const LIMIT_ERRORS = new Set(['rate_limit'])
 const FATAL_ERRORS = new Set(['authentication_failed', 'oauth_org_not_allowed', 'account_on_hold', 'billing_error', 'verification_required'])
 
 export function mapSdkMessage(raw: unknown, s: SdkMapState, now: number): RunEvent[] {
@@ -47,7 +46,7 @@ export function mapSdkMessage(raw: unknown, s: SdkMapState, now: number): RunEve
       return [{ type: 'text', text: d.text, delta: true }]
     }
     case 'assistant': {
-      if (m.error && LIMIT_ERRORS.has(m.error)) return [{ type: 'limit-hit', resetsAt: s.resetsAt }]
+      if (m.error === 'rate_limit') return [{ type: 'limit-hit', resetsAt: s.resetsAt }]
       const blocks = Array.isArray(m.message?.content) ? m.message.content : []
       const text = blocks.filter((b) => b.type === 'text' && b.text?.trim()).map((b) => b.text).join('')
       if (m.error && FATAL_ERRORS.has(m.error)) return [{ type: 'error', message: text || m.error, account: m.error }]
@@ -65,7 +64,7 @@ export function mapSdkMessage(raw: unknown, s: SdkMapState, now: number): RunEve
       const blocks = Array.isArray(m.message?.content) ? m.message.content : []
       return blocks
         .filter((b) => b.type === 'tool_result' && b.tool_use_id && s.tools.has(b.tool_use_id))
-        .map((b) => ({ type: 'activity', activity: { id: b.tool_use_id!, label: '', status: b.is_error ? 'error' : 'done', at: now } }) as RunEvent)
+        .map((b): RunEvent => ({ type: 'activity', activity: { id: b.tool_use_id!, label: '', status: b.is_error ? 'error' : 'done', at: now } }))
     }
     case 'rate_limit_event': {
       if (!m.rate_limit_info) return []

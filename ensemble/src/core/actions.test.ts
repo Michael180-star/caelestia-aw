@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createStore } from 'idb-keyval'
 import { initialState, store } from './store'
-import { appendMessage, createTask, patchTask } from './actions'
+import { appendMessage, createChannel, createTask, patchTask, upsertThread } from './actions'
 import { loadPersisted, persistChanges } from './persist'
 import { paths } from './sync/docs'
 
@@ -12,6 +12,13 @@ describe('actions', () => {
   it('marks the message day chunk dirty', () => {
     const m = appendMessage({ threadId: 'main', role: 'user', text: 'Hallo' })
     expect(store.get().dirty).toEqual([paths.messages('main', m.createdAt)])
+  })
+
+  it('messages for a deleted channel land in the main thread', () => {
+    const channel = createChannel('Umzug')
+    expect(appendMessage({ threadId: channel.id, role: 'assistant', text: 'Erledigt' }).threadId).toBe(channel.id)
+    upsertThread({ ...channel, deletedAt: Date.now() })
+    expect(appendMessage({ threadId: channel.id, role: 'assistant', text: 'Noch was' }).threadId).toBe('main')
   })
 
   it('task patches bump updatedAt and mark the task dirty', async () => {

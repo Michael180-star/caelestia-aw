@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { X } from 'lucide-react'
 import { useT } from '../../i18n'
 
-export function Sheet({ title, onClose, children, footer }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Sheet({ title, onClose, children, footer }: { title: ReactNode; onClose: () => void; children?: ReactNode; footer?: ReactNode }) {
   const t = useT()
   return (
     <motion.div className="sheet-layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
@@ -24,7 +24,7 @@ export function Sheet({ title, onClose, children, footer }: { title: ReactNode; 
             <X size={20} />
           </button>
         </header>
-        <div className="sheet__body">{children}</div>
+        {children && <div className="sheet__body">{children}</div>}
         {footer && <footer className="sheet__foot">{footer}</footer>}
       </motion.section>
     </motion.div>

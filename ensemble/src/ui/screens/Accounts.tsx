@@ -24,10 +24,13 @@ export function Accounts() {
   const live = accounts.filter((a) => !a.deletedAt).sort((a, b) => a.order - b.order)
 
   const moveUp = (i: number) => {
-    const [a, b] = [live[i - 1], live[i]]
-    upsertAccount({ ...a, order: b.order })
-    upsertAccount({ ...b, order: a.order })
+    const next = [...live.slice(0, i - 1), live[i], live[i - 1], ...live.slice(i + 1)]
+    next.forEach((a, order) => {
+      if (a.order !== order) upsertAccount({ ...a, order })
+    })
   }
+
+  const probe = () => app.probeLimits().then(() => ui.toast(t('accounts.probed')), ui.fail)
 
   return (
     <Page
@@ -35,7 +38,7 @@ export function Accounts() {
       onBack={() => ui.set({ screen: null })}
       action={
         app.platform.local && (
-          <button className="round round--small" aria-label={t('accounts.probe')} onClick={() => void app.probeLimits().then(() => ui.toast(t('accounts.probed')))}>
+          <button className="round round--small" aria-label={t('accounts.probe')} onClick={() => void probe()}>
             <RefreshCw size={18} />
           </button>
         )

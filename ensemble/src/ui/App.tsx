@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useEnsemble } from '../core/store'
 import { Chat } from './chat/Chat'
+import { Ask } from './components/Ask'
 import { Composer } from './components/Composer'
 import { Header } from './components/Header'
 import { Orb } from './components/Orb'
@@ -96,6 +97,7 @@ function Shell() {
         {taskId && <TaskDetail key={taskId} id={taskId} />}
         {newTask !== null && <NewTask key="new-task" template={newTask} />}
       </AnimatePresence>
+      <Ask />
       <Toast />
     </div>
   )

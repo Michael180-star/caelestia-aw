@@ -62,7 +62,7 @@ function Accounts({ onNext }: { onNext: () => void }) {
   const hasLocalLogin = accounts.some((a) => a.existingLogin)
 
   const addLocalLogin = async () => {
-    if (status?.state !== 'ready') await local?.install().catch((e: unknown) => ui.toast(e instanceof Error ? e.message : String(e)))
+    if (status?.state !== 'ready') await local?.install().catch(ui.fail)
     const account: Account = { id: uid('acc'), name: t('accounts.defaultSubName'), kind: 'subscription', enabled: true, order: accounts.length, share: 50, weeklyReservePct: 10, dailyBudgetUsd: null, monthlyBudgetUsd: null, existingLogin: true, device: useEnsemble.getState().deviceId, createdAt: Date.now(), updatedAt: 0 }
     upsertAccount(account)
   }
@@ -112,7 +112,7 @@ function You() {
 
   const finish = async () => {
     setBusy(true)
-    if (cloud && apiAccount) await app.setupCloud(apiAccount.id).catch((e: unknown) => ui.toast(e instanceof Error ? e.message : String(e)))
+    if (cloud && apiAccount) await app.setupCloud(apiAccount.id).catch(ui.fail)
     if (useEnsemble.getState().settings.onboarded) return
     patchSettings({ name: name.trim() })
     app.finishOnboarding()

@@ -6,7 +6,9 @@ export const speechSupported = Capacitor.getPlatform() === 'android'
 export async function dictate(language: string, onText: (text: string) => void, onEnd: () => void): Promise<() => void> {
   if (!(await SpeechRecognition.available()).available) throw new Error('unavailable')
   if ((await SpeechRecognition.requestPermissions()).speechRecognition !== 'granted') throw new Error('denied')
-  const partial = await SpeechRecognition.addListener('partialResults', (d) => d.matches[0] && onText(d.matches[0]))
+  const partial = await SpeechRecognition.addListener('partialResults', (d) => {
+    if (d.matches[0]) onText(d.matches[0])
+  })
   const state = await SpeechRecognition.addListener('listeningState', (d) => {
     if (d.status !== 'stopped') return
     void partial.remove()

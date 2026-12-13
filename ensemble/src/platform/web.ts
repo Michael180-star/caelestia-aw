@@ -26,7 +26,9 @@ export function webPlatform(): Platform {
       return null
     },
     onResume(cb) {
-      const listener = () => document.visibilityState === 'visible' && cb()
+      const listener = () => {
+        if (document.visibilityState === 'visible') cb()
+      }
       document.addEventListener('visibilitychange', listener)
       return () => document.removeEventListener('visibilitychange', listener)
     },

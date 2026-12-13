@@ -31,7 +31,7 @@ export function TaskChip({ id, label }: { id: string; label?: string }) {
   const task = useEnsemble((s) => s.tasks[id])
   const tone = chipTone(task?.status)
   return (
-    <button className={`chip chip--${tone}`} onClick={() => task && ui.set({ taskId: id })} disabled={!task}>
+    <button className={`chip chip--${tone}`} onClick={() => ui.set({ taskId: id })} disabled={!task}>
       <span className="chip__glyph">
         <StatusGlyph tone={tone} size={12} />
       </span>

@@ -18,6 +18,7 @@ export function Composer() {
   const threadId = useUi((s) => s.threadId)
   const listening = useUi((s) => s.listening)
   const language = useEnsemble((s) => s.settings.language)
+  const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const stopDictation = useRef<(() => void) | null>(null)
   const [menu, setMenu] = useState(false)
@@ -26,6 +27,22 @@ export function Composer() {
   useEffect(() => {
     if (focus) input.current?.focus()
   }, [focus])
+
+  useEffect(() => {
+    if (!menu) return
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setMenu(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [menu])
 
   useLayoutEffect(() => {
     const el = input.current
@@ -48,6 +65,11 @@ export function Composer() {
     ui.set({ draft: '', tab: 'tasks' })
   }
 
+  const openRoutines = () => {
+    setMenu(false)
+    ui.set({ screen: 'routines' })
+  }
+
   const listen = async () => {
     if (listening) return stopDictation.current?.()
     const before = draft ? `${draft} ` : ''
@@ -60,7 +82,7 @@ export function Composer() {
   }
 
   return (
-    <div className="composer">
+    <div className="composer" ref={root}>
       <button className="icon-btn" onClick={() => setMenu((m) => !m)} aria-label={t('composer.more')} aria-expanded={menu}>
         <Plus size={22} strokeWidth={1.6} />
       </button>
@@ -96,7 +118,7 @@ export function Composer() {
             <button onClick={asTask}>
               <ListTodo size={18} /> {text ? t('composer.asTask') : t('composer.newTask')}
             </button>
-            <button onClick={() => (setMenu(false), ui.set({ screen: 'routines' }))}>
+            <button onClick={openRoutines}>
               <Repeat size={18} /> {t('composer.routine')}
             </button>
           </motion.div>

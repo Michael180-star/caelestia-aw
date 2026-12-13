@@ -211,7 +211,7 @@ function RoutineEditor({ routine, onClose }: { routine: Routine; onClose: () => 
       </Field>
       <Field label={t('routines.channel')}>
         <Select
-          value={draft.threadId}
+          value={threads[draft.threadId] && !threads[draft.threadId].deletedAt ? draft.threadId : MAIN_THREAD}
           onChange={(threadId) => set({ threadId })}
           options={Object.values(threads)
             .filter((th) => !th.deletedAt)

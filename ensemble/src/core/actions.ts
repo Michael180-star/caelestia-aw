@@ -53,7 +53,8 @@ export function setThreadSession(threadId: string, engine: Engine, session: Thre
 
 export function appendMessage(m: Omit<Message, 'id' | 'createdAt' | 'updatedAt'> & Partial<Pick<Message, 'id' | 'createdAt'>>): Message {
   const t = now()
-  const message: Message = { id: uid('m'), createdAt: t, updatedAt: t, ...m }
+  const thread = store.get().threads[m.threadId]
+  const message: Message = { id: uid('m'), createdAt: t, updatedAt: t, ...m, threadId: thread && !thread.deletedAt ? m.threadId : MAIN_THREAD }
   commit((s) => ({ messages: { ...s.messages, [message.id]: message } }), [paths.messages(message.threadId, message.createdAt)])
   return message
 }

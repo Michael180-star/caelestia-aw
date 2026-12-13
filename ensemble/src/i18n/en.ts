@@ -3,7 +3,9 @@ import type { Key } from './de'
 export const en: Record<Key, string> = {
   'common.add': 'Add',
   'common.back': 'Back',
+  'common.cancel': 'Cancel',
   'common.close': 'Close',
+  'common.copyFailed': 'Could not copy.',
   'common.delete': 'Delete',
   'common.more': 'Show more',
   'common.next': 'Next',
@@ -155,6 +157,7 @@ export const en: Record<Key, string> = {
 
   'channels.intro': 'Channels are separate conversations for topics or projects. Claude knows the channel’s history and your memory there.',
   'channels.placeholder': 'Name, e.g. Moving',
+  'channels.deleteConfirm': 'Delete “{title}” and its history?',
 
   'routines.new': 'New routine',
   'routines.edit': 'Routine',
