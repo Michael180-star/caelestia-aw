@@ -29,3 +29,10 @@ describe('routine tool', () => {
     expect(Object.keys(store.get().routines)).toHaveLength(0)
   })
 })
+
+describe('output tool', () => {
+  it('files an unknown kind under other', async () => {
+    await handleTool({ name: 'add_output', input: { name: 'Bericht', path: '/tmp/bericht.pdf', kind: 'pdf' }, threadId: 'main' }, deps)
+    expect(Object.values(store.get().outputs).map((o) => o.kind)).toEqual(['other'])
+  })
+})

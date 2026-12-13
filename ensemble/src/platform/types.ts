@@ -40,7 +40,7 @@ export interface LocalBridge {
   onStatus(cb: (s: LocalStatus) => void): () => void
 }
 
-export interface PcBridge {
+interface PcBridge {
   outputDir(): Promise<string>
   pickFolder(): Promise<string | null>
   openPath(path: string): Promise<void>

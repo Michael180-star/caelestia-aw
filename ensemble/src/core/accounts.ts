@@ -2,7 +2,7 @@ import type { Account, AccountUsage, Availability, Distribution, Engine } from '
 import { nextMidnight, nextMonthStart } from './time'
 import { spentThisMonth, spentToday } from './limits'
 
-export type Pick = { account: Account } | { waitUntil: number | null }
+type Choice = { account: Account } | { waitUntil: number | null }
 
 const blocked = (reason: Availability['reason'], until: number | null = null): Availability => ({ ok: false, reason, until })
 const OK: Availability = { ok: true, reason: null, until: null }
@@ -61,7 +61,7 @@ function rank(accounts: Account[], o: PickOptions): Account[] {
   return byOrder.filter((a) => a.share > 0).sort((a, b) => deficit(a) - deficit(b))
 }
 
-export function pickAccount(accounts: Account[], usage: Record<string, AccountUsage>, o: PickOptions): Pick {
+export function pickAccount(accounts: Account[], usage: Record<string, AccountUsage>, o: PickOptions): Choice {
   let waitUntil: number | null = null
   for (const account of rank(accounts, o)) {
     const av = availability(account, usage[account.id], o.engine, o.now, o.usable(account))

@@ -1,4 +1,4 @@
-import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Engine, Job, JobState, Message, PermissionLevel, RunEvent, Task, ToolCall } from './types'
+import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Engine, Job, JobState, Message, NotifyKind, PermissionLevel, RunEvent, Task, ToolCall } from './types'
 import { pickAccount, usableHere } from './accounts'
 import { addSpend, applyRateLimit, emptyUsage } from './limits'
 import {
@@ -57,7 +57,6 @@ export class SessionGone extends Error {
   }
 }
 
-export type NotifyKind = 'needs-you' | 'done' | 'brief' | 'checkin' | 'limit'
 export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou'
 
 export interface RunnerDeps {
@@ -73,10 +72,10 @@ export interface RunnerDeps {
   maxParallel?: number
 }
 
-export type WaitReason = 'limits' | 'accounts' | 'no-engine'
+type WaitReason = 'limits' | 'accounts' | 'no-engine'
 export type Plan = { engine: Engine; account: Account } | { relay: true } | { waitUntil: number | null; reason: WaitReason }
 
-export interface PlanContext {
+interface PlanContext {
   accounts: Account[]
   usage: Record<string, AccountUsage>
   distribution: Distribution
@@ -94,7 +93,7 @@ const RELAY_PATIENCE_MS = 2 * 60_000
 const RECENT_MS = 7 * 86_400_000
 const OPEN = new Set<JobState>(['pending', 'running', 'waiting'])
 
-export function planExecution(ctx: PlanContext): Plan {
+function planExecution(ctx: PlanContext): Plan {
   if (ctx.platform !== 'desktop' && ctx.pcOnline) return { relay: true }
   const live = ctx.accounts.filter((a) => !a.deletedAt)
   let waitUntil: number | null = null
@@ -116,7 +115,7 @@ export function planExecution(ctx: PlanContext): Plan {
   return { waitUntil, reason: !anyEngine ? 'no-engine' : waitUntil === null ? 'accounts' : 'limits' }
 }
 
-export function pcOnline(devices: Record<string, Device>, now: number): boolean {
+function pcOnline(devices: Record<string, Device>, now: number): boolean {
   return Object.values(devices).some((d) => d.kind === 'desktop' && d.freeSubscription && now - d.seenAt < PC_FRESH_MS)
 }
 
@@ -726,7 +725,7 @@ export class Runner {
   }
 }
 
-export function firstParagraph(text: string, max = 280): string {
+function firstParagraph(text: string, max = 280): string {
   const p = text.trim().split(/\n\s*\n/)[0]?.replace(/^#+\s*/, '') ?? ''
   return p.length > max ? `${p.slice(0, max - 1)}…` : p
 }

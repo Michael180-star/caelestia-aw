@@ -1,4 +1,4 @@
-export interface RequestParts {
+interface RequestParts {
   url: string
   method: string
   headers: [string, string][]

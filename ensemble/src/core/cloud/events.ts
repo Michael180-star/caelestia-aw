@@ -8,7 +8,7 @@ export interface CloudEvent {
   [key: string]: unknown
 }
 
-export interface MapState {
+interface MapState {
   costCents: number
   text: string[]
   lastError: string | null

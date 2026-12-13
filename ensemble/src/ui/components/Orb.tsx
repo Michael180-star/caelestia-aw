@@ -3,7 +3,7 @@ import { inQuietHours } from '../../core/time'
 import { useT } from '../../i18n'
 import { useNow } from '../hooks'
 
-export type OrbState = 'idle' | 'working' | 'listening' | 'needs' | 'paused' | 'sleeping'
+type OrbState = 'idle' | 'working' | 'listening' | 'needs' | 'paused' | 'sleeping'
 
 export function useOrbState(listening = false): OrbState {
   const now = useNow(60_000)

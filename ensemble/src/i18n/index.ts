@@ -5,7 +5,7 @@ import { de, type Key } from './de'
 import { en } from './en'
 
 export type { Key }
-export type Vars = Record<string, string | number>
+type Vars = Record<string, string | number>
 export type Translate = (key: Key, vars?: Vars) => string
 
 const DICTS: Record<Settings['language'], Partial<Record<Key, string>>> = { de, en }

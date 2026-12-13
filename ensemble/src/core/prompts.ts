@@ -1,6 +1,6 @@
 import type { Message, Settings, Task } from './types'
 
-export interface PromptContext {
+interface PromptContext {
   settings: Settings
   memory: string
   now: number | null
@@ -11,19 +11,19 @@ export interface PromptContext {
 const TONE: Record<Settings['tone'], string> = {
   warm: 'herzlich und locker, wie ein guter Kollege',
   neutral: 'sachlich und freundlich',
-  knapp: 'knapp und direkt, ohne Floskeln',
+  terse: 'knapp und direkt, ohne Floskeln',
 }
 
 const LENGTH: Record<Settings['length'], string> = {
-  kurz: 'Halte Antworten kurz: wenige Sätze, Details nur auf Nachfrage.',
+  short: 'Halte Antworten kurz: wenige Sätze, Details nur auf Nachfrage.',
   normal: 'Antworte so lang wie nötig und so kurz wie möglich.',
-  ausführlich: 'Erkläre gründlich, mit Begründung und Zwischenschritten.',
+  long: 'Erkläre gründlich, mit Begründung und Zwischenschritten.',
 }
 
 const PROACTIVITY: Record<Settings['proactivity'], string> = {
-  zurückhaltend: 'Melde dich nur, wenn etwas wirklich wichtig ist.',
+  reserved: 'Melde dich nur, wenn etwas wirklich wichtig ist.',
   normal: 'Schlage nächste Schritte vor, wenn sie naheliegen.',
-  aktiv: 'Denk mit, schlage Aufgaben vor und nimm Dinge von dir aus in die Hand, solange sie nichts kosten und niemanden betreffen.',
+  active: 'Denk mit, schlage Aufgaben vor und nimm Dinge von dir aus in die Hand, solange sie nichts kosten und niemanden betreffen.',
 }
 
 export function systemPrompt(c: PromptContext): string {

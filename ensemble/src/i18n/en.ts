@@ -322,7 +322,7 @@ export const en: Record<Key, string> = {
   'settings.tone': 'Tone',
   'settings.toneWarm': 'Warm',
   'settings.toneNeutral': 'Neutral',
-  'settings.toneShort': 'Brief',
+  'settings.toneTerse': 'Brief',
   'settings.length': 'Reply length',
   'settings.lengthShort': 'Short',
   'settings.lengthNormal': 'Normal',

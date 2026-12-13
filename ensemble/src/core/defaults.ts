@@ -3,7 +3,7 @@ import { ALL_DAYS, WEEKDAYS } from './schedule'
 
 export const MAIN_THREAD = 'main'
 export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] as const
-export const DEFAULT_MODEL = 'claude-opus-5-5'
+const DEFAULT_MODEL = 'claude-opus-5-5'
 
 export function defaultSettings(language: Settings['language']): Settings {
   return {

@@ -5,8 +5,8 @@ import { systemPrompt } from '../prompts'
 import { jsonSchema, TOOL_SPECS } from '../tools'
 import { fingerprint } from '../ids'
 
-export const MEMORY_STORE = 'ensemble-gedaechtnis'
-export const SYNC_STORE = 'ensemble-sync'
+const MEMORY_STORE = 'ensemble-gedaechtnis'
+const SYNC_STORE = 'ensemble-sync'
 const ENVIRONMENT = 'ensemble'
 const AGENT_TAG = { app: 'ensemble' }
 
@@ -33,13 +33,13 @@ export function toolset(settings: Settings): BetaManagedAgentsAgentToolset202604
   }
 }
 
-export const CLOUD_TOOLS: ToolSpec[] = TOOL_SPECS.filter((t) => t.name !== 'add_output')
+const CLOUD_TOOLS: ToolSpec[] = TOOL_SPECS.filter((t) => t.name !== 'add_output')
 
 export function customTools() {
   return CLOUD_TOOLS.map((t) => ({ type: 'custom' as const, name: t.name, description: t.description, input_schema: jsonSchema(t), permission_policy: { type: 'auto' as const } }))
 }
 
-export function agentConfig(settings: Settings) {
+function agentConfig(settings: Settings) {
   return {
     name: 'Ensemble',
     model: { id: settings.model, effort: settings.effort },

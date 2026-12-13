@@ -53,7 +53,7 @@ export function setThreadSession(threadId: string, engine: Engine, session: Thre
 
 export function appendMessage(m: Omit<Message, 'id' | 'createdAt' | 'updatedAt'> & Partial<Pick<Message, 'id' | 'createdAt'>>): Message {
   const t = now()
-  const message: Message = { id: uid('m'), createdAt: t, updatedAt: t, device: store.get().deviceId, ...m } as Message
+  const message: Message = { id: uid('m'), createdAt: t, updatedAt: t, ...m }
   commit((s) => ({ messages: { ...s.messages, [message.id]: message } }), [paths.messages(message.threadId, message.createdAt)])
   return message
 }
@@ -105,7 +105,7 @@ export function removeRoutine(id: string): void {
 
 export function addOutput(output: Omit<Output, 'id' | 'createdAt' | 'updatedAt'>): Output {
   const t = now()
-  const full: Output = { id: uid('o'), createdAt: t, updatedAt: t, ...output } as Output
+  const full: Output = { id: uid('o'), createdAt: t, updatedAt: t, ...output }
   commit((s) => ({ outputs: { ...s.outputs, [full.id]: full } }), [paths.outputs])
   return full
 }

@@ -2,7 +2,7 @@ import type { RunEvent } from '../types'
 import { describeTool } from '../activity'
 import { normalizeRateLimit, type RawRateLimit } from '../limits'
 
-export interface SdkMapState {
+interface SdkMapState {
   costUsd: number
   resetsAt: number | null
   tools: Set<string>

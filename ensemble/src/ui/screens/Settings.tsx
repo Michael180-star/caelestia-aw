@@ -14,7 +14,7 @@ import { ui } from '../state'
 const ACCENTS = ['#D97757', '#C96442', '#D4A27F', '#7A9E7E', '#6A9BCC', '#B08FD8']
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
-export const modelName = (id: string) =>
+const modelName = (id: string) =>
   id
     .replace(/^claude-/, '')
     .replace(/-(\d+)-(\d+)$/, ' $1.$2')
@@ -135,7 +135,7 @@ export function Settings() {
             options={[
               { value: 'warm', label: t('settings.toneWarm') },
               { value: 'neutral', label: t('settings.toneNeutral') },
-              { value: 'knapp', label: t('settings.toneShort') },
+              { value: 'terse', label: t('settings.toneTerse') },
             ]}
           />
         </Row>
@@ -144,9 +144,9 @@ export function Settings() {
             value={s.length}
             onChange={(length) => set({ length })}
             options={[
-              { value: 'kurz', label: t('settings.lengthShort') },
+              { value: 'short', label: t('settings.lengthShort') },
               { value: 'normal', label: t('settings.lengthNormal') },
-              { value: 'ausführlich', label: t('settings.lengthLong') },
+              { value: 'long', label: t('settings.lengthLong') },
             ]}
           />
         </Row>
@@ -155,9 +155,9 @@ export function Settings() {
             value={s.proactivity}
             onChange={(proactivity) => set({ proactivity })}
             options={[
-              { value: 'zurückhaltend', label: t('settings.proactiveLow') },
+              { value: 'reserved', label: t('settings.proactiveLow') },
               { value: 'normal', label: t('settings.proactiveNormal') },
-              { value: 'aktiv', label: t('settings.proactiveHigh') },
+              { value: 'active', label: t('settings.proactiveHigh') },
             ]}
           />
         </Row>

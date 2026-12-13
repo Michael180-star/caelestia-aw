@@ -320,7 +320,7 @@ export const de = {
   'settings.tone': 'Ton',
   'settings.toneWarm': 'Herzlich',
   'settings.toneNeutral': 'Sachlich',
-  'settings.toneShort': 'Knapp',
+  'settings.toneTerse': 'Knapp',
   'settings.length': 'Antwortlänge',
   'settings.lengthShort': 'Kurz',
   'settings.lengthNormal': 'Normal',

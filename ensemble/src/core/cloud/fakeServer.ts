@@ -1,4 +1,4 @@
-export interface Recorded {
+interface Recorded {
   method: string
   path: string
   body: unknown

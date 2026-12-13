@@ -1,12 +1,12 @@
 import { QUIET } from './prompts'
 
-export interface BriefTask {
+interface BriefTask {
   title: string
   goal: string
   status: 'needs-you' | 'running' | 'done'
 }
 
-export interface ParsedReply {
+interface ParsedReply {
   body: string
   tasks: BriefTask[]
   quiet: boolean

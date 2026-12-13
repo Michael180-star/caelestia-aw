@@ -5,6 +5,8 @@ import { ALL_DAYS, nextRun } from './schedule'
 import { store } from './store'
 import { uid } from './ids'
 
+const OUTPUT_KINDS: OutputKind[] = ['document', 'sheet', 'deck', 'site', 'code', 'image', 'other']
+
 export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'create_task',
@@ -80,7 +82,7 @@ export const TOOL_SPECS: ToolSpec[] = [
     input: {
       name: { type: 'string', description: 'Anzeigename' },
       path: { type: 'string', description: 'Absoluter Pfad der Datei' },
-      kind: { type: 'string', description: 'Art', enum: ['document', 'sheet', 'deck', 'site', 'code', 'image', 'other'] },
+      kind: { type: 'string', description: 'Art', enum: OUTPUT_KINDS },
     },
   },
 ]
@@ -205,7 +207,7 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
       if (!path) return 'Fehler: path fehlt.'
       addOutput({
         name: str(i.name) || path.split(/[\\/]/).pop() || path,
-        kind: (str(i.kind) || 'other') as OutputKind,
+        kind: OUTPUT_KINDS.find((k) => k === str(i.kind)) ?? 'other',
         where: { type: 'local', path, device: deps.device },
         taskId: call.taskId,
       })

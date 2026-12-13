@@ -1,6 +1,6 @@
 import type { AccountUsage, LimitWindow, Spend, Task } from '../types'
 
-export interface Versioned {
+interface Versioned {
   id: string
   updatedAt: number
   deletedAt?: number

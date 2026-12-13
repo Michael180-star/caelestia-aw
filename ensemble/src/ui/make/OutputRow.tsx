@@ -5,7 +5,7 @@ import { useT } from '../../i18n'
 import { useApp } from '../context'
 import { ui } from '../state'
 
-export const KIND_ICON: Record<OutputKind, typeof File> = {
+const KIND_ICON: Record<OutputKind, typeof File> = {
   document: FileText,
   sheet: SheetIcon,
   deck: Presentation,

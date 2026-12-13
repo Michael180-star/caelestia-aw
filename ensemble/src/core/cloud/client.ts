@@ -25,7 +25,7 @@ function conflict(e: unknown): never {
   throw e
 }
 
-export const NO_RETRY = { maxRetries: 0 }
+const NO_RETRY = { maxRetries: 0 }
 
 export function memoryApi(client: Client): MemoryApi {
   const memories = client.beta.memoryStores.memories

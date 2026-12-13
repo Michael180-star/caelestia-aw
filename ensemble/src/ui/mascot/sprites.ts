@@ -1,5 +1,5 @@
 export type Activity = 'coffee' | 'read' | 'type' | 'guitar' | 'sleep' | 'cheer' | 'wave' | 'water'
-export type Pixel = readonly [x: number, y: number, color: string]
+type Pixel = readonly [x: number, y: number, color: string]
 
 export const WIDTH = 20
 export const HEIGHT = 16

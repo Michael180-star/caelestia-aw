@@ -3,7 +3,7 @@ import { useEnsemble } from '../../core/store'
 import { CheckIcon, HandIcon, SpinnerIcon } from '../icons'
 import { ui } from '../state'
 
-export type ChipTone = 'needs' | 'running' | 'done' | 'idle'
+type ChipTone = 'needs' | 'running' | 'done' | 'idle'
 
 export function chipTone(status: Task['status'] | undefined): ChipTone {
   switch (status) {

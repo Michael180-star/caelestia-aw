@@ -43,7 +43,7 @@ export interface AccountUsage {
   error: string | null
 }
 
-export type BlockReason = 'disabled' | 'no-secret' | 'elsewhere' | 'account' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget'
+type BlockReason = 'disabled' | 'no-secret' | 'elsewhere' | 'account' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget'
 
 export interface Availability {
   ok: boolean
@@ -88,7 +88,7 @@ export interface Approval {
   state: 'pending' | 'allowed' | 'denied'
 }
 
-export type MessageKind = 'brief' | 'checkin' | 'task-update' | 'limit' | 'approval' | 'error'
+type MessageKind = 'brief' | 'checkin' | 'task-update' | 'limit' | 'approval' | 'error'
 
 export interface Message {
   id: string
@@ -104,7 +104,6 @@ export interface Message {
   jobId?: string
   pending?: boolean
   accountId?: string
-  device?: string
   deletedAt?: number
 }
 
@@ -184,7 +183,7 @@ export interface MemoryDoc {
   updatedAt: number
 }
 
-export type JobKind = 'chat' | 'task' | 'routine'
+type JobKind = 'chat' | 'task' | 'routine'
 export type JobState = 'pending' | 'running' | 'waiting' | 'done' | 'failed'
 
 export interface Job {
@@ -264,6 +263,7 @@ export interface CloudIds {
   syncStoreId: string
 }
 
+export type NotifyKind = 'needs-you' | 'done' | 'brief' | 'checkin' | 'limit'
 export type Theme = 'dark' | 'light' | 'system'
 export type MotionLevel = 'full' | 'reduced' | 'off'
 export type MascotFrequency = 'off' | 'rare' | 'sometimes' | 'often'
@@ -285,9 +285,9 @@ export interface Settings {
   model: string
   effort: Effort
   instructions: string
-  tone: 'warm' | 'neutral' | 'knapp'
-  length: 'kurz' | 'normal' | 'ausführlich'
-  proactivity: 'zurückhaltend' | 'normal' | 'aktiv'
+  tone: 'warm' | 'neutral' | 'terse'
+  length: 'short' | 'normal' | 'long'
+  proactivity: 'reserved' | 'normal' | 'active'
   quietFrom: string
   quietTo: string
   pauseAll: boolean
@@ -300,7 +300,7 @@ export interface Settings {
   distribution: Distribution
   taskBudgetUsd: number
   routineBudgetUsd: number
-  notify: Record<'needs-you' | 'done' | 'brief' | 'checkin' | 'limit', boolean>
+  notify: Record<NotifyKind, boolean>
   timezone: string
   onboarded: boolean
   updatedAt: number

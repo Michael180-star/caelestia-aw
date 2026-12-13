@@ -14,7 +14,7 @@ function active(r: Routine, settings: Settings, now: number): boolean {
   return r.schedule.type !== 'once' || r.schedule.at > now - ONCE_GRACE_MS
 }
 
-export function routinePrompt(r: Routine, settings: Settings): string {
+function routinePrompt(r: Routine, settings: Settings): string {
   if (r.builtin === 'brief') return briefPrompt(settings.name)
   if (r.builtin === 'checkin') return checkinPrompt()
   return r.prompt
@@ -35,7 +35,7 @@ export async function deploymentSpec(r: Routine, ids: CloudIds, settings: Settin
   return { spec, hash: await configHash({ spec, enabled: active(r, settings, now), deleted: !!r.deletedAt }) }
 }
 
-export interface DeploymentChange {
+interface DeploymentChange {
   routineId: string
   deploymentId?: string
   deployed: string
@@ -71,7 +71,7 @@ function ignoreMissing(e: unknown): false {
   throw e
 }
 
-export interface FinishedRun {
+interface FinishedRun {
   runId: string
   routineId: string
   sessionId: string | null

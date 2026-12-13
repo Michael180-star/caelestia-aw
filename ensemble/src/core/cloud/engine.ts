@@ -5,7 +5,7 @@ import { cloudClient, isAuthError, type Client } from './client'
 import { customTools, sessionResources, toolset } from './setup'
 import { mapCloudEvent, newMapState, type CloudEvent } from './events'
 
-export interface CloudDeps {
+interface CloudDeps {
   fetch: typeof fetch
   ids(): CloudIds | null
   settings(): Settings
@@ -29,7 +29,7 @@ const KIND_BY_EXT: Record<string, OutputKind> = {
   ts: 'code', js: 'code', py: 'code', json: 'code', zip: 'other',
 }
 
-export function outputKind(name: string): OutputKind {
+function outputKind(name: string): OutputKind {
   return KIND_BY_EXT[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'other'
 }
 
