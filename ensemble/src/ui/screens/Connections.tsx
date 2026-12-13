@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { FolderPlus, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { patchSettings, removeConnector, upsertConnector } from '../../core/actions'
 import { uid } from '../../core/ids'
@@ -45,7 +46,7 @@ export function Connections() {
       onBack={() => ui.set({ screen: null })}
       action={
         pc && (
-          <button className="round round--small" aria-label={t('connections.rescan')} onClick={() => void app.refreshConnectors().then(() => ui.toast(t('connections.rescanned')))}>
+          <button className="round round--small" aria-label={t('connections.rescan')} onClick={() => void app.refreshConnectors().then(() => ui.toast(t('connections.rescanned')), ui.fail)}>
             <RefreshCw size={18} />
           </button>
         )
@@ -80,7 +81,7 @@ export function Connections() {
           </button>
         </Section>
       )}
-      {adding && <AddConnector onClose={() => setAdding(false)} local={!!pc} />}
+      <AnimatePresence>{adding && <AddConnector onClose={() => setAdding(false)} local={!!pc} />}</AnimatePresence>
     </Page>
   )
 }

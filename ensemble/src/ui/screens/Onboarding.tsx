@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Plus } from 'lucide-react'
+import { newAccount } from '../../core/accounts'
 import { appendMessage, patchRoutine, patchSettings, upsertAccount } from '../../core/actions'
 import { MAIN_THREAD } from '../../core/defaults'
-import { uid } from '../../core/ids'
 import { useEnsemble } from '../../core/store'
-import type { Account } from '../../core/types'
 import { useT } from '../../i18n'
 import { Field, Segmented } from '../components/Form'
 import { Orb } from '../components/Orb'
@@ -63,8 +62,7 @@ function Accounts({ onNext }: { onNext: () => void }) {
 
   const addLocalLogin = async () => {
     if (status?.state !== 'ready') await local?.install().catch(ui.fail)
-    const account: Account = { id: uid('acc'), name: t('accounts.defaultSubName'), kind: 'subscription', enabled: true, order: accounts.length, share: 50, weeklyReservePct: 10, dailyBudgetUsd: null, monthlyBudgetUsd: null, existingLogin: true, device: useEnsemble.getState().deviceId, createdAt: Date.now(), updatedAt: 0 }
-    upsertAccount(account)
+    upsertAccount({ ...newAccount('subscription', t('accounts.defaultSubName'), all), existingLogin: true, device: useEnsemble.getState().deviceId })
   }
 
   return (

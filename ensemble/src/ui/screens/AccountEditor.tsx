@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CreditCard, Sparkles } from 'lucide-react'
+import { newAccount } from '../../core/accounts'
 import { removeAccount, upsertAccount } from '../../core/actions'
-import { uid } from '../../core/ids'
 import { useEnsemble } from '../../core/store'
 import type { Account, AccountKind } from '../../core/types'
 import { useT } from '../../i18n'
@@ -12,10 +12,6 @@ import { ui } from '../state'
 
 const CONSOLE_URL = 'https://console.anthropic.com/settings/keys'
 
-function blankAccount(kind: AccountKind, order: number, name: string): Account {
-  return { id: uid('acc'), name, kind, enabled: true, order, share: 50, weeklyReservePct: 10, dailyBudgetUsd: null, monthlyBudgetUsd: null, existingLogin: false, createdAt: Date.now(), updatedAt: 0 }
-}
-
 const budget = (value: string) => (value.trim() === '' ? null : Math.max(0, Number(value.replace(',', '.')) || 0))
 
 export function AccountEditor({ account, onClose }: { account: Account | null; onClose: () => void }) {
@@ -23,8 +19,7 @@ export function AccountEditor({ account, onClose }: { account: Account | null; o
   const accounts = useEnsemble((s) => s.accounts)
   const [draft, setDraft] = useState(account)
   if (!draft) {
-    const order = Math.max(-1, ...accounts.map((a) => a.order)) + 1
-    const pick = (kind: AccountKind) => setDraft(blankAccount(kind, order, kind === 'subscription' ? t('accounts.defaultSubName') : t('accounts.defaultApiName')))
+    const pick = (kind: AccountKind) => setDraft(newAccount(kind, kind === 'subscription' ? t('accounts.defaultSubName') : t('accounts.defaultApiName'), accounts))
     return (
       <Sheet title={t('accounts.add')} onClose={onClose}>
         <div className="kind-pick">

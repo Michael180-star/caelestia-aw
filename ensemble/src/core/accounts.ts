@@ -1,11 +1,17 @@
-import type { Account, AccountUsage, Availability, Distribution, Engine } from './types'
+import type { Account, AccountKind, AccountUsage, Availability, Distribution, Engine } from './types'
 import { nextMidnight, nextMonthStart } from './time'
 import { spentThisMonth, spentToday } from './limits'
+import { uid } from './ids'
 
 type Choice = { account: Account } | { waitUntil: number | null }
 
 const blocked = (reason: Availability['reason'], until: number | null = null): Availability => ({ ok: false, reason, until })
 const OK: Availability = { ok: true, reason: null, until: null }
+
+export function newAccount(kind: AccountKind, name: string, accounts: Account[]): Account {
+  const order = Math.max(-1, ...accounts.map((a) => a.order)) + 1
+  return { id: uid('acc'), name, kind, enabled: true, order, share: 50, weeklyReservePct: 10, dailyBudgetUsd: null, monthlyBudgetUsd: null, existingLogin: false, createdAt: Date.now(), updatedAt: 0 }
+}
 
 export function needsSecret(a: Account): boolean {
   return !(a.kind === 'subscription' && a.existingLogin)

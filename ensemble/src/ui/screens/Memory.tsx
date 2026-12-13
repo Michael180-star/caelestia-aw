@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 import { setMemoryDoc } from '../../core/actions'
 import { defaultDoc, importSections, topicPath, TOPICS, type Topic } from '../../core/memory'
 import { useEnsemble } from '../../core/store'
@@ -60,7 +61,7 @@ export function Memory() {
       <button className="btn btn--ghost btn--danger btn--block" onClick={() => void reset()}>
         {t('memory.reset')}
       </button>
-      {importing && <ImportSheet onClose={() => setImporting(false)} />}
+      <AnimatePresence>{importing && <ImportSheet onClose={() => setImporting(false)} />}</AnimatePresence>
     </Page>
   )
 }

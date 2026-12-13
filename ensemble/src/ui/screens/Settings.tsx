@@ -47,7 +47,7 @@ export function Settings() {
             <Row label={t('settings.tray')} hint={t('settings.trayHint')}>
               <Toggle on={s.keepInTray} onChange={(keepInTray) => set({ keepInTray })} />
             </Row>
-            <Row label={t('settings.shortcut')} hint={t('settings.shortcutHint')} />
+            <Row label={t('settings.shortcut')} hint={t('settings.shortcutHint')} onClick={() => ui.set({ screen: 'pc' })} />
           </>
         )}
       </Section>
