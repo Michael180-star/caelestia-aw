@@ -4,7 +4,7 @@ import { MODELS } from '../../core/defaults'
 import { useEnsemble } from '../../core/store'
 import type { Effort, MascotFrequency, MotionLevel, PermissionLevel, Settings as SettingsT, Theme } from '../../core/types'
 import { useT } from '../../i18n'
-import { Row, Section, Segmented, Select, Slider, Toggle } from '../components/Form'
+import { Choice, Row, Section, Segmented, Select, Slider, Toggle } from '../components/Form'
 import { Page } from '../components/Page'
 import { useApp } from '../context'
 import { relative } from '../format'
@@ -169,7 +169,7 @@ export function Settings() {
 
       <Section title={t('settings.routines')}>
         <Row label={t('screen.routines')} hint={t('settings.routinesHint')} onClick={() => ui.set({ screen: 'routines' })} />
-        <Row label={t('settings.quiet')} hint={t('settings.quietHint')}>
+        <Row label={t('settings.quiet')} hint={t('settings.quietHint')} stack>
           <span className="time-range">
             <input className="field field--time" type="time" value={s.quietFrom} onChange={(e) => e.target.value && set({ quietFrom: e.target.value })} />
             <span>–</span>
@@ -182,18 +182,16 @@ export function Settings() {
       </Section>
 
       <Section title={t('settings.permissions')} note={t(`permission.${s.permission}.hint`)}>
-        <div className="row-item row-item--stack">
-          <Segmented<PermissionLevel>
-            value={s.permission}
-            onChange={(permission) => set({ permission })}
-            options={[
-              { value: 'auto', label: t('permission.auto') },
-              { value: 'ask-risky', label: t('permission.ask-risky') },
-              { value: 'ask-always', label: t('permission.ask-always') },
-              { value: 'full', label: t('permission.full') },
-            ]}
-          />
-        </div>
+        <Choice<PermissionLevel>
+          value={s.permission}
+          onChange={(permission) => set({ permission })}
+          options={[
+            { value: 'auto', label: t('permission.auto') },
+            { value: 'ask-risky', label: t('permission.ask-risky') },
+            { value: 'ask-always', label: t('permission.ask-always') },
+            { value: 'full', label: t('permission.full') },
+          ]}
+        />
         {desktop && (
           <>
             <Row label={t('settings.terminal')} hint={t('settings.terminalHint')}>

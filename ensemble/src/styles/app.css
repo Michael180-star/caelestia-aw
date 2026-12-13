@@ -155,12 +155,6 @@ p {
   transition: fill 0.3s, opacity 0.3s;
 }
 
-.orb__glow {
-  fill: var(--accent);
-  opacity: 0;
-  transform-origin: 32px 32px;
-}
-
 .orb__ring {
   fill: none;
   stroke: var(--accent);
@@ -197,13 +191,10 @@ p {
   animation: ripple 1.6s ease-out infinite;
 }
 
-.orb--needs .orb__dot {
-  fill: var(--needs);
-}
-
-.orb--needs .orb__glow {
-  fill: var(--needs);
-  animation: glow 2s ease-in-out infinite;
+.orb--needs .orb__ring {
+  stroke: var(--needs);
+  stroke-width: 2;
+  animation: ripple 2.2s ease-out infinite;
 }
 
 .orb--paused .orb__dot {
@@ -246,13 +237,6 @@ p {
   to {
     opacity: 0;
     transform: scale(1.5);
-  }
-}
-
-@keyframes glow {
-  50% {
-    opacity: 0.35;
-    transform: scale(1.45);
   }
 }
 
@@ -304,6 +288,7 @@ p {
 
 .chat {
   padding: 18px 20px 28px;
+  mask-image: linear-gradient(to bottom, transparent, #000 22px);
 }
 
 .chat > *,
@@ -1180,6 +1165,7 @@ p {
   border-bottom: 0;
   border-radius: 24px 24px 0 0;
   box-shadow: 0 -10px 40px rgb(0 0 0 / 0.3);
+  text-align: left;
 }
 
 .sheet__head {
@@ -1253,6 +1239,9 @@ p {
   grid-template-columns: 40px 1fr 40px;
   align-items: center;
   gap: 12px;
+  width: 100%;
+  max-width: 680px;
+  margin-inline: auto;
   padding: 14px 20px 10px;
 }
 
@@ -1441,13 +1430,27 @@ p {
 }
 
 .row-item__label {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .row-item__hint {
   color: var(--muted);
   font-size: 13.5px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+.row-item__check {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.row-item--stack .row-item__control {
+  flex-wrap: wrap;
+}
+
+.choice + .row-item,
+.choice .row-item + .row-item {
+  border-top: 1px solid var(--line);
 }
 
 .row-item__control {
@@ -2149,10 +2152,16 @@ p {
 
 /* Mascots and toast */
 
+.dock__lane {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+}
+
 .mascots {
   position: absolute;
-  right: 22px;
-  bottom: -6px;
+  right: 26px;
+  bottom: calc(100% - 3px);
   pointer-events: none;
   z-index: 5;
 }
@@ -2216,7 +2225,9 @@ p {
 }
 
 .mascots__spot {
-  display: block;
+  position: absolute;
+  right: 0;
+  bottom: 0;
 }
 
 .chip__label {

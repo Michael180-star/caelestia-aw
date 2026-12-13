@@ -72,10 +72,12 @@ function Shell() {
               {tab === 'chat' ? <Chat /> : tab === 'tasks' ? <Tasks /> : <Make />}
             </motion.div>
           </AnimatePresence>
-          <Mascots />
         </div>
         <div className="dock">
-          {tab === 'chat' && <Composer />}
+          <div className="dock__lane">
+            <Mascots />
+            {tab === 'chat' && <Composer />}
+          </div>
           <TabBar />
         </div>
       </main>

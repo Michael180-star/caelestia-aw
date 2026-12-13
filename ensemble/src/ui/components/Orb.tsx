@@ -36,7 +36,6 @@ export function Orb({ state, onClick, size = 72 }: { state: OrbState; onClick?: 
             <rect x="13" y="20" width="38" height="24" fill="url(#orb-fade)" />
           </mask>
         </defs>
-        <circle className="orb__glow" cx="32" cy="32" r="16" />
         <circle className="orb__ring" cx="32" cy="32" r="19" />
         <circle className="orb__dot" cx="32" cy="32" r="12.5" />
         <g mask="url(#orb-mask)">

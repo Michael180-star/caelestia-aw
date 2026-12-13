@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Check } from 'lucide-react'
 
 export function Section({ title, children, note }: { title?: ReactNode; children: ReactNode; note?: ReactNode }) {
   return (
@@ -10,10 +11,10 @@ export function Section({ title, children, note }: { title?: ReactNode; children
   )
 }
 
-export function Row({ label, hint, children, onClick }: { label: ReactNode; hint?: ReactNode; children?: ReactNode; onClick?: () => void }) {
+export function Row({ label, hint, children, onClick, stack }: { label: ReactNode; hint?: ReactNode; children?: ReactNode; onClick?: () => void; stack?: boolean }) {
   const Tag = onClick ? 'button' : 'div'
   return (
-    <Tag className={`row-item${onClick ? ' row-item--action' : ''}`} onClick={onClick}>
+    <Tag className={`row-item${onClick ? ' row-item--action' : ''}${stack ? ' row-item--stack' : ''}`} onClick={onClick}>
       <span className="row-item__text">
         <span className="row-item__label">{label}</span>
         {hint && <span className="row-item__hint">{hint}</span>}
@@ -46,6 +47,19 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
       {options.map((o) => (
         <button key={o.value} role="radio" aria-checked={o.value === value} className={o.value === value ? 'is-active' : ''} onClick={() => onChange(o.value)}>
           {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Choice<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="choice" role="radiogroup">
+      {options.map((o) => (
+        <button key={o.value} role="radio" aria-checked={o.value === value} className="row-item row-item--action" onClick={() => onChange(o.value)}>
+          <span className="row-item__text">{o.label}</span>
+          {o.value === value && <Check size={18} className="row-item__check" />}
         </button>
       ))}
     </div>
