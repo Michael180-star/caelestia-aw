@@ -1,0 +1,50 @@
+.activity {
+  margin: 2px 0 6px 6px;
+  font-size: 14px;
+  color: var(--muted);
+  max-width: min(88%, 620px);
+}
+
+.activity__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  text-align: left;
+}
+
+.activity__head:disabled {
+  opacity: 1;
+}
+
+.activity__chev {
+  transition: transform 0.2s;
+}
+
+.activity.is-open .activity__chev {
+  transform: rotate(180deg);
+}
+
+.activity__list,
+.steps {
+  list-style: none;
+  margin: 8px 0 4px;
+  padding: 0 0 0 9px;
+  border-left: 1.5px solid var(--line);
+}
+
+.activity__list li,
+.steps li {
+  padding: 3px 0 3px 12px;
+  overflow-wrap: anywhere;
+}
+
+.activity__list li.is-error,
+.steps li.is-error {
+  color: var(--danger);
+}
+
+.activity__list li.is-running,
+.steps li.is-running {
+  color: var(--text);
+}

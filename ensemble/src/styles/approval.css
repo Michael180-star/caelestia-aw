@@ -1,0 +1,74 @@
+.approval {
+  align-self: stretch;
+  max-width: min(100%, 560px);
+  margin: 8px 0;
+  border: 1px solid color-mix(in srgb, var(--needs) 40%, var(--line));
+  border-radius: 18px;
+  padding: 14px 16px;
+  background: var(--surface);
+}
+
+.approval__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--needs);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.approval__action {
+  font-size: 17px;
+  margin-top: 8px;
+}
+
+.approval__target {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.approval__more {
+  color: var(--link);
+  font-size: 14px;
+  margin-top: 8px;
+}
+
+.approval__detail {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--deep);
+  border-radius: 10px;
+  padding: 10px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  margin: 8px 0 0;
+}
+
+.approval__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.approval__state {
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 10px;
+}
+
+.approval--allowed,
+.approval--denied,
+.approval--expired {
+  border-color: var(--line);
+}
+
+.approval--allowed .approval__head,
+.approval--denied .approval__head,
+.approval--expired .approval__head {
+  color: var(--muted);
+}

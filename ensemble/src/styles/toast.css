@@ -1,0 +1,14 @@
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  translate: -50% 0;
+  z-index: 70;
+  max-width: min(90vw, 460px);
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--ink-text);
+  font-size: 14px;
+  box-shadow: var(--shadow);
+}

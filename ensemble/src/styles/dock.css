@@ -1,0 +1,175 @@
+.dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+
+.composer {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 56px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 28px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+}
+
+.composer textarea {
+  flex: 1;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: none;
+  padding: 10px 6px;
+  font-size: calc(17px * var(--scale));
+  line-height: 1.35;
+  max-height: 168px;
+}
+
+.composer textarea::placeholder {
+  color: var(--faint);
+}
+
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+
+.icon-btn:hover {
+  background: var(--press);
+}
+
+.composer__send {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--ink-text);
+  flex-shrink: 0;
+  transition: transform 0.12s, opacity 0.15s;
+}
+
+.composer__send:active {
+  transform: scale(0.94);
+}
+
+.composer__send.is-listening {
+  background: var(--accent);
+  color: #fff;
+  animation: glow-btn 1.4s ease-in-out infinite;
+}
+
+@keyframes glow-btn {
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
+.popover {
+  position: absolute;
+  z-index: 20;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+}
+
+.popover button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.popover button:hover {
+  background: var(--press);
+}
+
+.composer__menu {
+  left: 0;
+  bottom: calc(100% + 8px);
+}
+
+.tabbar {
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+  width: min(100%, 330px);
+}
+
+.tabbar__tab {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 4px 6px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  transition: color 0.15s;
+}
+
+.tabbar__tab.is-active {
+  color: var(--text);
+}
+
+.tabbar__pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.tabbar__icon,
+.tabbar__label {
+  position: relative;
+}
+
+.tabbar__badge {
+  position: absolute;
+  top: -4px;
+  right: -9px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--needs);
+  color: #1f1e1d;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+}
+
+.dock__lane {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+}

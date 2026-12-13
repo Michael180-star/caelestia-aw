@@ -1,0 +1,17 @@
+.mascots {
+  position: absolute;
+  right: 26px;
+  bottom: calc(100% - 3px);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.mascot {
+  display: block;
+}
+
+.mascots__spot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}

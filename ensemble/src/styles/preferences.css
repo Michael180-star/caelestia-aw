@@ -1,0 +1,27 @@
+[data-compact='true'] .bubble {
+  padding: 10px 16px;
+  font-size: calc(16px * var(--scale));
+}
+
+[data-compact='true'] .msg {
+  margin: 3px 0;
+}
+
+[data-compact='true'] .row-item {
+  min-height: 44px;
+  padding: 7px 14px;
+}
+
+[data-motion='off'] *,
+[data-motion='off'] *::before,
+[data-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-motion='full'] .orb *,
+  [data-motion='full'] .spin {
+    animation-duration: 3s;
+  }
+}

@@ -1,0 +1,50 @@
+.notice {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(100%, 560px);
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.notice span {
+  flex: 1;
+}
+
+.notice small {
+  display: block;
+  color: var(--faint);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.notice--live {
+  color: var(--text);
+}
+
+.notice--live svg {
+  color: var(--needs);
+  flex-shrink: 0;
+}
+
+.notice--past {
+  background: none;
+  padding: 2px;
+  color: var(--faint);
+}
+
+.notice--error svg {
+  color: var(--danger);
+  flex-shrink: 0;
+}
+
+.notice__action {
+  color: var(--link);
+  font-weight: 600;
+  white-space: nowrap;
+}
