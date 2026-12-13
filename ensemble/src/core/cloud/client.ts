@@ -7,6 +7,10 @@ export function cloudClient(apiKey: string, fetchImpl: typeof fetch): Client {
   return new Anthropic({ apiKey, fetch: fetchImpl, dangerouslyAllowBrowser: true, maxRetries: 3, timeout: 60_000 })
 }
 
+export const apiStatus = (e: unknown): number | undefined => (e instanceof Anthropic.APIError ? e.status : undefined)
+
+export const cents = (usd: number) => String(Math.max(1, Math.round(usd * 100)))
+
 function findKey(value: unknown, key: string): unknown {
   if (!value || typeof value !== 'object') return undefined
   if (key in value) return (value as Record<string, unknown>)[key]
@@ -17,12 +21,13 @@ function findKey(value: unknown, key: string): unknown {
   return undefined
 }
 
+function conflictingId(e: unknown): string | null {
+  const id = e instanceof Anthropic.APIError ? findKey(e.error, 'conflicting_memory_id') : undefined
+  return typeof id === 'string' && id ? id : null
+}
+
 function conflict(e: unknown): never {
-  if (e instanceof Anthropic.APIError && e.status === 409) {
-    const id = findKey(e.error, 'conflicting_memory_id')
-    throw new ConflictError(typeof id === 'string' && id ? id : null)
-  }
-  throw e
+  throw apiStatus(e) === 409 ? new ConflictError(conflictingId(e)) : e
 }
 
 const NO_RETRY = { maxRetries: 0 }
@@ -48,7 +53,7 @@ export function memoryApi(client: Client): MemoryApi {
     },
     async remove(storeId, id) {
       await memories.delete(id, { memory_store_id: storeId }).catch((e: unknown) => {
-        if (!(e instanceof Anthropic.APIError && e.status === 404)) throw e
+        if (apiStatus(e) !== 404) throw e
       })
     },
   }
@@ -60,14 +65,15 @@ export async function claim(client: Client, storeId: string, path: string, devic
     await memories.create(storeId, { path, content: JSON.stringify({ device, at: Date.now() }) }, NO_RETRY)
     return true
   } catch (e) {
-    if (!(e instanceof Anthropic.APIError && e.status === 409)) throw e
-    const id = findKey(e.error, 'conflicting_memory_id')
-    if (typeof id !== 'string' || !id) return false
+    if (apiStatus(e) !== 409) throw e
+    const id = conflictingId(e)
+    if (!id) return false
     const held = await memories.retrieve(id, { memory_store_id: storeId })
     return (JSON.parse(held.content ?? '{}') as { device?: string }).device === device
   }
 }
 
 export function isAuthError(e: unknown): boolean {
-  return e instanceof Anthropic.APIError && (e.status === 401 || e.status === 403)
+  const status = apiStatus(e)
+  return status === 401 || status === 403
 }

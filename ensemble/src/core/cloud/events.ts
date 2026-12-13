@@ -44,7 +44,7 @@ export function mapCloudEvent(e: CloudEvent, s: MapState, now: number): RunEvent
       s.toolNames.set(e.id, name)
       const denied = e.evaluated_permission === 'deny'
       const out: RunEvent[] = [{ type: 'activity', activity: { id: e.id, ...described, status: denied ? 'error' : 'running', at: now } }]
-      if (e.evaluated_permission === 'ask') out.push({ type: 'approval', approval: approvalFor(e.id, String(e.name ?? 'tool'), (e.input ?? {}) as Record<string, unknown>) })
+      if (e.evaluated_permission === 'ask') out.push({ type: 'approval', approval: approvalFor(e.id, name || 'tool', input, described) })
       return out
     }
     case 'agent.tool_result':

@@ -48,7 +48,6 @@ export function describeTool(name: string, input: Record<string, unknown>): Pick
   return { label: 'tool', detail: name }
 }
 
-export function approvalFor(id: string, name: string, input: Record<string, unknown>): Approval {
-  const { label, detail } = describeTool(name, input)
-  return { id, tool: name, summary: detail ? `${label}: ${detail}` : label, detail: JSON.stringify(input, null, 2).slice(0, 4000), state: 'pending' }
+export function approvalFor(id: string, name: string, input: Record<string, unknown>, action = describeTool(name, input)): Approval {
+  return { id, tool: name, label: action.label, target: action.detail ?? '', detail: JSON.stringify(input, null, 2).slice(0, 4000), state: 'pending' }
 }

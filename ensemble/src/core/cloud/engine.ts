@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { CloudIds, Output, OutputKind, RunEvent, Settings, ToolCall } from '../types'
 import { SessionGone, type EngineAdapter, type EngineRun, type EngineStart } from '../runner'
-import { cloudClient, isAuthError, type Client } from './client'
+import { apiStatus, cents, cloudClient, isAuthError, type Client } from './client'
 import { customTools, sessionResources, toolset } from './setup'
 import { mapCloudEvent, newMapState, type CloudEvent } from './events'
 
@@ -20,7 +20,6 @@ interface Checkpoint {
 
 type Outgoing = Parameters<Client['beta']['sessions']['events']['send']>[1]['events']
 
-const cents = (usd: number) => String(Math.max(1, Math.round(usd * 100)))
 export const BETA_FILES = ['managed-agents-2026-04-01'] as const
 
 const KIND_BY_EXT: Record<string, OutputKind> = {
@@ -92,7 +91,7 @@ export class CloudEngine implements EngineAdapter {
     if (req.resume) {
       id = req.resume
       const session = await client.beta.sessions.retrieve(id).catch((e: unknown) => {
-        if (e instanceof Anthropic.APIError && e.status === 404) return null
+        if (apiStatus(e) === 404) return null
         throw e
       })
       if (!session || session.status === 'terminated' || session.archived_at) throw new SessionGone()
@@ -185,7 +184,7 @@ export class CloudEngine implements EngineAdapter {
         const params = cursor ? { order: 'asc' as const, limit: 200, 'created_at[gte]': new Date(Date.parse(cursor) - 2000).toISOString() } : { order: 'asc' as const, limit: 200 }
         events = (await client.beta.sessions.events.list(id, params)).data as unknown as CloudEvent[]
       } catch (err) {
-        if (err instanceof Anthropic.APIError && (err.status === 401 || err.status === 403 || err.status === 404)) return fail(err)
+        if (isAuthError(err) || apiStatus(err) === 404) return fail(err)
       }
       try {
         for (const e of events) {

@@ -7,9 +7,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Ensemble } from './core/app'
 import { store } from './core/store'
-import { translate } from './i18n'
+import { translate, type Translate } from './i18n'
 import { detectPlatform } from './platform'
 import { App } from './ui/App'
+import { activityLabel } from './ui/chat/activity'
 import { AppContext } from './ui/context'
 
 const TEXT = {
@@ -28,7 +29,8 @@ const TEXT = {
   needsYou: 'note.needsYou',
 } as const
 
-const app = new Ensemble(detectPlatform(), (key, vars) => translate(store.get().settings.language, TEXT[key], vars))
+const say: Translate = (key, vars) => translate(store.get().settings.language, key, vars)
+const app = new Ensemble(detectPlatform(), (key, vars) => (key === 'action' ? activityLabel(say, vars?.label ?? 'tool') : say(TEXT[key], vars)))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

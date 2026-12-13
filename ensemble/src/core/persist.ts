@@ -3,9 +3,13 @@ import { PERSISTED_KEYS, store, type PersistedState } from './store'
 
 const KEY = 'state-v1'
 
-export async function loadPersisted(db: UseStore = createStore('ensemble', 'kv')): Promise<void> {
+let shared: UseStore | null = null
+const appDb = () => (shared ??= createStore('ensemble', 'kv'))
+
+export async function loadPersisted(db: UseStore = appDb()): Promise<void> {
   const saved = await get<Partial<PersistedState>>(KEY, db)
-  if (saved) store.set((s) => ({ ...saved, settings: { ...s.settings, ...saved.settings } }))
+  if (!saved) return
+  store.set((s) => ({ ...saved, settings: { ...s.settings, ...saved.settings, notify: { ...s.settings.notify, ...saved.settings?.notify } } }))
 }
 
 export function snapshot(): Partial<PersistedState> {
@@ -13,11 +17,11 @@ export function snapshot(): Partial<PersistedState> {
   return Object.fromEntries(PERSISTED_KEYS.map((k) => [k, s[k]])) as Partial<PersistedState>
 }
 
-export function clearPersisted(db: UseStore = createStore('ensemble', 'kv')): Promise<void> {
+export function clearPersisted(db: UseStore = appDb()): Promise<void> {
   return clear(db)
 }
 
-export function persistChanges(db: UseStore = createStore('ensemble', 'kv'), delay = 400): () => void {
+export function persistChanges(db: UseStore = appDb(), delay = 400): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: Partial<PersistedState> = {}
   const flush = () => {
@@ -34,7 +38,9 @@ export function persistChanges(db: UseStore = createStore('ensemble', 'kv'), del
     if (timer) clearTimeout(timer)
     flush()
   }
-  const hidden = () => document.visibilityState === 'hidden' && now()
+  const hidden = () => {
+    if (document.visibilityState === 'hidden') now()
+  }
   const page = typeof document !== 'undefined'
   if (page) {
     document.addEventListener('visibilitychange', hidden)

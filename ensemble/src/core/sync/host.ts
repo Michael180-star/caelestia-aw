@@ -1,5 +1,5 @@
 import { store, type State } from '../store'
-import { applyDoc, buildDoc, isMemoryPath, MEMORY_PREFIX } from './docs'
+import { applyDoc, buildDoc, isMemoryPath, MEMORY_PREFIX, paths } from './docs'
 import type { StoreBinding, SyncHost } from './engine'
 
 export function storeHost(): SyncHost {
@@ -9,11 +9,12 @@ export function storeHost(): SyncHost {
     build: (key) => buildDoc(key, store.get()),
     apply: (key, content) => store.set((s) => applyDoc(key, content, s)),
     removed: (key) => {
-      if (!key.startsWith('/relay/')) return
-      const id = key.slice('/relay/'.length).replace('.json', '')
+      const id = /^\/relay\/(.+)\.json$/.exec(key)?.[1]
+      if (!id) return
       store.set((s) => {
+        if (s.jobs[id]?.origin !== s.deviceId) return {}
         const jobs = { ...s.jobs }
-        if (jobs[id]?.origin === s.deviceId) delete jobs[id]
+        delete jobs[id]
         return { jobs }
       })
     },
@@ -48,7 +49,7 @@ export const syncBinding = (storeId: string): StoreBinding => ({
 
 export const memoryBinding = (storeId: string): StoreBinding => ({
   storeId,
-  key: (path) => MEMORY_PREFIX + path,
+  key: paths.memory,
   path: (key) => (isMemoryPath(key) ? key.slice(MEMORY_PREFIX.length) : null),
   keepBase: true,
 })

@@ -44,10 +44,15 @@ function laterWindow(a: LimitWindow | null, b: LimitWindow | null, aNewer: boole
   return aNewer ? a : b
 }
 
+function latestPeriod(a: string, aUsd: number, b: string, bUsd: number): [string, number] {
+  if (a === b) return [a, Math.max(aUsd, bUsd)]
+  return a > b ? [a, aUsd] : [b, bUsd]
+}
+
 function mergeSpend(a: Spend, b: Spend): Spend {
-  const day = a.day === b.day ? { day: a.day, dayUsd: Math.max(a.dayUsd, b.dayUsd) } : a.day > b.day ? { day: a.day, dayUsd: a.dayUsd } : { day: b.day, dayUsd: b.dayUsd }
-  const month = a.month === b.month ? { month: a.month, monthUsd: Math.max(a.monthUsd, b.monthUsd) } : a.month > b.month ? { month: a.month, monthUsd: a.monthUsd } : { month: b.month, monthUsd: b.monthUsd }
-  return { ...day, ...month }
+  const [day, dayUsd] = latestPeriod(a.day, a.dayUsd, b.day, b.dayUsd)
+  const [month, monthUsd] = latestPeriod(a.month, a.monthUsd, b.month, b.monthUsd)
+  return { day, dayUsd, month, monthUsd }
 }
 
 export function mergeUsage(local: AccountUsage | undefined, remote: AccountUsage): AccountUsage {

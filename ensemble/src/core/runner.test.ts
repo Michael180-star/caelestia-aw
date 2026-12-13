@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initialState, store } from './store'
 import { Runner, SessionGone, type EngineAdapter, type EngineStart, type RunnerDeps } from './runner'
 import { account, usage } from './testkit'
+import { approvalFor } from './activity'
 import { createTask, patchMessage, patchTask, upsertJob, upsertRoutine, upsertThread } from './actions'
 import { mainThread } from './defaults'
 import { continuePrompt } from './prompts'
@@ -370,12 +371,22 @@ describe('runner continuity', () => {
     runner.startTask(task.id)
     await flush()
     local.emit({ type: 'session', sessionId: 's' })
-    local.emit({ type: 'approval', approval: { id: 'ap1', tool: 'Bash', summary: 'git push', detail: '', state: 'pending' } })
+    local.emit({ type: 'approval', approval: { id: 'ap1', tool: 'Bash', label: 'bash', target: 'git push', detail: '', state: 'pending' } })
     const asked = Object.values(store.get().messages).find((m) => m.approval)!
     patchMessage(asked.id, { approval: { ...asked.approval!, state: 'allowed' } })
     runner.tick()
     runner.tick()
     expect(local.approvals).toEqual([['ap1', true]])
+  })
+
+  it('names the action and its target when it asks for an approval', async () => {
+    const bodies: string[] = []
+    const { runner, local } = setup({ notify: (_kind, _title, body) => bodies.push(body), text: (key, vars) => (key === 'action' ? `[${vars?.label}]` : key) })
+    runner.startTask(createTask({ title: 'Push', goal: 'Hochladen' }).id)
+    await flush()
+    local.emit({ type: 'approval', approval: approvalFor('ap1', 'Bash', { command: 'git push' }) })
+    local.emit({ type: 'approval', approval: approvalFor('ap2', 'mcp__ensemble__notify', { title: 'Hallo' }) })
+    expect(bodies).toEqual(['[bash]: git push', '[app.notify]'])
   })
 
   it('a job relayed from the phone runs on the PC that claims it and is dropped by the PC that does not', async () => {

@@ -23,19 +23,12 @@ export function availability(a: Account, u: AccountUsage | undefined, engine: En
   if (u.error) return blocked('account')
 
   if (a.kind === 'subscription') {
-    const weekly = u.weekly
-    if (weekly && (weekly.resetsAt === null || weekly.resetsAt > now) && weekly.utilization >= 100 - a.weeklyReservePct) {
-      return blocked('weekly-reserve', weekly.resetsAt)
-    }
-    const five = u.fiveHour
-    if (five && five.resetsAt !== null && five.resetsAt > now && five.utilization >= 100) return blocked('limit', five.resetsAt)
+    const { weekly, fiveHour } = u
+    if (weekly && (weekly.resetsAt === null || weekly.resetsAt > now) && weekly.utilization >= 100 - a.weeklyReservePct) return blocked('weekly-reserve', weekly.resetsAt)
+    if (fiveHour && fiveHour.resetsAt !== null && fiveHour.resetsAt > now && fiveHour.utilization >= 100) return blocked('limit', fiveHour.resetsAt)
   } else {
-    if (a.dailyBudgetUsd !== null && spentToday(u, now) >= a.dailyBudgetUsd) {
-      return blocked('daily-budget', nextMidnight(now))
-    }
-    if (a.monthlyBudgetUsd !== null && spentThisMonth(u, now) >= a.monthlyBudgetUsd) {
-      return blocked('monthly-budget', nextMonthStart(now))
-    }
+    if (a.dailyBudgetUsd !== null && spentToday(u, now) >= a.dailyBudgetUsd) return blocked('daily-budget', nextMidnight(now))
+    if (a.monthlyBudgetUsd !== null && spentThisMonth(u, now) >= a.monthlyBudgetUsd) return blocked('monthly-budget', nextMonthStart(now))
   }
   if (u.blockedUntil !== null && u.blockedUntil > now) return blocked('limit', u.blockedUntil)
   return OK

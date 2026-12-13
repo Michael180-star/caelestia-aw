@@ -5,17 +5,10 @@ import { dayKey } from './time'
 export const TOPICS = ['profil', 'vorlieben', 'arbeitsweise', 'notizen'] as const
 export type Topic = (typeof TOPICS)[number]
 
-const TITLES: Record<Topic, string> = {
-  profil: 'Profil',
-  vorlieben: 'Vorlieben',
-  arbeitsweise: 'Arbeitsweise',
-  notizen: 'Notizen',
-}
-
 export const topicPath = (topic: Topic) => `/${topic}.md`
 
 export function defaultDoc(topic: Topic): string {
-  return `# ${TITLES[topic]}\n`
+  return `# ${topic[0].toUpperCase()}${topic.slice(1)}\n`
 }
 
 export function remember(docs: Record<string, MemoryDoc>, fact: string, topic: Topic, now: number): string | null {
@@ -27,13 +20,12 @@ export function remember(docs: Record<string, MemoryDoc>, fact: string, topic: T
 
 export function renderForPrompt(docs: Record<string, MemoryDoc>, maxChars = 24000): string {
   const parts = TOPICS.map((t) => docs[topicPath(t)]?.content.trim() ?? '').filter((c) => c.split('\n').length > 1)
-  let text = parts.join('\n\n')
+  const text = parts.join('\n\n')
   if (text.length <= maxChars) return text
   const notes = docs[topicPath('notizen')]?.content.trim() ?? ''
   const rest = parts.filter((p) => p !== notes).join('\n\n')
   const room = maxChars - rest.length - 2
-  text = room > 200 ? `${rest}\n\n${notes.slice(-room)}` : rest.slice(0, maxChars)
-  return text
+  return room > 200 ? `${rest}\n\n${notes.slice(-room)}` : rest.slice(0, maxChars)
 }
 
 export function importSections(docs: Record<string, MemoryDoc>, text: string): Record<string, string> {
@@ -44,8 +36,8 @@ export function importSections(docs: Record<string, MemoryDoc>, text: string): R
     const heading = /^#{1,3}\s+(.+)$/.exec(line.trim())
     if (heading) {
       const name = heading[1].toLowerCase()
-      const match = TOPICS.find((t) => name.includes(t) || name.includes(TITLES[t].toLowerCase()))
-      topic = match ?? (/(über mich|about|person)/.test(name) ? 'profil' : /(vorlieb|prefer|mag)/.test(name) ? 'vorlieben' : /(arbeit|work|projekt|project)/.test(name) ? 'arbeitsweise' : 'notizen')
+      const match = TOPICS.find((t) => name.includes(t))
+      topic = match ?? (/(über mich|about|person)/.test(name) ? 'profil' : /(vorlieb|prefer|\bmag\b)/.test(name) ? 'vorlieben' : /(arbeit|work|projekt|project)/.test(name) ? 'arbeitsweise' : 'notizen')
       continue
     }
     if (line.trim()) buckets[topic].push(line.trim().startsWith('-') || line.trim().startsWith('*') ? line.trim().replace(/^\*/, '-') : `- ${line.trim()}`)

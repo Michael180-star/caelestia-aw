@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { Message } from '../../core/types'
-import { describeTool } from '../../core/activity'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { useApp } from '../context'
@@ -13,13 +12,6 @@ export function ApprovalCard({ message }: { message: Message & { approval: NonNu
   const [open, setOpen] = useState(false)
   const jobState = useEnsemble((s) => (message.jobId ? s.jobs[message.jobId]?.state : undefined))
   const { approval } = message
-  let input: Record<string, unknown> = {}
-  try {
-    input = JSON.parse(approval.detail) as Record<string, unknown>
-  } catch {
-    input = {}
-  }
-  const { label, detail } = describeTool(approval.tool, input)
   const live = approval.state === 'pending' && jobState === 'running' && app.runner.isRunning(message.jobId!)
   const state = approval.state === 'pending' && !live ? 'expired' : approval.state
   return (
@@ -28,8 +20,8 @@ export function ApprovalCard({ message }: { message: Message & { approval: NonNu
         <HandIcon size={16} />
         <span>{t('approval.title')}</span>
       </div>
-      <div className="approval__action">{activityLabel(t, label)}</div>
-      {detail && <div className="approval__target">{detail}</div>}
+      <div className="approval__action">{activityLabel(t, approval.label)}</div>
+      {approval.target && <div className="approval__target">{approval.target}</div>}
       <button className="approval__more" onClick={() => setOpen((o) => !o)}>
         {open ? t('approval.less') : t('approval.more')}
       </button>

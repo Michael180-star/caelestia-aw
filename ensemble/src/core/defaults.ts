@@ -53,12 +53,6 @@ export function builtinRoutines(now: number, runOn: Routine['runOn'], titles: { 
   const base = { prompt: '', runOn, enabled: true, threadId: MAIN_THREAD, lastRunAt: null, createdAt: now, updatedAt: now }
   return [
     { ...base, id: 'brief', builtin: 'brief', title: titles.brief, schedule: { type: 'daily', time: '07:30', days: WEEKDAYS } },
-    {
-      ...base,
-      id: 'checkin',
-      builtin: 'checkin',
-      title: titles.checkin,
-      schedule: { type: 'interval', everyHours: 3, from: '10:00', to: '19:00', days: ALL_DAYS },
-    },
+    { ...base, id: 'checkin', builtin: 'checkin', title: titles.checkin, schedule: { type: 'interval', everyHours: 3, from: '10:00', to: '19:00', days: ALL_DAYS } },
   ]
 }

@@ -4,6 +4,7 @@ import type { Client } from './client'
 import { systemPrompt } from '../prompts'
 import { jsonSchema, TOOL_SPECS } from '../tools'
 import { fingerprint } from '../ids'
+import { topicPath, TOPICS } from '../memory'
 
 const MEMORY_STORE = 'ensemble-gedaechtnis'
 const SYNC_STORE = 'ensemble-sync'
@@ -103,7 +104,7 @@ export function sessionResources(ids: CloudIds) {
       type: 'memory_store' as const,
       memory_store_id: ids.memoryStoreId,
       access: 'read_write' as const,
-      instructions: 'Gedächtnis über den Menschen: profil.md, vorlieben.md, arbeitsweise.md, notizen.md. Neue dauerhafte Erinnerungen als Stichpunkt mit Datum in die passende Datei.',
+      instructions: `Gedächtnis über den Menschen: ${TOPICS.map(topicPath).join(', ')}. Neue dauerhafte Erinnerungen als Stichpunkt mit Datum in die passende Datei.`,
     },
     {
       type: 'memory_store' as const,

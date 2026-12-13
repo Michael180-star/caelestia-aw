@@ -26,7 +26,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'ask_user',
-    description: 'Markiert die laufende Aufgabe als „braucht dich" und stellt dem Menschen eine Frage. Beende danach deinen Zug.',
+    description: 'Markiert die laufende Aufgabe als „braucht dich“ und stellt dem Menschen eine Frage. Beende danach deinen Zug.',
     input: { question: { type: 'string', description: 'Die Frage, kurz und konkret' } },
   },
   {
@@ -78,7 +78,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'add_output',
-    description: 'Meldet eine fertige Datei, damit sie unter „Erstellen" erscheint.',
+    description: 'Meldet eine fertige Datei, damit sie unter „Erstellen“ erscheint.',
     input: {
       name: { type: 'string', description: 'Anzeigename' },
       path: { type: 'string', description: 'Absoluter Pfad der Datei' },

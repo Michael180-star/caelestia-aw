@@ -21,7 +21,7 @@ describe('cloud events', () => {
 
   it('a call that asks for permission yields an approval', () => {
     const out = mapCloudEvent(ev('agent.tool_use', { name: 'bash', input: { command: 'rm -rf build' }, evaluated_permission: 'ask' }), newMapState(), now)
-    expect(out[1]).toMatchObject({ type: 'approval', approval: { id: 'e-agent.tool_use', tool: 'bash', summary: 'bash: rm -rf build', state: 'pending' } })
+    expect(out[1]).toMatchObject({ type: 'approval', approval: { id: 'e-agent.tool_use', tool: 'bash', label: 'bash', target: 'rm -rf build', state: 'pending' } })
   })
 
   it('session.usage reports the cost delta', () => {

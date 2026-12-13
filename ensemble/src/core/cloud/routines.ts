@@ -1,12 +1,10 @@
-import Anthropic from '@anthropic-ai/sdk'
 import type { CloudIds, Routine, Settings } from '../types'
-import type { Client } from './client'
+import { apiStatus, cents, type Client } from './client'
 import { configHash, sessionResources } from './setup'
 import { toCron } from '../schedule'
 import { briefPrompt, checkinPrompt } from '../prompts'
 import { mapCloudEvent, newMapState, type CloudEvent } from './events'
 
-const cents = (usd: number) => String(Math.max(1, Math.round(usd * 100)))
 const ONCE_GRACE_MS = 3_600_000
 
 function active(r: Routine, settings: Settings, now: number): boolean {
@@ -67,7 +65,7 @@ export async function syncDeployment(client: Client, ids: CloudIds, r: Routine, 
 }
 
 function ignoreMissing(e: unknown): false {
-  if (e instanceof Anthropic.APIError && e.status === 404) return false
+  if (apiStatus(e) === 404) return false
   throw e
 }
 

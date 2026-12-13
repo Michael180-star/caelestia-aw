@@ -57,7 +57,7 @@ export class SessionGone extends Error {
   }
 }
 
-export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou'
+export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou'
 
 export interface RunnerDeps {
   engines: Partial<Record<Engine, EngineAdapter>>
@@ -538,11 +538,14 @@ export class Runner {
       case 'activity':
         this.recordActivity(jobId, job, e.activity)
         break
-      case 'approval':
-        appendMessage({ threadId: job.threadId, role: 'event', kind: 'approval', text: e.approval.summary, approval: e.approval, jobId, taskRefs: job.taskId ? [job.taskId] : undefined })
+      case 'approval': {
+        const { approval } = e
+        const action = this.deps.text('action', { label: approval.label })
+        appendMessage({ threadId: job.threadId, role: 'event', kind: 'approval', text: approval.target, approval, jobId, taskRefs: job.taskId ? [job.taskId] : undefined })
         if (job.taskId) patchTask(job.taskId, { status: 'needs-you' })
-        this.deps.notify('needs-you', this.deps.text('approval'), e.approval.summary)
+        this.deps.notify('needs-you', this.deps.text('approval'), approval.target ? `${action}: ${approval.target}` : action)
         break
+      }
       case 'output':
         addOutput({ ...e.output, taskId: job.taskId })
         break

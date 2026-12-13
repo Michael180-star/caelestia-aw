@@ -83,7 +83,8 @@ export interface Activity {
 export interface Approval {
   id: string
   tool: string
-  summary: string
+  label: string
+  target: string
   detail: string
   state: 'pending' | 'allowed' | 'denied'
 }

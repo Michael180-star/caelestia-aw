@@ -52,7 +52,7 @@ interface AccountsDoc {
 const values = <T>(r: Record<string, T>) => Object.values(r)
 
 export function buildDoc(path: string, s: State): string | null {
-  if (path.startsWith(MEMORY_PREFIX)) return s.memory[path.slice(MEMORY_PREFIX.length)]?.content ?? null
+  if (isMemoryPath(path)) return s.memory[path.slice(MEMORY_PREFIX.length)]?.content ?? null
   const json = (v: unknown) => JSON.stringify(v)
   if (path === paths.threads) return json(values(s.threads))
   if (path === paths.routines) return json(values(s.routines))
@@ -80,7 +80,7 @@ export function buildDoc(path: string, s: State): string | null {
 }
 
 export function applyDoc(path: string, content: string, s: State): Partial<State> {
-  if (path.startsWith(MEMORY_PREFIX)) {
+  if (isMemoryPath(path)) {
     const docPath = path.slice(MEMORY_PREFIX.length)
     const local = s.memory[docPath]
     const dirty = s.dirty.includes(path)
