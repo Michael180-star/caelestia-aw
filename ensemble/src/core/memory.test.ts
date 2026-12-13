@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { importSections, remember, renderForPrompt } from './memory'
+import { forget, importSections, remember, renderForPrompt } from './memory'
 
 const at = new Date('2026-12-11T09:00:00').getTime()
 const doc = (path: string, content: string) => ({ [path]: { path, content, updatedAt: at } })
@@ -12,6 +12,17 @@ describe('memory', () => {
   it('remember ignores duplicates', () => {
     const docs = doc('/vorlieben.md', '# Vorlieben\n- Trinkt Kaffee schwarz (2026-12-01)\n')
     expect(remember(docs, 'trinkt kaffee  schwarz', 'vorlieben', at)).toBeNull()
+  })
+
+  it('forget removes matching bullets only, across topics or in one', () => {
+    const docs = { ...doc('/vorlieben.md', '# Vorlieben\n- Trinkt Kaffee schwarz (2026-12-01)\n- Mag Jazz (2026-12-02)\n'), ...doc('/notizen.md', '# Notizen\n- Kaffee mit Lena am Freitag (2026-12-03)\n') }
+    expect(forget(docs, 'kaffee')).toEqual({
+      docs: { '/vorlieben.md': '# Vorlieben\n- Mag Jazz (2026-12-02)\n', '/notizen.md': '# Notizen\n' },
+      removed: ['Trinkt Kaffee schwarz (2026-12-01)', 'Kaffee mit Lena am Freitag (2026-12-03)'],
+    })
+    expect(forget(docs, 'Kaffee', 'notizen').docs).toEqual({ '/notizen.md': '# Notizen\n' })
+    expect(forget(docs, 'Vorlieben')).toEqual({ docs: {}, removed: [] })
+    expect(forget(docs, '  ')).toEqual({ docs: {}, removed: [] })
   })
 
   it('renderForPrompt truncates notes before the profile', () => {

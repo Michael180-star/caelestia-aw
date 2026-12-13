@@ -14,6 +14,8 @@ export interface LocalRunRequest {
   folders: string[]
   plugins: string[]
   terminal: boolean
+  screen: boolean
+  browser: { visible: boolean } | null
   connectors: Connector[]
   tools: ToolSpec[]
 }
@@ -25,6 +27,12 @@ export interface LocalStatus {
   progress: number
   error: string | null
   loggedIn: boolean
+}
+
+export interface BrowserStatus {
+  kind: 'chrome' | 'edge' | 'system' | 'bundled'
+  path: string | null
+  ready: boolean
 }
 
 export interface LocalBridge {

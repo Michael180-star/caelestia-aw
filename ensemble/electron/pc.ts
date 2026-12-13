@@ -1,7 +1,7 @@
 import { app, shell } from 'electron'
-import { access, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Connector } from '../src/core/types'
 import { readJson } from './json'
@@ -23,6 +23,30 @@ export async function outputDir() {
   const dir = join(app.getPath('documents'), 'Ensemble')
   await mkdir(dir, { recursive: true })
   return dir
+}
+
+export async function pluginsDir() {
+  const dir = join(app.getPath('userData'), 'plugins')
+  await mkdir(dir, { recursive: true })
+  return dir
+}
+
+export async function ownPlugins(): Promise<{ name: string; path: string }[]> {
+  const dir = await pluginsDir()
+  const found: { name: string; path: string }[] = []
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const path = join(dir, entry.name)
+    const manifest = await readJson<{ name?: unknown }>(join(path, '.claude-plugin', 'plugin.json'))
+    if (manifest) found.push({ name: typeof manifest.name === 'string' && manifest.name ? manifest.name : entry.name, path })
+  }
+  return found
+}
+
+export async function trashPlugin(path: string) {
+  const target = resolve(path)
+  if (dirname(target) !== (await pluginsDir())) throw new Error('Hier lassen sich nur Plugins löschen, die Claude für Ensemble gebaut hat.')
+  await shell.trashItem(target)
 }
 
 const exists = (path: string) => access(path).then(() => true, () => false)

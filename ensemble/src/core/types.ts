@@ -298,6 +298,9 @@ export interface Settings {
   plugins: string[]
   terminal: boolean
   webTools: boolean
+  screen: boolean
+  browser: boolean
+  browserVisible: boolean
   distribution: Distribution
   taskBudgetUsd: number
   routineBudgetUsd: number

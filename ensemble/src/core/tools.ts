@@ -1,6 +1,6 @@
-import type { OutputKind, Routine, Schedule, TaskStatus, ToolCall, ToolSpec } from './types'
-import { addOutput, appendMessage, createTask, patchTask, setMemoryDoc, upsertRoutine } from './actions'
-import { remember, topicPath, TOPICS, type Topic } from './memory'
+import type { OutputKind, Routine, Schedule, Settings, TaskStatus, ToolCall, ToolSpec } from './types'
+import { addOutput, appendMessage, createTask, patchSettings, patchTask, setMemoryDoc, upsertRoutine } from './actions'
+import { forget, remember, topicPath, TOPICS, type Topic } from './memory'
 import { ALL_DAYS, nextRun } from './schedule'
 import { store } from './store'
 import { uid } from './ids'
@@ -69,6 +69,39 @@ export const TOOL_SPECS: ToolSpec[] = [
     },
   },
   {
+    name: 'forget',
+    description: 'Löscht Erinnerungen, die einen Text enthalten, aus dem gemeinsamen Gedächtnis. Für „vergiss …“ oder Überholtes.',
+    input: {
+      fact: { type: 'string', description: 'Ein Stück Text aus der Erinnerung, mindestens drei Zeichen' },
+      topic: { type: 'string', description: 'Nur in diesem Thema suchen', enum: [...TOPICS], optional: true },
+    },
+  },
+  {
+    name: 'update_settings',
+    description: 'Ändert Aussehen und Verhalten von Ensemble, wenn der Mensch das möchte. Nur angegebene Felder ändern sich.',
+    input: {
+      theme: { type: 'string', description: 'Design', enum: ['dark', 'light', 'system'], optional: true },
+      accent: { type: 'string', description: 'Akzentfarbe als #RRGGBB', optional: true },
+      chat_font: { type: 'string', description: 'Schrift im Chat', enum: ['sans', 'serif', 'system', 'custom'], optional: true },
+      custom_font: { type: 'string', description: 'Name einer installierten Schrift für chat_font custom', optional: true },
+      font_scale: { type: 'number', description: 'Schriftgröße, 0.85 bis 1.3 (1 = normal)', optional: true },
+      compact: { type: 'boolean', description: 'Kompakte Darstellung', optional: true },
+      motion: { type: 'string', description: 'Animationen', enum: ['full', 'reduced', 'off'], optional: true },
+      mascots: { type: 'string', description: 'Wie oft die kleinen Claude-Figuren auftauchen', enum: ['off', 'rare', 'sometimes', 'often'], optional: true },
+      tone: { type: 'string', description: 'Ton', enum: ['warm', 'neutral', 'terse'], optional: true },
+      length: { type: 'string', description: 'Antwortlänge', enum: ['short', 'normal', 'long'], optional: true },
+      proactivity: { type: 'string', description: 'Eigeninitiative', enum: ['reserved', 'normal', 'active'], optional: true },
+      address: { type: 'string', description: 'Anrede', enum: ['du', 'sie'], optional: true },
+      language: { type: 'string', description: 'Sprache der App und der Antworten', enum: ['de', 'en'], optional: true },
+      name: { type: 'string', description: 'Wie der Mensch genannt werden will', optional: true },
+      quiet_from: { type: 'string', description: 'Beginn der Ruhezeit HH:MM', optional: true },
+      quiet_to: { type: 'string', description: 'Ende der Ruhezeit HH:MM', optional: true },
+      instructions: { type: 'string', description: 'Eigene Anweisungen, ersetzt die bisherigen vollständig', optional: true },
+      add_rule: { type: 'string', description: 'Neue Regel, ein Satz', optional: true },
+      remove_rule: { type: 'string', description: 'Text einer Regel, die wegfallen soll', optional: true },
+    },
+  },
+  {
     name: 'notify',
     description: 'Schickt eine Benachrichtigung aufs Gerät. Nur für Dinge, die nicht warten können.',
     input: {
@@ -128,6 +161,71 @@ export function parseSchedule(i: Record<string, unknown>): Schedule | null {
   const to = hhmm(i.to, '18:00')
   if (i.schedule !== 'interval' || !(every > 0) || !from || !to) return null
   return { type: 'interval', everyHours: Math.min(12, Math.max(1, Math.round(every))), from, to, days }
+}
+
+const CHOICES = {
+  theme: ['dark', 'light', 'system'],
+  chat_font: ['sans', 'serif', 'system', 'custom'],
+  motion: ['full', 'reduced', 'off'],
+  mascots: ['off', 'rare', 'sometimes', 'often'],
+  tone: ['warm', 'neutral', 'terse'],
+  length: ['short', 'normal', 'long'],
+  proactivity: ['reserved', 'normal', 'active'],
+  address: ['du', 'sie'],
+  language: ['de', 'en'],
+} as const
+
+const FIELDS: Record<keyof typeof CHOICES, keyof Settings> = {
+  theme: 'theme',
+  chat_font: 'chatFont',
+  motion: 'motion',
+  mascots: 'mascots',
+  tone: 'tone',
+  length: 'length',
+  proactivity: 'proactivity',
+  address: 'address',
+  language: 'language',
+}
+
+export function settingsPatch(i: Record<string, unknown>, s: Settings): { patch: Partial<Settings>; changed: string[]; errors: string[] } {
+  const patch: Record<string, unknown> = {}
+  const errors: string[] = []
+  for (const [key, allowed] of Object.entries(CHOICES) as [keyof typeof CHOICES, readonly string[]][]) {
+    if (i[key] === undefined) continue
+    if (allowed.includes(str(i[key]))) patch[FIELDS[key]] = str(i[key])
+    else errors.push(`${key} muss eins von ${allowed.join(', ')} sein`)
+  }
+  if (i.accent !== undefined) {
+    if (/^#[0-9a-f]{6}$/i.test(str(i.accent))) patch.accent = str(i.accent).toUpperCase()
+    else errors.push('accent muss eine Farbe wie #D97757 sein')
+  }
+  if (i.custom_font !== undefined) patch.customFont = str(i.custom_font)
+  if (i.font_scale !== undefined) {
+    const scale = Number(i.font_scale)
+    if (Number.isFinite(scale)) patch.fontScale = Math.min(1.3, Math.max(0.85, Math.round(scale * 20) / 20))
+    else errors.push('font_scale muss eine Zahl sein')
+  }
+  if (typeof i.compact === 'boolean') patch.compact = i.compact
+  if (i.name !== undefined) patch.name = str(i.name)
+  for (const [key, field] of [['quiet_from', 'quietFrom'], ['quiet_to', 'quietTo']] as const) {
+    if (i[key] === undefined) continue
+    const time = hhmm(i[key])
+    if (time) patch[field] = time
+    else errors.push(`${key} muss eine Uhrzeit HH:MM sein`)
+  }
+  if (typeof i.instructions === 'string') patch.instructions = i.instructions.trim()
+  let rules = s.rules
+  const removing = str(i.remove_rule).toLowerCase()
+  if (removing) {
+    const kept = rules.filter((r) => !r.toLowerCase().includes(removing))
+    if (kept.length === rules.length) errors.push('keine Regel enthält diesen Text')
+    rules = kept
+  }
+  const adding = str(i.add_rule).replace(/\s+/g, ' ')
+  if (adding && !rules.some((r) => r.toLowerCase() === adding.toLowerCase())) rules = [...rules, adding]
+  if (rules !== s.rules) patch.rules = rules
+  const changed = Object.keys(patch).filter((key) => JSON.stringify(patch[key]) !== JSON.stringify(s[key as keyof Settings]))
+  return { patch: Object.fromEntries(changed.map((key) => [key, patch[key]])) as Partial<Settings>, changed, errors }
 }
 
 export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string> {
@@ -198,6 +296,21 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
       const next = remember(s.memory, str(i.fact), topic, Date.now())
       if (next) setMemoryDoc(topicPath(topic), next)
       return next ? 'Gemerkt.' : 'War schon bekannt.'
+    }
+    case 'forget': {
+      if (str(i.fact).length < 3) return 'Fehler: Gib mindestens drei Zeichen aus der Erinnerung an.'
+      const topic = (TOPICS as readonly string[]).includes(str(i.topic)) ? (str(i.topic) as Topic) : undefined
+      const { docs, removed } = forget(s.memory, str(i.fact), topic)
+      if (!removed.length) return 'Nichts gefunden.'
+      if (removed.length > 10) return `Fehler: Das träfe ${removed.length} Erinnerungen. Gib genaueren Text an.`
+      for (const [path, content] of Object.entries(docs)) setMemoryDoc(path, content)
+      return `Gelöscht: ${removed.join(' | ')}`
+    }
+    case 'update_settings': {
+      const { patch, changed, errors } = settingsPatch(i, s.settings)
+      if (changed.length) patchSettings(patch)
+      const problems = errors.length ? ` Nicht übernommen: ${errors.join('; ')}.` : ''
+      return changed.length ? `Geändert: ${changed.join(', ')}.${problems}` : `Nichts geändert.${problems}`
     }
     case 'notify':
       deps.notify(str(i.title) || 'Ensemble', str(i.body))

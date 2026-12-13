@@ -23,6 +23,7 @@ const TEXT = {
   paused: 'note.paused',
   pausedBody: 'note.pausedBody',
   approval: 'note.approval',
+  handOver: 'note.handOver',
   taskDone: 'note.taskDone',
   budget: 'note.budget',
   budgetBody: 'note.budgetBody',

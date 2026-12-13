@@ -197,6 +197,17 @@ export function Settings() {
             <Row label={t('settings.terminal')} hint={t('settings.terminalHint')}>
               <Toggle on={s.terminal} onChange={(terminal) => set({ terminal })} />
             </Row>
+            <Row label={t('settings.screen')} hint={t('settings.screenHint')}>
+              <Toggle on={s.screen} onChange={(screen) => set({ screen })} />
+            </Row>
+            <Row label={t('settings.browser')} hint={t('settings.browserHint')}>
+              <Toggle on={s.browser} onChange={(browser) => set({ browser })} />
+            </Row>
+            {s.browser && (
+              <Row label={t('settings.browserVisible')} hint={t('settings.browserVisibleHint')}>
+                <Toggle on={s.browserVisible} onChange={(browserVisible) => set({ browserVisible })} />
+              </Row>
+            )}
             <FolderList folders={s.folders} onChange={(folders) => set({ folders })} />
           </>
         )}

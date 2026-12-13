@@ -12,12 +12,15 @@ function shape(spec: ToolSpec) {
   )
 }
 
-export function ensembleServer(specs: ToolSpec[], call: (name: string, input: Record<string, unknown>) => Promise<string>) {
+type Tools = NonNullable<Parameters<typeof createSdkMcpServer>[0]['tools']>
+
+export function ensembleServer(specs: ToolSpec[], call: (name: string, input: Record<string, unknown>) => Promise<string>, native: Tools) {
   return createSdkMcpServer({
     name: 'ensemble',
     version: '1.0.0',
-    tools: specs.map((spec) =>
-      tool(spec.name, spec.description, shape(spec), async (input) => ({ content: [{ type: 'text', text: await call(spec.name, input) }] })),
-    ),
+    tools: [
+      ...specs.map((spec) => tool(spec.name, spec.description, shape(spec), async (input) => ({ content: [{ type: 'text' as const, text: await call(spec.name, input) }] }))),
+      ...native,
+    ],
   })
 }

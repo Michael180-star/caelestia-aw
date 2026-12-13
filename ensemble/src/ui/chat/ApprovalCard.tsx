@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HAND_OVER } from '../../core/activity'
 import type { Approval, Message } from '../../core/types'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
@@ -21,6 +22,7 @@ export function ApprovalCard({ message }: { message: Message & { approval: Appro
   const [open, setOpen] = useState(false)
   const state = useApprovalState(message)!
   const { approval } = message
+  if (approval.tool === HAND_OVER) return <HandOverCard message={message} state={state} />
   return (
     <div className={`approval approval--${state}`}>
       <div className="approval__head">
@@ -44,6 +46,32 @@ export function ApprovalCard({ message }: { message: Message & { approval: Appro
         </div>
       ) : (
         <div className="approval__state">{t(`approval.${state}`)}</div>
+      )}
+    </div>
+  )
+}
+
+function HandOverCard({ message, state }: { message: Message & { approval: Approval }; state: Approval['state'] | 'expired' }) {
+  const t = useT()
+  const app = useApp()
+  return (
+    <div className={`approval approval--${state}`}>
+      <div className="approval__head">
+        <HandIcon size={16} />
+        <span>{t('handover.title')}</span>
+      </div>
+      <div className="approval__action">{message.approval.target}</div>
+      {state === 'pending' ? (
+        <div className="approval__buttons">
+          <button className="btn btn--ghost" onClick={() => app.runner.respondApproval(message.id, false)}>
+            {t('handover.cancel')}
+          </button>
+          <button className="btn btn--primary" onClick={() => app.runner.respondApproval(message.id, true)}>
+            {t('handover.done')}
+          </button>
+        </div>
+      ) : (
+        <div className="approval__state">{t(state === 'expired' ? 'approval.expired' : `handover.${state}`)}</div>
       )}
     </div>
   )

@@ -1,12 +1,16 @@
 import { app } from 'electron'
-import { getSessionInfo, query, type CanUseTool, type EffortLevel, type McpServerConfig, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { approvalFor } from '../../src/core/activity'
+import { randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
+import { getSessionInfo, query, type CanUseTool, type EffortLevel, type McpServerConfig, type Options, type Query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { approvalFor, HAND_OVER } from '../../src/core/activity'
 import { isFinal, mapSdkMessage, newSdkState } from '../../src/core/local/sdkEvents'
 import type { Connector, PermissionLevel, RunEvent, ToolCall, UsageSnapshot } from '../../src/core/types'
 import type { LocalRunRequest } from '../../src/platform/types'
-import { desktopServers } from '../pc'
+import { desktopServers, ownPlugins } from '../pc'
+import { browserOutput, browserServer, claimProfile, findBrowser } from './browser'
 import { binary } from './claude'
 import { recordSpend, spentIn } from './costs'
+import { nativeTools } from './native'
 import { ensembleServer } from './tools'
 
 class Inbox implements AsyncIterable<SDKUserMessage> {
@@ -40,9 +44,12 @@ interface Run {
   abort: AbortController
   held: string[]
   approvals: Map<string, (allow: boolean) => void>
+  plugins: Set<string>
+  query?: Query
 }
 
 const DENIED = 'Der Mensch hat das abgelehnt.'
+const NO_BROWSER = 'Der Browser ist auf diesem PC noch nicht eingerichtet, es gibt weder Chrome noch Chromium. Braucht eine Aufgabe ihn, bitte den Menschen, ihn in Ensemble unter „Dieser PC“ zu installieren.'
 
 function authEnv(kind: LocalRunRequest['kind'], secret: string | null) {
   const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: `ensemble/${app.getVersion()}` }
@@ -82,6 +89,18 @@ const alwaysAsk: Options['hooks'] = {
   ],
 }
 
+async function reload(run: Run) {
+  if (!run.query) throw new Error('Die Sitzung startet noch.')
+  const fresh = (await ownPlugins()).map((p) => p.path).filter((path) => !run.plugins.has(path))
+  const loaded = await run.query.reloadPlugins(fresh.length ? { addPlugins: fresh.map((path) => ({ type: 'local' as const, path })) } : undefined)
+  const skills = await run.query.reloadSkills()
+  for (const path of fresh) run.plugins.add(path)
+  const ok = loaded.plugins.filter((p) => run.plugins.has(p.path))
+  const failed = [...run.plugins].filter((path) => !ok.some((p) => p.path === path)).map((path) => basename(path))
+  const plugins = ok.map((p) => p.name).join(', ') || 'keine'
+  return `Neu geladen: ${skills.skills.length} Skills, Plugins: ${plugins}.${failed.length ? ` Nicht geladen: ${failed.join(', ')}, prüf .claude-plugin/plugin.json.` : ''}`
+}
+
 function permissionOptions(level: PermissionLevel, ask: CanUseTool): Partial<Options> {
   if (level === 'full') return { permissionMode: 'bypassPermissions', allowDangerouslySkipPermissions: true }
   if (level === 'auto') return { permissionMode: 'auto', canUseTool: ask }
@@ -90,6 +109,8 @@ function permissionOptions(level: PermissionLevel, ask: CanUseTool): Partial<Opt
 
 export class LocalRuns {
   private runs = new Map<string, Run>()
+  private profiles = new Map<string, number>()
+  private claiming: Promise<unknown> = Promise.resolve()
 
   constructor(
     private emit: (runId: string, e: RunEvent) => void,
@@ -101,7 +122,7 @@ export class LocalRuns {
     const out = await this.outputDir()
     const [cwd = out, ...more] = req.folders
     if (req.resume && !(await getSessionInfo(req.resume, { dir: cwd }).catch(() => undefined))) return 'gone'
-    const run: Run = { inbox: new Inbox(), abort: new AbortController(), held: [], approvals: new Map() }
+    const run: Run = { inbox: new Inbox(), abort: new AbortController(), held: [], approvals: new Map(), plugins: new Set([...req.plugins, ...(await ownPlugins()).map((p) => p.path)]) }
     const ask: CanUseTool = (name, input, { toolUseID, signal }) =>
       new Promise((resolve) => {
         const answer = (allow: boolean) => {
@@ -112,13 +133,19 @@ export class LocalRuns {
         signal.addEventListener('abort', () => answer(false), { once: true })
         this.emit(req.runId, { type: 'approval', approval: approvalFor(toolUseID, name, input) })
       })
+    const native = nativeTools({ screen: req.screen, handOver: (instruction) => this.handOver(req.runId, run, instruction), reload: () => reload(run) })
+    const executable = requireBinary()
+    const connectors = await connectorServers(req.connectors)
+    const base = await spentIn(req.resume)
+    const found = req.browser ? await findBrowser() : null
+    const browser = req.browser && found?.ready ? await browserServer(found, await this.claimProfile(req.runId), req.browser.visible) : null
     const options: Options = {
-      pathToClaudeCodeExecutable: requireBinary(),
+      pathToClaudeCodeExecutable: executable,
       cwd,
-      additionalDirectories: req.folders.length ? [...more, out] : [],
+      additionalDirectories: [...(req.folders.length ? [...more, out] : []), ...(browser ? [browserOutput()] : [])],
       env: authEnv(req.kind, req.secret),
       settingSources: ['user', 'project', 'local'],
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: req.system },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: found && !found.ready ? `${req.system}\n\n${NO_BROWSER}` : req.system },
       includePartialMessages: true,
       resume: req.resume,
       maxBudgetUsd: req.budgetUsd ?? undefined,
@@ -128,17 +155,39 @@ export class LocalRuns {
       allowedTools: ['mcp__ensemble'],
       disallowedTools: req.terminal ? [] : ['Bash'],
       mcpServers: {
-        ...(await connectorServers(req.connectors)),
-        ensemble: ensembleServer(req.tools, (name, input) => this.callTool(req.runId, { name, input })),
+        ...connectors,
+        ensemble: ensembleServer(req.tools, (name, input) => this.callTool(req.runId, { name, input }), native),
+        ...(browser ? { browser } : {}),
       },
-      plugins: req.plugins.map((path) => ({ type: 'local', path })),
+      plugins: [...run.plugins].map((path) => ({ type: 'local', path })),
       abortController: run.abort,
     }
-    const base = await spentIn(req.resume)
     this.runs.set(req.runId, run)
     run.inbox.push(req.prompt)
-    void this.consume(req.runId, run, query({ prompt: run.inbox, options }), base)
+    run.query = query({ prompt: run.inbox, options })
+    void this.consume(req.runId, run, run.query, base)
     return 'started'
+  }
+
+  private claimProfile(runId: string): Promise<number> {
+    const next = this.claiming.then(async () => {
+      const slot = await claimProfile(this.profiles.values())
+      this.profiles.set(runId, slot)
+      return slot
+    })
+    this.claiming = next.catch(() => {})
+    return next
+  }
+
+  private handOver(runId: string, run: Run, instruction: string) {
+    return new Promise<boolean>((resolve) => {
+      const id = `handover-${randomUUID()}`
+      run.approvals.set(id, (done) => {
+        run.approvals.delete(id)
+        resolve(done)
+      })
+      this.emit(runId, { type: 'approval', approval: approvalFor(id, HAND_OVER, { instruction }, { label: 'app.hand_over', detail: instruction }) })
+    })
   }
 
   private async consume(runId: string, run: Run, messages: AsyncIterable<unknown>, base: number) {
@@ -170,6 +219,7 @@ export class LocalRuns {
     } finally {
       for (const answer of run.approvals.values()) answer(false)
       this.runs.delete(runId)
+      this.profiles.delete(runId)
     }
   }
 

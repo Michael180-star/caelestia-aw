@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createTask } from './actions'
-import { handleTool, parseSchedule, type ToolDeps } from './tools'
+import { createTask, setMemoryDoc } from './actions'
+import { defaultSettings } from './defaults'
+import { handleTool, parseSchedule, settingsPatch, type ToolDeps } from './tools'
 import { initialState, store } from './store'
 import type { ToolCall } from './types'
 
@@ -44,5 +45,39 @@ describe('output tool', () => {
   it('files an unknown kind under other', async () => {
     await handleTool({ name: 'add_output', input: { name: 'Bericht', path: '/tmp/bericht.pdf', kind: 'pdf' }, threadId: 'main' }, deps)
     expect(Object.values(store.get().outputs).map((o) => o.kind)).toEqual(['other'])
+  })
+})
+
+describe('settings tool', () => {
+  it('changes only fields it may change, and only to valid values', () => {
+    const { patch, changed, errors } = settingsPatch({ theme: 'light', accent: '#6a9bcc', font_scale: 1.12, quiet_from: '6:30', tone: 'laut', permission: 'full', taskBudgetUsd: 100, terminal: true }, defaultSettings('de'))
+    expect(patch).toEqual({ theme: 'light', accent: '#6A9BCC', fontScale: 1.1, quietFrom: '06:30' })
+    expect(changed).toEqual(['theme', 'accent', 'fontScale', 'quietFrom'])
+    expect(errors).toEqual(['tone muss eins von warm, neutral, terse sein'])
+  })
+
+  it('adds and removes rules without duplicates', () => {
+    const s = { ...defaultSettings('de'), rules: ['Keine Termine vor 9 Uhr', 'Immer auf Deutsch'] }
+    expect(settingsPatch({ remove_rule: 'termine', add_rule: 'Immer  auf Deutsch' }, s).patch).toEqual({ rules: ['Immer auf Deutsch'] })
+    expect(settingsPatch({ add_rule: 'Kurz antworten' }, s).patch).toEqual({ rules: [...s.rules, 'Kurz antworten'] })
+    expect(settingsPatch({ remove_rule: 'gibt es nicht' }, s)).toMatchObject({ changed: [], errors: ['keine Regel enthält diesen Text'] })
+  })
+
+  it('applies the change and says what changed', async () => {
+    const reply = await handleTool({ name: 'update_settings', input: { theme: 'light', mascots: 'often' }, threadId: 'main' }, deps)
+    expect(reply).toBe('Geändert: theme, mascots.')
+    expect(store.get().settings).toMatchObject({ theme: 'light', mascots: 'often' })
+  })
+})
+
+describe('forget tool', () => {
+  it('forgets what matches, but wants precise text before deleting a lot', async () => {
+    setMemoryDoc('/notizen.md', `# Notizen\n${Array.from({ length: 12 }, (_, n) => `- Termin ${n + 1} beim Zahnarzt`).join('\n')}\n- Lena hat am 3. März Geburtstag\n`)
+    const ask = (fact: string) => handleTool({ name: 'forget', input: { fact }, threadId: 'main' }, deps)
+    expect(await ask('Za')).toMatch(/^Fehler/)
+    expect(await ask('Zahnarzt')).toMatch(/^Fehler: Das träfe 12 /)
+    expect(await ask('Geburtstag')).toBe('Gelöscht: Lena hat am 3. März Geburtstag')
+    expect(store.get().memory['/notizen.md'].content).not.toContain('Lena')
+    expect(await ask('Geburtstag')).toBe('Nichts gefunden.')
   })
 })

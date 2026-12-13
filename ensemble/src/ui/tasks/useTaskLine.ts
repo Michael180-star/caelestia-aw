@@ -1,3 +1,4 @@
+import { HAND_OVER } from '../../core/activity'
 import type { Message, Task } from '../../core/types'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
@@ -23,7 +24,7 @@ export function useTaskLine(task: Task, now: number): string {
     case 'waiting':
       return task.waitUntil ? t('task.pausedUntil', { time: clockTime(task.waitUntil, lang) }) : t('task.waiting')
     case 'needs-you':
-      if (approval === 'pending') return [t('task.approve'), ask?.approval?.target].filter(Boolean).join(' · ')
+      if (approval === 'pending') return [t(ask?.approval?.tool === HAND_OVER ? 'task.handOver' : 'task.approve'), ask?.approval?.target].filter(Boolean).join(' · ')
       return ask?.kind === 'question' ? firstLine(ask.text) : t('task.needsYou')
     case 'saved':
       return t('task.saved')

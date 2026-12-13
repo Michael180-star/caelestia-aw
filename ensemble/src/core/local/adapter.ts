@@ -52,6 +52,8 @@ export class LocalEngine implements EngineAdapter {
         folders: s.folders,
         plugins: s.plugins,
         terminal: s.terminal,
+        screen: s.screen,
+        browser: s.browser ? { visible: s.browserVisible } : null,
         connectors: this.deps.connectors().filter((c) => c.enabled && c.source !== 'claude-code'),
         tools: TOOL_SPECS,
       })

@@ -11,3 +11,9 @@ it('describes local and cloud tools the same way', () => {
   expect(describeTool('mcp__github__list_issues', {})).toEqual({ label: 'mcp', detail: 'github · list_issues' })
   expect(describeTool('Mystery', {})).toEqual({ label: 'tool', detail: 'Mystery' })
 })
+
+it('shows where the browser is without what it types', () => {
+  expect(describeTool('mcp__browser__browser_navigate', { url: 'https://shop.example.com/cart' })).toEqual({ label: 'browser', detail: 'shop.example.com' })
+  expect(describeTool('mcp__browser__browser_type', { element: 'Passwort', ref: 'e12', text: 'geheim123' })).toEqual({ label: 'browser', detail: 'Passwort' })
+  expect(describeTool('mcp__browser__browser_snapshot', {})).toEqual({ label: 'browser', detail: '' })
+})

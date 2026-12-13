@@ -1,4 +1,5 @@
 import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Engine, Job, JobState, Message, NotifyKind, PermissionLevel, RunEvent, Task, ToolCall } from './types'
+import { HAND_OVER } from './activity'
 import { pickAccount, usableHere } from './accounts'
 import { addSpend, applyRateLimit, emptyUsage } from './limits'
 import {
@@ -57,7 +58,7 @@ export class SessionGone extends Error {
   }
 }
 
-export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou'
+export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou'
 
 export interface RunnerDeps {
   engines: Partial<Record<Engine, EngineAdapter>>
@@ -543,7 +544,8 @@ export class Runner {
         const action = this.deps.text('action', { label: approval.label })
         appendMessage({ threadId: job.threadId, role: 'event', kind: 'approval', text: approval.target, approval, jobId, taskRefs: job.taskId ? [job.taskId] : undefined })
         if (job.taskId) patchTask(job.taskId, { status: 'needs-you' })
-        this.deps.notify('needs-you', this.deps.text('approval'), approval.target ? `${action}: ${approval.target}` : action)
+        if (approval.tool === HAND_OVER) this.deps.notify('needs-you', this.deps.text('handOver'), approval.target)
+        else this.deps.notify('needs-you', this.deps.text('approval'), approval.target ? `${action}: ${approval.target}` : action)
         break
       }
       case 'output':

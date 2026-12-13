@@ -18,6 +18,22 @@ export function remember(docs: Record<string, MemoryDoc>, fact: string, topic: T
   return `${current.replace(/\n+$/, '')}\n- ${clean} (${dayKey(now)})\n`
 }
 
+export function forget(docs: Record<string, MemoryDoc>, text: string, topic?: Topic): { docs: Record<string, string>; removed: string[] } {
+  const needle = text.trim().replace(/\s+/g, ' ').toLowerCase()
+  const out = { docs: {} as Record<string, string>, removed: [] as string[] }
+  if (!needle) return out
+  for (const t of topic ? [topic] : TOPICS) {
+    const current = docs[topicPath(t)]?.content
+    if (!current) continue
+    const lines = current.split('\n')
+    const kept = lines.filter((line) => !(line.trim().startsWith('-') && line.replace(/\s+/g, ' ').toLowerCase().includes(needle)))
+    if (kept.length === lines.length) continue
+    out.docs[topicPath(t)] = kept.join('\n')
+    out.removed.push(...lines.filter((line) => !kept.includes(line)).map((line) => line.trim().replace(/^-\s*/, '')))
+  }
+  return out
+}
+
 export function renderForPrompt(docs: Record<string, MemoryDoc>, maxChars = 24000): string {
   const parts = TOPICS.map((t) => docs[topicPath(t)]?.content.trim() ?? '').filter((c) => c.split('\n').length > 1)
   const text = parts.join('\n\n')
