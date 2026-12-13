@@ -39,7 +39,7 @@ export function desktopPlatform(api: DesktopApi): Platform {
     local: {
       status: () => invoke<LocalStatus>('local:status'),
       install: () => invoke<LocalStatus>('local:install'),
-      start: (req) => invoke('local:start', req),
+      start: (req) => invoke<'started' | 'gone'>('local:start', req),
       steer: (runId, text) => void invoke('local:steer', runId, text),
       stop: (runId) => void invoke('local:stop', runId),
       approve: (runId, id, allow) => void invoke('local:approve', runId, id, allow),

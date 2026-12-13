@@ -75,19 +75,23 @@ export function checkinPrompt(): string {
   ].join('\n\n')
 }
 
-export function taskPrompt(task: Task): string {
+export function taskPrompt(task: Task, message = ''): string {
   return [
     `Aufgabe: ${task.title}`,
     `Ziel: ${task.goal}`,
+    task.summary ? `Stand vom letzten Lauf: ${task.summary}` : '',
     'Arbeite selbstständig, bis das Ziel erreicht ist. Fang an, ohne nachzufragen, außer dir fehlt etwas, das nur der Mensch weiß (dann ask_user). Schreib am Ende eine kurze Zusammenfassung: was du getan hast, was dabei herauskam und wo die Ergebnisse liegen.',
-  ].join('\n\n')
+    message ? `Neue Nachricht dazu: ${message}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
 
 export function continuePrompt(): string {
-  return 'Mach dort weiter, wo du aufgehört hast. Die Pause kam von einem Nutzungslimit, nicht von mir.'
+  return 'Mach dort weiter, wo du aufgehört hast. Die Unterbrechung kam von Ensemble (Limit, Budget oder ein Fehler), nicht von mir.'
 }
 
-export function transcript(messages: Message[], maxChars = 12000): string {
+export function transcript(messages: Message[], resumed = false, maxChars = 12000): string {
   const lines: string[] = []
   let size = 0
   for (const m of [...messages].reverse()) {
@@ -97,5 +101,6 @@ export function transcript(messages: Message[], maxChars = 12000): string {
     lines.unshift(line)
     size += line.length
   }
-  return lines.length ? `Bisheriger Verlauf in diesem Kanal (zum Kontext):\n${lines.join('\n')}` : ''
+  if (!lines.length) return ''
+  return `${resumed ? 'Seit deiner letzten Antwort kam in diesem Kanal noch dazu' : 'Bisheriger Verlauf in diesem Kanal (zum Kontext)'}:\n${lines.join('\n')}`
 }

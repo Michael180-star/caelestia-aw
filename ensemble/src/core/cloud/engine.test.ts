@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CloudEngine } from './engine'
+import { SessionGone, type EngineStart } from '../runner'
 import { ensureCloud } from './setup'
 import { cloudClient } from './client'
 import { FakeAnthropic } from './fakeServer'
@@ -37,7 +38,7 @@ describe('cloud engine', () => {
     const events: RunEvent[] = []
     const calls: string[] = []
     await engine.start(
-      { jobId: 'j1', account: account({ id: 'home', kind: 'api' }), secret: 'sk-test', prompt: 'Merk dir: ich mag Jazz', system: 'sys', model: settings.model, effort: 'high', permission: 'auto', threadId: 'main' },
+      { jobId: 'j1', account: account({ id: 'home', kind: 'api' }), secret: 'sk-test', prompt: 'Merk dir: ich mag Jazz', system: 'sys', model: settings.model, effort: 'high', permission: 'auto', threadId: 'main', budgetUsd: 5 },
       (e) => events.push(e),
       async (call) => (calls.push(call.name), 'Gemerkt.'),
     )
@@ -70,7 +71,7 @@ describe('cloud engine', () => {
     const engine = new CloudEngine({ fetch: api.fetch, ids: () => ids, settings: () => settings, knownOutputs: () => new Set(), pollMs: 5 })
     const events: RunEvent[] = []
     const run = await engine.start(
-      { jobId: 'j', account: account({ id: 'home', kind: 'api' }), secret: 'sk', prompt: 'Eins', system: 's', model: settings.model, effort: 'high', permission: 'auto', threadId: 'main' },
+      { jobId: 'j', account: account({ id: 'home', kind: 'api' }), secret: 'sk', prompt: 'Eins', system: 's', model: settings.model, effort: 'high', permission: 'auto', threadId: 'main', budgetUsd: 5 },
       (e) => events.push(e),
       async () => '',
     )
@@ -93,12 +94,82 @@ describe('cloud engine', () => {
     const engine = new CloudEngine({ fetch: api.fetch, ids: () => ids, settings: () => settings, knownOutputs: () => new Set(['file_1']), pollMs: 5 })
     const calls: string[] = []
     await engine.start(
-      { jobId: 'j', account: account({ id: 'home', kind: 'api' }), secret: 'sk', prompt: 'x', system: 's', model: settings.model, effort: 'high', permission: 'auto', threadId: 'main' },
+      { jobId: 'j', account: account({ id: 'home', kind: 'api' }), secret: 'sk', prompt: 'x', system: 's', model: settings.model, effort: 'high', permission: 'auto', threadId: 'main', budgetUsd: 5 },
       () => undefined,
       async (c) => (calls.push(c.name), ''),
     )
     await wait()
     expect(calls).toEqual([])
+  })
+})
+
+describe('cloud engine resume', () => {
+  const req = (over: Partial<EngineStart>): EngineStart => ({
+    jobId: 'j',
+    account: account({ id: 'home', kind: 'api' }),
+    secret: 'sk',
+    prompt: 'Weiter bitte',
+    resume: 'sesn_1',
+    system: 's',
+    model: settings.model,
+    effort: 'high',
+    permission: 'auto',
+    threadId: 'main',
+    budgetUsd: 5,
+    ...over,
+  })
+  const at = (s: number) => `2026-12-11T10:00:0${s}Z`
+  const message = (id: string, s: number, text: string) => ({ id, type: 'agent.message', content: [{ type: 'text', text }], processed_at: at(s) })
+  const idle = (id: string, s: number) => ({ id, type: 'session.status_idle', stop_reason: { type: 'end_turn' }, processed_at: at(s) })
+
+  function session(api: FakeAnthropic, status: Record<string, unknown>, before: Record<string, unknown>[], after: Record<string, unknown>[]) {
+    let polled = 0
+    return api
+      .on('GET', '/v1/sessions/:id', () => ({ id: 'sesn_1', type: 'session', status: 'idle', ...status }))
+      .on('POST', '/v1/sessions/:id', () => ({ id: 'sesn_1' }))
+      .on('POST', '/v1/sessions/:id/events', () => ({ data: [] }))
+      .on('GET', '/v1/sessions/:id/events', (_, url) => {
+        if (url.searchParams.get('order') === 'desc') return { data: [...before].reverse(), next_page: null }
+        return { data: polled++ ? [...before, ...after] : before, next_page: null }
+      })
+      .on('GET', '/v1/files', () => ({ data: [], has_more: false }))
+  }
+
+  const engine = (api: FakeAnthropic) => new CloudEngine({ fetch: api.fetch, ids: () => ids, settings: () => settings, knownOutputs: () => new Set(), pollMs: 5 })
+  const userMessages = (api: FakeAnthropic) => api.sent('/v1/sessions/sesn_1/events').filter((e) => (e as { type: string }).type === 'user.message')
+
+  it('reattaches from its checkpoint without repeating what was already handled', async () => {
+    const api = new FakeAnthropic()
+    const before = [message('e1', 1, 'Alt.'), { id: 'e2', type: 'agent.custom_tool_use', name: 'remember', input: { fact: 'x' }, evaluated_permission: 'allow', processed_at: at(2) }]
+    const after = [{ id: 'e3', type: 'session.usage', usage: { list_cost: { amount: '30' } }, processed_at: at(3) }, message('e4', 4, 'Neu.'), idle('e5', 5)]
+    session(api, { usage: { list_cost: { amount: '30' } }, budget: { type: 'limit', max_list_cost: { amount: '500', currency: 'USD' } } }, before, after)
+    const events: RunEvent[] = []
+    const calls: string[] = []
+    await engine(api).start(req({ attach: true, checkpoint: JSON.stringify({ cursor: at(2), cents: 20 }) }), (e) => events.push(e), async (c) => (calls.push(c.name), 'ok'))
+    await wait()
+    expect(userMessages(api)).toEqual([])
+    expect(calls).toEqual(['remember'])
+    expect(events.filter((e) => e.type === 'cost')).toEqual([{ type: 'cost', usd: 0.1 }])
+    expect(events.filter((e) => e.type === 'text')).toEqual([{ type: 'text', text: 'Neu.' }])
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'Neu.' })
+  })
+
+  it('continues an existing session with the new message and tops up a spent budget', async () => {
+    const api = new FakeAnthropic()
+    session(api, { usage: { list_cost: { amount: '498' } }, budget: { type: 'limit', max_list_cost: { amount: '500', currency: 'USD' } } }, [message('e1', 1, 'Alt.')], [message('e2', 2, 'Neu.'), idle('e3', 3)])
+    const events: RunEvent[] = []
+    await engine(api).start(req({}), (e) => events.push(e), async () => '')
+    await wait()
+    expect(userMessages(api)).toEqual([{ type: 'user.message', content: [{ type: 'text', text: 'Weiter bitte' }] }])
+    expect(api.calls.find((c) => c.method === 'POST' && c.path === '/v1/sessions/sesn_1')?.body).toEqual({ budget: { type: 'limit', max_list_cost: { amount: '998', currency: 'USD' } } })
+    expect(events.filter((e) => e.type === 'cost')).toEqual([])
+    expect(events.at(-1)).toEqual({ type: 'done', text: 'Neu.' })
+  })
+
+  it('reports a session that ended or no longer exists as gone', async () => {
+    const ended = new FakeAnthropic().on('GET', '/v1/sessions/:id', () => ({ id: 'sesn_1', status: 'terminated' }))
+    await expect(engine(ended).start(req({}), () => undefined, async () => '')).rejects.toBeInstanceOf(SessionGone)
+    await expect(engine(new FakeAnthropic()).start(req({}), () => undefined, async () => '')).rejects.toBeInstanceOf(SessionGone)
   })
 })
 

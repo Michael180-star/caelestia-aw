@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clear, createStore } from 'idb-keyval'
-import { Ensemble } from './app'
+import { Ensemble, type AppText } from './app'
 import { initialState, store } from './store'
 import { defaultSettings } from './defaults'
 import { deploymentSpec } from './cloud/routines'
@@ -11,7 +11,8 @@ import type { Routine } from './types'
 
 const HOUR = 3_600_000
 const now = new Date('2026-12-11T10:00:00').getTime()
-const text = (key: 'mainThread' | 'brief' | 'checkin') => ({ mainThread: 'Ensemble', brief: 'Morgen-Brief', checkin: 'Check-in' })[key]
+const NAMES: Record<string, string> = { mainThread: 'Ensemble', brief: 'Morgen-Brief', checkin: 'Check-in' }
+const text: AppText = (key) => NAMES[key] ?? key
 const ids = { accountId: 'home', agentId: 'agent_1', environmentId: 'env_1', memoryStoreId: 'mem_1', syncStoreId: 'sync_1' }
 const settings = { ...defaultSettings('de'), onboarded: true, notify: { 'needs-you': false, done: false, brief: false, checkin: false, limit: false } }
 

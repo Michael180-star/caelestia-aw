@@ -12,9 +12,20 @@ import { detectPlatform } from './platform'
 import { App } from './ui/App'
 import { AppContext } from './ui/context'
 
-const TEXT = { mainThread: 'thread.main', brief: 'routine.brief', checkin: 'routine.checkin' } as const
+const TEXT = {
+  mainThread: 'thread.main',
+  brief: 'routine.brief',
+  checkin: 'routine.checkin',
+  paused: 'note.paused',
+  pausedBody: 'note.pausedBody',
+  approval: 'note.approval',
+  taskDone: 'note.taskDone',
+  budget: 'note.budget',
+  budgetBody: 'note.budgetBody',
+  needsYou: 'note.needsYou',
+} as const
 
-const app = new Ensemble(detectPlatform(), (key) => translate(store.get().settings.language, TEXT[key]))
+const app = new Ensemble(detectPlatform(), (key, vars) => translate(store.get().settings.language, TEXT[key], vars))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -47,6 +47,22 @@ describe('sdk events', () => {
     expect(done).toEqual({ type: 'done', text: 'b' })
   })
 
+  it('a resumed session counts only what it adds to the total saved before', () => {
+    const [cost] = mapSdkMessage({ type: 'result', subtype: 'success', total_cost_usd: 1.75, result: '' }, newSdkState(1.5), now)
+    expect(cost.type === 'cost' && cost.usd).toBeCloseTo(0.25)
+  })
+
+  it('a session whose total started over counts the whole new total', () => {
+    expect(mapSdkMessage({ type: 'result', subtype: 'success', total_cost_usd: 0.25, result: 'x' }, newSdkState(1.5), now)).toEqual([
+      { type: 'cost', usd: 0.25 },
+      { type: 'done', text: 'x' },
+    ])
+  })
+
+  it('a reached budget pauses instead of failing', () => {
+    expect(mapSdkMessage({ type: 'result', subtype: 'error_max_budget_usd', total_cost_usd: 0, is_error: true }, newSdkState(), now)).toEqual([{ type: 'budget' }])
+  })
+
   it('rate limit event and rate limit error yield limit-hit with the last reset', () => {
     const s = newSdkState()
     const resetsAt = 1_800_000_000

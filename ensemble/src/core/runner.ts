@@ -1,4 +1,4 @@
-import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Engine, Job, Message, PermissionLevel, RunEvent, Task, ToolCall } from './types'
+import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Engine, Job, JobState, Message, PermissionLevel, RunEvent, Task, ToolCall } from './types'
 import { pickAccount } from './accounts'
 import { addSpend, applyRateLimit, emptyUsage } from './limits'
 import {
@@ -29,6 +29,8 @@ export interface EngineStart {
   prompt: string
   resume?: string
   attach?: boolean
+  checkpoint?: string
+  budgetUsd: number
   system: string
   model: string
   effort: Effort
@@ -48,13 +50,21 @@ export interface EngineAdapter {
   start(req: EngineStart, emit: (e: RunEvent) => void, onTool: (call: ToolCall) => Promise<string>): Promise<EngineRun>
 }
 
+export class SessionGone extends Error {
+  constructor() {
+    super('session gone')
+  }
+}
+
 export type NotifyKind = 'needs-you' | 'done' | 'brief' | 'checkin' | 'limit'
+export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou'
 
 export interface RunnerDeps {
   engines: Partial<Record<Engine, EngineAdapter>>
   platform: Device['kind']
   secret(accountId: string): Promise<string | null>
   notify(kind: NotifyKind, title: string, body: string): void
+  text(key: RunnerText, vars?: Record<string, string>): string
   memory(): string
   outputDir?: string
   now?: () => number
@@ -79,7 +89,7 @@ export interface PlanContext {
 
 const PC_FRESH_MS = 90_000
 const RECENT_MS = 7 * 86_400_000
-const OPEN = new Set<Job['state']>(['pending', 'running', 'waiting'])
+const OPEN = new Set<JobState>(['pending', 'running', 'waiting'])
 
 export function planExecution(ctx: PlanContext): Plan {
   if (ctx.platform !== 'desktop' && ctx.pcOnline) return { relay: true }
@@ -107,13 +117,24 @@ export function pcOnline(devices: Record<string, Device>, now: number): boolean 
   return Object.values(devices).some((d) => d.kind === 'desktop' && d.freeSubscription && now - d.seenAt < PC_FRESH_MS)
 }
 
+function unsent(notes: string | undefined, sent: string | undefined): string | undefined {
+  if (!notes || !sent || !notes.startsWith(sent)) return notes
+  return notes.slice(sent.length).trim() || undefined
+}
+
 interface Running {
   run: EngineRun | null
   engine: Engine
   account: Account
+  attempts: number
+  resumed?: string
+  sent?: string
+  steered: string[]
+  session: string | null
   messageId: string | null
   text: string
   refs: string[]
+  answered: Set<string>
   stopped: boolean
 }
 
@@ -139,26 +160,27 @@ export class Runner {
   }
 
   private addNote(job: Job, text: string): void {
-    const run = this.running.get(job.id)?.run
-    if (run) run.steer(text)
-    else patchJob(job.id, { notes: job.notes ? `${job.notes}\n\n${text}` : text })
+    const entry = this.running.get(job.id)
+    if (entry?.run) {
+      entry.steered.push(text)
+      return entry.run.steer(text)
+    }
+    const notes = store.get().jobs[job.id]?.notes
+    patchJob(job.id, { notes: notes ? `${notes}\n\n${text}` : text })
   }
 
   startTask(taskId: string, prompt?: string): void {
     const task = store.get().tasks[taskId]
-    if (!task) return
+    if (!task || task.deletedAt) return
     const active = this.jobForTask(taskId)
     if (active && OPEN.has(active.state)) {
       if (!prompt) return
-      if (!this.ownsJob(active)) {
-        this.enqueue({ kind: 'task', threadId: task.threadId, taskId, prompt })
-        return
-      }
+      if (!this.ownsJob(active)) return void this.enqueue({ kind: 'task', threadId: task.threadId, taskId, prompt })
       if (this.running.get(active.id)?.run) patchTask(taskId, { status: 'running' })
       return this.addNote(active, prompt)
     }
-    patchTask(taskId, { status: 'queued', waitUntil: null })
-    this.enqueue({ kind: 'task', threadId: task.threadId, taskId, prompt: prompt ?? taskPrompt(task), sessionId: task.session?.sessionId })
+    patchTask(taskId, { status: 'queued', waitUntil: null, startedAt: this.now() })
+    this.enqueue({ kind: 'task', threadId: task.threadId, taskId, prompt: prompt ?? '' })
   }
 
   runRoutine(routineId: string): void {
@@ -172,14 +194,15 @@ export class Runner {
 
   cancel(taskId: string): void {
     const job = this.jobForTask(taskId)
-    if (job) this.stopJob(job.id, 'failed')
-    patchTask(taskId, { status: 'cancelled', finishedAt: this.now() })
+    if (job && OPEN.has(job.state) && this.ownsJob(job)) this.stopJob(job.id)
+    patchTask(taskId, { status: 'cancelled', finishedAt: this.now(), cancelledAt: this.now() })
   }
 
   respondApproval(messageId: string, allow: boolean): void {
     const message = store.get().messages[messageId]
     if (!message?.approval || !message.jobId) return
     const entry = this.running.get(message.jobId)
+    entry?.answered.add(message.approval.id)
     entry?.run?.approve(message.approval.id, allow)
     patchMessage(messageId, { approval: { ...message.approval, state: allow ? 'allowed' : 'denied' } })
     const taskId = store.get().jobs[message.jobId]?.taskId
@@ -188,8 +211,7 @@ export class Runner {
 
   recover(): void {
     for (const job of Object.values(store.get().jobs)) {
-      if (job.state !== 'running' || this.running.has(job.id)) continue
-      if (!this.ownsJob(job)) continue
+      if (job.state !== 'running' || this.running.has(job.id) || !this.ownsJob(job)) continue
       if (job.engine === 'cloud' && job.sessionId) this.reattach.add(job.id)
       patchJob(job.id, { state: 'pending', waitUntil: null })
     }
@@ -199,20 +221,46 @@ export class Runner {
   tick(): void {
     const now = this.now()
     for (const job of Object.values(store.get().jobs)) {
-      const run = this.running.get(job.id)?.run
-      if (run && job.notes) {
-        run.steer(job.notes)
-        patchJob(job.id, { notes: undefined })
+      if (!this.ownsJob(job)) continue
+      if (this.running.has(job.id)) {
+        if (this.abandoned(job)) this.stopJob(job.id)
+        else this.forward(job.id)
+        continue
       }
-      if (!this.ownsJob(job) || this.running.has(job.id)) continue
       if (job.state === 'pending' || (job.state === 'waiting' && (job.waitUntil === null || job.waitUntil <= now))) void this.drive(job.id)
     }
     this.prune(now)
   }
 
+  private forward(jobId: string): void {
+    const entry = this.running.get(jobId)
+    if (!entry?.run) return
+    for (const m of Object.values(store.get().messages)) {
+      if (m.jobId !== jobId || !m.approval || m.approval.state === 'pending' || entry.answered.has(m.approval.id)) continue
+      entry.answered.add(m.approval.id)
+      entry.run.approve(m.approval.id, m.approval.state === 'allowed')
+    }
+    this.flushNotes(jobId)
+  }
+
+  private flushNotes(jobId: string): void {
+    const entry = this.running.get(jobId)
+    const notes = store.get().jobs[jobId]?.notes
+    if (!entry?.run || !entry.session || !notes) return
+    entry.steered.push(notes)
+    entry.run.steer(notes)
+    patchJob(jobId, { notes: undefined })
+  }
+
   private ownsJob(job: Job): boolean {
     if (job.target === 'pc') return this.deps.platform === 'desktop'
     return job.origin === store.get().deviceId
+  }
+
+  private abandoned(job: Job): boolean {
+    if (job.kind !== 'task') return false
+    const task = job.taskId ? store.get().tasks[job.taskId] : undefined
+    return !task || !!task.deletedAt || task.status === 'cancelled'
   }
 
   private jobForTask(taskId: string): Job | undefined {
@@ -227,12 +275,16 @@ export class Runner {
   }
 
   private merge(job: Job, into: Job): void {
-    this.addNote(into, job.prompt)
-    if (job.target === 'pc' && job.origin !== store.get().deviceId) finishRelay(job.id)
-    else patchJob(job.id, { state: 'done' })
+    if (job.prompt) this.addNote(into, job.prompt)
+    this.settle(job, 'done')
   }
 
-  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'sessionId' | 'createdAt'>>): Job {
+  private settle(job: Job, state: 'done' | 'failed', error?: string): void {
+    if (job.target === 'pc' && job.origin !== store.get().deviceId) finishRelay(job.id)
+    else patchJob(job.id, { state, error })
+  }
+
+  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'createdAt'>>): Job {
     const now = this.now()
     const job: Job = { id: uid('j'), state: 'pending', waitUntil: null, attempts: 0, origin: store.get().deviceId, createdAt: now, updatedAt: now, ...input }
     upsertJob(job)
@@ -240,7 +292,7 @@ export class Runner {
     return job
   }
 
-  private context(): PlanContext {
+  private context(only?: Engine): PlanContext {
     const s = store.get()
     const now = this.now()
     const recentRuns: Record<string, number> = {}
@@ -254,23 +306,23 @@ export class Runner {
       recentRuns,
       engines: (['local', 'cloud'] as Engine[]).filter((e) => {
         const adapter = this.deps.engines[e]
-        return adapter !== undefined && adapter.available?.() !== false && (e === 'local' || s.cloud !== null)
+        return (!only || e === only) && adapter !== undefined && adapter.available?.() !== false && (e === 'local' || s.cloud !== null)
       }),
       cloudAccountId: s.cloud?.accountId ?? null,
-      pcOnline: pcOnline(s.devices, now),
+      pcOnline: !only && pcOnline(s.devices, now),
       platform: this.deps.platform,
     }
   }
 
   private async drive(jobId: string): Promise<void> {
     const job = store.get().jobs[jobId]
-    if (!job || this.running.has(jobId)) return
-    const parallel = [...this.running.values()].filter((r) => !r.stopped).length
-    if (parallel >= (this.deps.maxParallel ?? 3)) return
+    if (!job || !OPEN.has(job.state) || this.running.has(jobId)) return
+    if (this.abandoned(job)) return this.settle(job, 'done')
+    if (this.running.size >= (this.deps.maxParallel ?? 3)) return
     if (job.kind === 'task' && store.get().settings.pauseAll) return
     const into = job.kind !== 'routine' && this.sibling(job)
     if (into) return this.merge(job, into)
-    const plan = planExecution(this.context())
+    const plan = planExecution(this.context(this.reattach.has(jobId) ? 'cloud' : undefined))
     if ('relay' in plan) {
       patchJob(jobId, { target: 'pc', state: 'pending' })
       return
@@ -296,21 +348,53 @@ export class Runner {
       taskRefs: job.taskId ? [job.taskId] : undefined,
       createdAt: this.now(),
     })
-    if (reason === 'limits') this.deps.notify('limit', 'Pausiert', 'Alle Konten sind am Limit. Ensemble macht von selbst weiter.')
+    if (reason === 'limits') this.deps.notify('limit', this.deps.text('paused'), this.deps.text('pausedBody'))
+  }
+
+  private conversation(job: Job, engine: Engine): { resume?: string; prompt: string } {
+    const notes = job.notes ? `\n\n${job.notes}` : ''
+    if (job.engine === engine && job.sessionId) return { resume: job.sessionId, prompt: continuePrompt() + notes }
+    const s = store.get()
+    if (job.kind === 'chat') {
+      const session = s.threads[job.threadId]?.sessions[engine]
+      const missed = this.threadMessages(job.threadId).filter((m) => m.createdAt < job.createdAt && (!session || m.createdAt > session.seenAt))
+      const context = transcript(missed, !!session)
+      return { resume: session?.sessionId, prompt: (context ? `${context}\n\n${job.prompt}` : job.prompt) + notes }
+    }
+    const task = job.taskId ? s.tasks[job.taskId] : undefined
+    if (task?.session?.engine === engine) return { resume: task.session.sessionId, prompt: (job.prompt || continuePrompt()) + notes }
+    return { prompt: (task ? taskPrompt(task, job.prompt) : job.prompt) + notes }
+  }
+
+  private bubble(job: Job): Message | undefined {
+    if (job.kind !== 'chat') return undefined
+    return Object.values(store.get().messages).find((m) => m.jobId === job.id && m.role === 'assistant' && m.pending)
   }
 
   private async launch(job: Job, engine: Engine, account: Account): Promise<void> {
     const adapter = this.deps.engines[engine]!
     const s = store.get()
-    const entry: Running = { run: null, engine, account, messageId: null, text: '', refs: [], stopped: false }
+    const { resume, prompt } = this.conversation(job, engine)
+    const own = resume !== undefined && resume === job.sessionId
+    const bubble = this.bubble(job)
+    const entry: Running = {
+      run: null,
+      engine,
+      account,
+      attempts: job.attempts,
+      resumed: resume,
+      sent: job.notes,
+      steered: [],
+      session: null,
+      messageId: bubble?.id ?? null,
+      text: bubble?.text ?? '',
+      refs: [],
+      answered: new Set(),
+      stopped: false,
+    }
     this.running.set(job.id, entry)
-    const resume = job.engine === engine ? job.sessionId : job.kind === 'chat' ? s.threads[job.threadId]?.sessions[engine]?.sessionId : undefined
-    const attach = this.reattach.delete(job.id) && engine === 'cloud' && resume === job.sessionId
-    const fresh = !resume
-    const history = fresh && job.kind !== 'task' ? transcript(this.threadMessages(job.threadId).filter((m) => m.createdAt < job.createdAt)) : ''
-    const base = job.attempts > 0 && resume ? continuePrompt() : history ? `${history}\n\n${job.prompt}` : job.prompt
-    const prompt = job.notes ? `${base}\n\n${job.notes}` : base
-    patchJob(job.id, { state: 'running', engine, accountId: account.id, waitUntil: null, attempts: job.attempts + 1, notes: undefined })
+    const attach = this.reattach.delete(job.id) && own
+    patchJob(job.id, { state: 'running', engine, accountId: account.id, waitUntil: null, attempts: job.attempts + 1, ...(own ? {} : { sessionId: undefined, checkpoint: undefined }) })
     if (job.taskId) patchTask(job.taskId, { status: 'running', waitUntil: null })
     try {
       const secret = await this.deps.secret(account.id)
@@ -322,6 +406,8 @@ export class Runner {
           prompt,
           resume,
           attach,
+          checkpoint: own ? job.checkpoint : undefined,
+          budgetUsd: job.kind === 'routine' ? s.settings.routineBudgetUsd : s.settings.taskBudgetUsd,
           system: systemPrompt({ settings: s.settings, memory: this.deps.memory(), now: this.now(), where: engine === 'local' ? 'pc' : 'cloud', outputDir: engine === 'local' ? this.deps.outputDir : undefined }),
           model: s.settings.model,
           effort: s.settings.effort,
@@ -333,9 +419,22 @@ export class Runner {
         (call) => this.onTool(job.id, call),
       )
       if (entry.stopped) entry.run.stop()
+      else this.forward(job.id)
     } catch (e) {
+      if (this.running.get(job.id) !== entry) return
+      if (e instanceof SessionGone && resume) {
+        this.forget(job, engine, resume)
+        return this.requeue(job.id)
+      }
       this.onEvent(job.id, { type: 'error', message: e instanceof Error ? e.message : String(e), account: isAuthError(e) ? 'authentication_failed' : undefined })
     }
+  }
+
+  private forget(job: Job, engine: Engine, sessionId: string): void {
+    if (job.sessionId === sessionId) patchJob(job.id, { sessionId: undefined, checkpoint: undefined })
+    if (store.get().threads[job.threadId]?.sessions[engine]?.sessionId === sessionId) setThreadSession(job.threadId, engine, null)
+    const task = job.taskId ? store.get().tasks[job.taskId] : undefined
+    if (task?.session?.sessionId === sessionId) patchTask(task.id, { session: undefined })
   }
 
   private threadMessages(threadId: string): Message[] {
@@ -351,6 +450,7 @@ export class Runner {
       {
         startTask: (id) => this.startTask(id),
         notify: (title, body) => this.deps.notify('needs-you', title, body),
+        asked: (question) => this.deps.notify('needs-you', this.deps.text('needsYou'), question),
         device: store.get().deviceId,
         onTaskCreated: (id) => this.attachTaskRef(jobId, id),
       },
@@ -380,9 +480,10 @@ export class Runner {
     const now = this.now()
     switch (e.type) {
       case 'session':
-        patchJob(jobId, { sessionId: e.sessionId })
-        if (job.kind === 'chat') setThreadSession(job.threadId, entry.engine, { sessionId: e.sessionId, accountId: entry.account.id })
-        if (job.taskId) patchTask(job.taskId, { session: { engine: entry.engine, sessionId: e.sessionId, accountId: entry.account.id } })
+        this.bindSession(job, entry, e.sessionId)
+        break
+      case 'checkpoint':
+        patchJob(jobId, { checkpoint: e.checkpoint })
         break
       case 'text':
         if (e.delta) {
@@ -396,12 +497,11 @@ export class Runner {
       case 'activity':
         this.recordActivity(jobId, job, e.activity)
         break
-      case 'approval': {
+      case 'approval':
         appendMessage({ threadId: job.threadId, role: 'event', kind: 'approval', text: e.approval.summary, approval: e.approval, jobId, taskRefs: job.taskId ? [job.taskId] : undefined })
         if (job.taskId) patchTask(job.taskId, { status: 'needs-you' })
-        this.deps.notify('needs-you', 'Freigabe nötig', e.approval.summary)
+        this.deps.notify('needs-you', this.deps.text('approval'), e.approval.summary)
         break
-      }
       case 'output':
         addOutput({ ...e.output, taskId: job.taskId })
         break
@@ -433,6 +533,20 @@ export class Runner {
     }
   }
 
+  private bindSession(job: Job, entry: Running, sessionId: string): void {
+    entry.session = sessionId
+    patchJob(job.id, { sessionId, notes: unsent(store.get().jobs[job.id]?.notes, entry.sent) })
+    if (job.kind === 'chat') {
+      const prev = store.get().threads[job.threadId]?.sessions[entry.engine]
+      const seenAt = prev && prev.sessionId === entry.resumed ? prev.seenAt : job.createdAt
+      if (prev?.sessionId !== sessionId || prev.accountId !== entry.account.id || prev.seenAt !== seenAt) {
+        setThreadSession(job.threadId, entry.engine, { sessionId, accountId: entry.account.id, seenAt })
+      }
+    }
+    if (job.taskId) patchTask(job.taskId, { session: { engine: entry.engine, sessionId, accountId: entry.account.id } })
+    this.forward(job.id)
+  }
+
   private recordActivity(jobId: string, job: Job, activity: Activity): void {
     const upsert = (list: Activity[] = []) => {
       const i = list.findIndex((a) => a.id === activity.id)
@@ -454,24 +568,35 @@ export class Runner {
     entry.run?.stop()
     this.running.delete(jobId)
     setLive(jobId, null)
-    patchJob(jobId, { state: 'pending' })
+    patchJob(jobId, { state: 'pending', attempts: entry.attempts, notes: this.undelivered(jobId, entry) })
     void this.drive(jobId)
+  }
+
+  private undelivered(jobId: string, entry: Running | undefined): string | undefined {
+    const notes = store.get().jobs[jobId]?.notes
+    return [...(entry?.steered ?? []), notes].filter(Boolean).join('\n\n') || undefined
   }
 
   private release(jobId: string): Running | undefined {
     const entry = this.running.get(jobId)
+    const job = store.get().jobs[jobId]
     this.running.delete(jobId)
     setLive(jobId, null)
     if (entry) entry.stopped = true
+    if (entry?.session && job?.kind === 'chat') {
+      const session = store.get().threads[job.threadId]?.sessions[entry.engine]
+      if (session?.sessionId === entry.session) setThreadSession(job.threadId, entry.engine, { ...session, seenAt: this.now() })
+    }
     queueMicrotask(() => this.tick())
     return entry
   }
 
-  private stopJob(jobId: string, state: Job['state']): void {
+  private stopJob(jobId: string): void {
+    const job = store.get().jobs[jobId]
     const entry = this.release(jobId)
     entry?.run?.stop()
-    patchJob(jobId, { state })
     if (entry?.messageId) patchMessage(entry.messageId, { pending: false })
+    if (job) this.settle(job, 'done')
   }
 
   private finish(jobId: string, text: string): void {
@@ -479,22 +604,19 @@ export class Runner {
     const entry = this.release(jobId)
     if (!job || !entry) return
     const now = this.now()
-    patchJob(jobId, { state: 'done' })
-    if (job.target === 'pc' && job.origin !== store.get().deviceId) finishRelay(jobId)
+    this.settle(job, 'done')
     if (job.kind === 'task' && job.taskId) {
       const task = store.get().tasks[job.taskId]
-      if (task && task.status !== 'needs-you' && task.status !== 'cancelled') {
+      if (task && task.status !== 'needs-you' && task.status !== 'cancelled' && !task.deletedAt) {
         patchTask(job.taskId, { status: 'done', summary: text, finishedAt: now })
         appendMessage({ threadId: job.threadId, role: 'assistant', kind: 'task-update', text: firstParagraph(text), taskRefs: [job.taskId], jobId })
-        this.deps.notify('done', `Fertig: ${task.title}`, firstParagraph(text))
+        this.deps.notify('done', this.deps.text('taskDone', { title: task.title }), firstParagraph(text))
       }
       return
     }
-    if (job.kind === 'routine') {
-      this.finishRoutine(job, entry.refs, text)
-      return
-    }
+    if (job.kind === 'routine') return this.finishRoutine(job, entry.refs, text)
     if (entry.messageId) patchMessage(entry.messageId, { text: text || entry.text, pending: false })
+    else if (text) appendMessage({ threadId: job.threadId, role: 'assistant', text, jobId, accountId: entry.account.id })
   }
 
   private finishRoutine(job: Job, created: string[], text: string): void {
@@ -515,11 +637,11 @@ export class Runner {
     const job = store.get().jobs[jobId]
     const entry = this.release(jobId)
     if (!job) return
-    patchJob(jobId, { state: 'done' })
+    this.settle(job, 'done')
     if (entry?.messageId) patchMessage(entry.messageId, { pending: false })
     if (job.taskId) patchTask(job.taskId, { status: 'needs-you' })
     appendMessage({ threadId: job.threadId, role: 'event', kind: 'limit', text: 'budget', jobId, taskRefs: job.taskId ? [job.taskId] : undefined })
-    this.deps.notify('needs-you', 'Budget erreicht', 'Eine Aufgabe hat ihr Budget erreicht und wartet auf dich.')
+    this.deps.notify('needs-you', this.deps.text('budget'), this.deps.text('budgetBody'))
   }
 
   private createBriefTasks(items: ReturnType<typeof parseReply>['tasks'], threadId: string, seed: string, routineId?: string): string[] {
@@ -541,11 +663,10 @@ export class Runner {
     const entry = this.release(jobId)
     if (!job) return
     if (job.attempts < 2) {
-      patchJob(jobId, { state: 'waiting', waitUntil: this.now() + 30_000, error: message })
+      patchJob(jobId, { state: 'waiting', waitUntil: this.now() + 30_000, error: message, notes: this.undelivered(jobId, entry) })
       return
     }
-    patchJob(jobId, { state: 'failed', error: message })
-    if (job.target === 'pc' && job.origin !== store.get().deviceId) finishRelay(jobId)
+    this.settle(job, 'failed', message)
     if (entry?.messageId) patchMessage(entry.messageId, { pending: false })
     if (job.taskId) patchTask(job.taskId, { status: 'failed', summary: message, finishedAt: this.now() })
     appendMessage({ threadId: job.threadId, role: 'event', kind: 'error', text: message, jobId, taskRefs: job.taskId ? [job.taskId] : undefined })

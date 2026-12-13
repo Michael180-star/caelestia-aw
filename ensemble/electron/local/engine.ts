@@ -1,11 +1,12 @@
 import { app } from 'electron'
-import { query, type CanUseTool, type EffortLevel, type McpServerConfig, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { getSessionInfo, query, type CanUseTool, type EffortLevel, type McpServerConfig, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { approvalFor } from '../../src/core/activity'
-import { mapSdkMessage, newSdkState } from '../../src/core/local/sdkEvents'
+import { isFinal, mapSdkMessage, newSdkState } from '../../src/core/local/sdkEvents'
 import type { Connector, PermissionLevel, RunEvent, ToolCall, UsageSnapshot } from '../../src/core/types'
 import type { LocalRunRequest } from '../../src/platform/types'
 import { desktopServers } from '../pc'
 import { binary } from './claude'
+import { recordSpend, spentIn } from './costs'
 import { ensembleServer } from './tools'
 
 class Inbox implements AsyncIterable<SDKUserMessage> {
@@ -96,7 +97,10 @@ export class LocalRuns {
     private outputDir: () => Promise<string>,
   ) {}
 
-  async start(req: LocalRunRequest) {
+  async start(req: LocalRunRequest): Promise<'started' | 'gone'> {
+    const out = await this.outputDir()
+    const [cwd = out, ...more] = req.folders
+    if (req.resume && !(await getSessionInfo(req.resume, { dir: cwd }).catch(() => undefined))) return 'gone'
     const run: Run = { inbox: new Inbox(), abort: new AbortController(), held: [], approvals: new Map() }
     const ask: CanUseTool = (name, input, { toolUseID, signal }) =>
       new Promise((resolve) => {
@@ -108,8 +112,6 @@ export class LocalRuns {
         signal.addEventListener('abort', () => answer(false), { once: true })
         this.emit(req.runId, { type: 'approval', approval: approvalFor(toolUseID, name, input) })
       })
-    const out = await this.outputDir()
-    const [cwd = out, ...more] = req.folders
     const options: Options = {
       pathToClaudeCodeExecutable: requireBinary(),
       cwd,
@@ -119,6 +121,7 @@ export class LocalRuns {
       systemPrompt: { type: 'preset', preset: 'claude_code', append: req.system },
       includePartialMessages: true,
       resume: req.resume,
+      maxBudgetUsd: req.budgetUsd ?? undefined,
       model: req.model,
       effort: req.effort as EffortLevel,
       ...permissionOptions(req.permission, ask),
@@ -131,25 +134,30 @@ export class LocalRuns {
       plugins: req.plugins.map((path) => ({ type: 'local', path })),
       abortController: run.abort,
     }
+    const base = await spentIn(req.resume)
     this.runs.set(req.runId, run)
     run.inbox.push(req.prompt)
-    void this.consume(req.runId, run, query({ prompt: run.inbox, options }))
+    void this.consume(req.runId, run, query({ prompt: run.inbox, options }), base)
+    return 'started'
   }
 
-  private async consume(runId: string, run: Run, messages: AsyncIterable<unknown>) {
-    const state = newSdkState()
+  private async consume(runId: string, run: Run, messages: AsyncIterable<unknown>, base: number) {
+    const state = newSdkState(base)
     let finished = false
     const report = (message: string) => {
       if (!finished && !run.abort.signal.aborted) this.emit(runId, { type: 'error', message })
     }
     try {
       for await (const raw of messages) {
-        for (const e of mapSdkMessage(raw, state, Date.now())) {
+        const events = mapSdkMessage(raw, state, Date.now())
+        const { type, session_id } = raw as { type?: string; session_id?: string }
+        if (type === 'result' && session_id && state.costUsd > 0) recordSpend(session_id, state.costUsd)
+        for (const e of events) {
           if (e.type === 'done' && run.held.length) {
             run.inbox.push(run.held.splice(0).join('\n\n'))
             continue
           }
-          if (e.type === 'done' || e.type === 'error' || e.type === 'limit-hit') {
+          if (isFinal(e)) {
             finished = true
             run.inbox.close()
           }

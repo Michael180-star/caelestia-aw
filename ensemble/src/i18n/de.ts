@@ -379,6 +379,14 @@ export const de = {
   'notify.checkin': 'Check-ins',
   'notify.limit': 'Pause wegen Limit',
 
+  'note.paused': 'Pausiert',
+  'note.pausedBody': 'Alle Konten sind am Limit. Ensemble macht von selbst weiter.',
+  'note.approval': 'Freigabe nötig',
+  'note.taskDone': 'Fertig: {title}',
+  'note.budget': 'Budget erreicht',
+  'note.budgetBody': 'Eine Aufgabe hat ihr Budget erreicht und wartet auf dich.',
+  'note.needsYou': 'Braucht dich',
+
   'pc.engine': 'Claude Code',
   'pc.engineHint': 'Ensemble nutzt Claude Code als Motor. Es wird einmal heruntergeladen und nur von Ensemble verwendet.',
   'pc.ready': 'Bereit',

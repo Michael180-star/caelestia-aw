@@ -8,8 +8,12 @@ export interface SdkMapState {
   tools: Set<string>
 }
 
-export function newSdkState(): SdkMapState {
-  return { costUsd: 0, resetsAt: null, tools: new Set() }
+export function newSdkState(costUsd = 0): SdkMapState {
+  return { costUsd, resetsAt: null, tools: new Set() }
+}
+
+export function isFinal(e: RunEvent): boolean {
+  return e.type === 'done' || e.type === 'error' || e.type === 'limit-hit' || e.type === 'budget'
 }
 
 type Block = { type: string; id?: string; text?: string; name?: string; input?: unknown; tool_use_id?: string; is_error?: boolean }
@@ -72,9 +76,11 @@ export function mapSdkMessage(raw: unknown, s: SdkMapState, now: number): RunEve
     case 'result': {
       const out: RunEvent[] = []
       const total = m.total_cost_usd ?? s.costUsd
-      if (total > s.costUsd) out.push({ type: 'cost', usd: total - s.costUsd })
+      const spent = total - (total < s.costUsd ? 0 : s.costUsd)
+      if (spent > 0) out.push({ type: 'cost', usd: spent })
       s.costUsd = total
       if (m.api_error_status === 429) return [...out, { type: 'limit-hit', resetsAt: s.resetsAt }]
+      if (m.subtype === 'error_max_budget_usd') return [...out, { type: 'budget' }]
       if (m.subtype === 'success' && !m.is_error) return [...out, { type: 'done', text: m.result ?? '' }]
       return [...out, { type: 'error', message: m.errors?.join('; ') || m.result || m.subtype || 'Claude Code hat abgebrochen' }]
     }

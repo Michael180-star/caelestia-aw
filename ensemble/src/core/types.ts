@@ -101,13 +101,19 @@ export interface Message {
   deletedAt?: number
 }
 
+export interface ThreadSession {
+  sessionId: string
+  accountId: string
+  seenAt: number
+}
+
 export interface Thread {
   id: string
   kind: 'main' | 'channel'
   title: string
   createdAt: number
   updatedAt: number
-  sessions: Partial<Record<Engine, { sessionId: string; accountId: string }>>
+  sessions: Partial<Record<Engine, ThreadSession>>
   deletedAt?: number
 }
 
@@ -138,6 +144,8 @@ export interface Task {
   steps: Activity[]
   waitUntil?: number | null
   session?: { engine: Engine; sessionId: string; accountId: string }
+  startedAt?: number
+  cancelledAt?: number
   deletedAt?: number
 }
 
@@ -185,6 +193,7 @@ export interface Job {
   engine?: Engine
   accountId?: string
   sessionId?: string
+  checkpoint?: string
   attempts: number
   origin: string
   target?: 'pc'
@@ -219,6 +228,7 @@ export interface ToolCall {
 
 export type RunEvent =
   | { type: 'session'; sessionId: string }
+  | { type: 'checkpoint'; checkpoint: string }
   | { type: 'text'; text: string; delta?: boolean }
   | { type: 'activity'; activity: Activity }
   | { type: 'approval'; approval: Approval }

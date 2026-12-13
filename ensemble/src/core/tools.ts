@@ -88,6 +88,7 @@ export const TOOL_SPECS: ToolSpec[] = [
 export interface ToolDeps {
   startTask(id: string): void
   notify(title: string, body: string): void
+  asked(question: string): void
   device: string
   onTaskCreated?(id: string): void
 }
@@ -134,7 +135,7 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
       const question = str(i.question)
       if (call.taskId) patchTask(call.taskId, { status: 'needs-you' })
       appendMessage({ threadId: call.threadId, role: 'assistant', text: question, taskRefs: call.taskId ? [call.taskId] : undefined })
-      deps.notify('Braucht dich', question)
+      deps.asked(question)
       return 'Frage gestellt. Beende jetzt deinen Zug; die Antwort kommt als nächste Nachricht.'
     }
     case 'create_routine': {

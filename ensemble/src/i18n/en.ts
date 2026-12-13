@@ -381,6 +381,14 @@ export const en: Record<Key, string> = {
   'notify.checkin': 'Check-ins',
   'notify.limit': 'Paused for limits',
 
+  'note.paused': 'Paused',
+  'note.pausedBody': 'All accounts are at their limits. Ensemble continues on its own.',
+  'note.approval': 'Approval needed',
+  'note.taskDone': 'Done: {title}',
+  'note.budget': 'Budget reached',
+  'note.budgetBody': 'A task has reached its budget and is waiting for you.',
+  'note.needsYou': 'Needs you',
+
   'pc.engine': 'Claude Code',
   'pc.engineHint': 'Ensemble uses Claude Code as its engine. It’s downloaded once and used only by Ensemble.',
   'pc.ready': 'Ready',

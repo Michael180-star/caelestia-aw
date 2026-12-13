@@ -6,6 +6,7 @@ export interface LocalRunRequest {
   secret: string | null
   prompt: string
   resume?: string
+  budgetUsd: number | null
   model: string
   effort: string
   permission: PermissionLevel
@@ -29,7 +30,7 @@ export interface LocalStatus {
 export interface LocalBridge {
   status(): Promise<LocalStatus>
   install(): Promise<LocalStatus>
-  start(req: LocalRunRequest): Promise<void>
+  start(req: LocalRunRequest): Promise<'started' | 'gone'>
   steer(runId: string, text: string): void
   stop(runId: string): void
   approve(runId: string, approvalId: string, allow: boolean): void

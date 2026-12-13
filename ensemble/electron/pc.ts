@@ -1,19 +1,18 @@
-import { app } from 'electron'
-import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { app, shell } from 'electron'
+import { access, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Connector } from '../src/core/types'
+import { readJson } from './json'
 
 type Servers = Record<string, McpServerConfig & { url?: string; command?: string; args?: string[] }>
+type ConfigFile = { mcpServers?: Servers } | null
 
-const readJson = async (path: string) => {
-  try {
-    return JSON.parse(await readFile(path, 'utf8'))
-  } catch {
-    return null
-  }
-}
+const OPENABLE = new Set([
+  'pdf', 'md', 'txt', 'csv', 'tsv', 'json', 'log', 'html', 'htm', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif',
+  'mp3', 'wav', 'ogg', 'm4a', 'mp4', 'webm', 'mov', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'epub',
+])
 
 const desktopConfig = () =>
   process.platform === 'darwin'
@@ -27,6 +26,12 @@ export async function outputDir() {
 }
 
 const exists = (path: string) => access(path).then(() => true, () => false)
+
+export async function openSafely(path: string) {
+  const info = await stat(path).catch(() => null)
+  if (info?.isDirectory() || (info?.isFile() && OPENABLE.has(extname(path).slice(1).toLowerCase()))) await shell.openPath(path)
+  else shell.showItemInFolder(path)
+}
 
 export async function saveFile(name: string, data: Uint8Array) {
   const dir = join(await outputDir(), 'Cloud')
@@ -49,7 +54,7 @@ export async function claudeMemory() {
 }
 
 export async function desktopServers(): Promise<Servers> {
-  return (await readJson(desktopConfig()))?.mcpServers ?? {}
+  return (await readJson<ConfigFile>(desktopConfig()))?.mcpServers ?? {}
 }
 
 function toConnectors(servers: Servers, source: Connector['source']): Connector[] {
@@ -66,7 +71,7 @@ function toConnectors(servers: Servers, source: Connector['source']): Connector[
 }
 
 export async function claudeConnectors(): Promise<Connector[]> {
-  const code = (await readJson(join(homedir(), '.claude.json')))?.mcpServers ?? {}
+  const code = (await readJson<ConfigFile>(join(homedir(), '.claude.json')))?.mcpServers ?? {}
   return [...toConnectors(code, 'claude-code'), ...toConnectors(await desktopServers(), 'claude-desktop')]
 }
 

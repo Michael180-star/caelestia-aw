@@ -1,7 +1,9 @@
-import type { EngineAdapter, EngineRun, EngineStart } from '../runner'
+import { SessionGone, type EngineAdapter, type EngineRun, type EngineStart } from '../runner'
 import type { Connector, RunEvent, Settings, ToolCall } from '../types'
 import type { LocalBridge } from '../../platform/types'
 import { TOOL_SPECS } from '../tools'
+import { uid } from '../ids'
+import { isFinal } from './sdkEvents'
 
 interface Handler {
   emit(e: RunEvent): void
@@ -19,7 +21,7 @@ export class LocalEngine implements EngineAdapter {
   ) {
     bridge.onEvent((runId, e) => {
       this.handlers.get(runId)?.emit(e)
-      if (e.type === 'done' || e.type === 'error' || e.type === 'limit-hit') this.handlers.delete(runId)
+      if (isFinal(e)) this.handlers.delete(runId)
     })
     bridge.onToolCall(async (runId, call) => {
       const h = this.handlers.get(runId)
@@ -32,25 +34,35 @@ export class LocalEngine implements EngineAdapter {
   }
 
   async start(req: EngineStart, emit: Handler['emit'], onTool: Handler['onTool']): Promise<EngineRun> {
-    const runId = req.jobId
+    const runId = uid('run')
     const s = this.deps.settings()
     this.handlers.set(runId, { emit, onTool, threadId: req.threadId, taskId: req.taskId })
-    await this.bridge.start({
-      runId,
-      kind: req.account.kind,
-      secret: req.account.existingLogin ? null : req.secret,
-      prompt: req.prompt,
-      resume: req.resume,
-      model: req.model,
-      effort: req.effort,
-      permission: req.permission,
-      system: req.system,
-      folders: s.folders,
-      plugins: s.plugins,
-      terminal: s.terminal,
-      connectors: this.deps.connectors().filter((c) => c.enabled && c.source !== 'claude-code'),
-      tools: TOOL_SPECS,
-    })
+    const started = await this.bridge
+      .start({
+        runId,
+        kind: req.account.kind,
+        secret: req.account.existingLogin ? null : req.secret,
+        prompt: req.prompt,
+        resume: req.resume,
+        budgetUsd: req.account.kind === 'api' ? req.budgetUsd : null,
+        model: req.model,
+        effort: req.effort,
+        permission: req.permission,
+        system: req.system,
+        folders: s.folders,
+        plugins: s.plugins,
+        terminal: s.terminal,
+        connectors: this.deps.connectors().filter((c) => c.enabled && c.source !== 'claude-code'),
+        tools: TOOL_SPECS,
+      })
+      .catch((err: unknown) => {
+        this.handlers.delete(runId)
+        throw err
+      })
+    if (started === 'gone') {
+      this.handlers.delete(runId)
+      throw new SessionGone()
+    }
     return {
       steer: (text) => this.bridge.steer(runId, text),
       stop: () => {

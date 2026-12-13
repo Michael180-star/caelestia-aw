@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initialState, store } from './store'
-import { Runner, type EngineAdapter, type EngineStart, type RunnerDeps } from './runner'
+import { Runner, SessionGone, type EngineAdapter, type EngineStart, type RunnerDeps } from './runner'
 import { account, usage } from './testkit'
-import { createTask, upsertJob, upsertRoutine } from './actions'
+import { createTask, patchMessage, patchTask, upsertJob, upsertRoutine, upsertThread } from './actions'
+import { mainThread } from './defaults'
 import { continuePrompt } from './prompts'
 import type { RunEvent, Routine } from './types'
 
@@ -13,11 +14,18 @@ class FakeEngine implements EngineAdapter {
   starts: EngineStart[] = []
   emits: ((e: RunEvent) => void)[] = []
   steered: string[] = []
+  approvals: [string, boolean][] = []
+  gone = new Set<string>()
+  ready = true
   stopped = 0
+  available() {
+    return this.ready
+  }
   async start(req: EngineStart, emit: (e: RunEvent) => void) {
     this.starts.push(req)
+    if (req.resume && this.gone.has(req.resume)) throw new SessionGone()
     this.emits.push(emit)
-    return { steer: (t: string) => this.steered.push(t), stop: () => this.stopped++, approve: () => undefined }
+    return { steer: (t: string) => this.steered.push(t), stop: () => this.stopped++, approve: (id: string, allow: boolean) => this.approvals.push([id, allow]) }
   }
   emit(e: RunEvent, i = this.emits.length - 1) {
     this.emits[i](e)
@@ -34,6 +42,7 @@ function setup(over: Partial<RunnerDeps> = {}) {
     platform: 'desktop',
     secret: async () => 'token',
     notify: (kind) => notes.push(kind),
+    text: (key) => key,
     memory: () => '',
     now: () => clock,
     ...over,
@@ -224,5 +233,148 @@ describe('runner', () => {
     runner.send('main', 'Hallo')
     await flush()
     expect(cloud.starts[0].account.id).toBe('home')
+  })
+})
+
+describe('runner continuity', () => {
+  const CLOUD = { accountId: 'home', agentId: 'a', environmentId: 'e', memoryStoreId: 'm', syncStoreId: 's' }
+  const at = (t: number) => vi.setSystemTime((clock = t))
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    at(clock)
+    upsertThread(mainThread(clock, 'Ensemble'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function twoEngines() {
+    const local = new FakeEngine()
+    const cloud = new FakeEngine()
+    store.set({ accounts: [account({ id: 'pro' }), account({ id: 'home', kind: 'api', order: 1 })], secrets: { pro: true, home: true }, cloud: CLOUD })
+    return { ...setup({ engines: { local, cloud } }), local, cloud }
+  }
+
+  function reply(engine: FakeEngine, sessionId: string, text: string) {
+    engine.emit({ type: 'session', sessionId })
+    engine.emit({ type: 'text', text })
+    engine.emit({ type: 'done', text: '' })
+  }
+
+  it('a task started again later continues its own session with the new message', async () => {
+    const { runner, local } = setup()
+    const task = createTask({ title: 'Bericht', goal: 'Schreiben' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 'sess-t' })
+    local.emit({ type: 'done', text: 'Entwurf steht.' })
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'done', session: { engine: 'local', sessionId: 'sess-t' } })
+    runner.startTask(task.id, 'Kürzer bitte')
+    await flush()
+    expect(local.starts[1]).toMatchObject({ resume: 'sess-t', prompt: 'Kürzer bitte' })
+  })
+
+  it('a chat that moves between engines hands each session only what it missed', async () => {
+    const { runner, local, cloud } = twoEngines()
+    runner.send('main', 'Eins')
+    await flush()
+    reply(local, 'L1', 'Antwort eins')
+    at(clock + 1000)
+    local.ready = false
+    runner.send('main', 'Zwei')
+    await flush()
+    expect(cloud.starts[0].resume).toBeUndefined()
+    expect(cloud.starts[0].prompt).toContain('Antwort eins')
+    reply(cloud, 'C1', 'Antwort zwei')
+    at(clock + 1000)
+    local.ready = true
+    runner.send('main', 'Drei')
+    await flush()
+    const back = local.starts[1]
+    expect(back.resume).toBe('L1')
+    expect(back.prompt).toContain('Antwort zwei')
+    expect(back.prompt).not.toContain('Antwort eins')
+    expect(back.prompt.endsWith('Drei')).toBe(true)
+  })
+
+  it('a session that no longer exists is dropped and the chat starts fresh with its history', async () => {
+    const { runner, local } = setup()
+    runner.send('main', 'Eins')
+    await flush()
+    reply(local, 'L1', 'Antwort eins')
+    at(clock + 1000)
+    local.gone.add('L1')
+    runner.send('main', 'Zwei')
+    await flush()
+    await flush()
+    expect(local.starts[1].resume).toBe('L1')
+    expect(local.starts[2].resume).toBeUndefined()
+    expect(local.starts[2].prompt).toContain('Antwort eins')
+    expect(store.get().threads.main.sessions.local).toBeUndefined()
+  })
+
+  it('a cloud run in flight at restart reattaches to its cloud session', async () => {
+    const { runner, local, cloud } = twoEngines()
+    upsertJob({ id: 'jc', kind: 'chat', threadId: 'main', prompt: 'Hallo', state: 'running', engine: 'cloud', accountId: 'home', sessionId: 'sesn_1', checkpoint: 'cp', waitUntil: null, attempts: 1, origin: 'pc', createdAt: clock, updatedAt: clock })
+    runner.recover()
+    await flush()
+    expect(local.starts).toHaveLength(0)
+    expect(cloud.starts[0]).toMatchObject({ resume: 'sesn_1', attach: true, checkpoint: 'cp', prompt: continuePrompt() })
+  })
+
+  it('a chat interrupted by a limit keeps writing into the same reply', async () => {
+    const { runner, local } = setup()
+    runner.send('main', 'Erzähl was')
+    await flush()
+    local.emit({ type: 'session', sessionId: 's' })
+    local.emit({ type: 'text', text: 'Teil eins.' })
+    local.emit({ type: 'limit-hit', resetsAt: clock + HOUR })
+    await flush()
+    local.emit({ type: 'text', text: 'Teil zwei.' })
+    local.emit({ type: 'done', text: '' })
+    const replies = Object.values(store.get().messages).filter((m) => m.role === 'assistant')
+    expect(replies).toHaveLength(1)
+    expect(replies[0]).toMatchObject({ text: 'Teil eins.\n\nTeil zwei.', pending: false })
+  })
+
+  it('a message steered into a run that then hits a limit is sent again on resume', async () => {
+    const { runner, local } = setup()
+    runner.send('main', 'Hallo')
+    await flush()
+    local.emit({ type: 'session', sessionId: 's' })
+    runner.send('main', 'Und noch was')
+    local.emit({ type: 'limit-hit', resetsAt: clock + HOUR })
+    await flush()
+    expect(local.starts[1]).toMatchObject({ resume: 's', prompt: `${continuePrompt()}\n\nUnd noch was` })
+    local.emit({ type: 'session', sessionId: 's' })
+    expect(Object.values(store.get().jobs)[0].notes).toBeUndefined()
+  })
+
+  it('a task cancelled on another device stops its run here', async () => {
+    const { runner, local } = setup()
+    const task = createTask({ title: 'Lang', goal: 'Dauert' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 's' })
+    patchTask(task.id, { status: 'cancelled', cancelledAt: clock })
+    runner.tick()
+    expect(local.stopped).toBe(1)
+    expect(Object.values(store.get().jobs)[0].state).toBe('done')
+  })
+
+  it('an approval answered on another device reaches the running run once', async () => {
+    const { runner, local } = setup()
+    const task = createTask({ title: 'Push', goal: 'Hochladen' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 's' })
+    local.emit({ type: 'approval', approval: { id: 'ap1', tool: 'Bash', summary: 'git push', detail: '', state: 'pending' } })
+    const asked = Object.values(store.get().messages).find((m) => m.approval)!
+    patchMessage(asked.id, { approval: { ...asked.approval!, state: 'allowed' } })
+    runner.tick()
+    runner.tick()
+    expect(local.approvals).toEqual([['ap1', true]])
   })
 })

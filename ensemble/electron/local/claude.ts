@@ -102,6 +102,12 @@ async function download(report: (s: LocalStatus) => void) {
   for (const entry of await readdir(root())) if (entry !== manifest.version) await rm(join(root(), entry), { recursive: true, force: true })
 }
 
+export async function upgrade(report: (s: LocalStatus) => void): Promise<void> {
+  if (binary()) return
+  const entries = await readdir(root()).catch(() => [])
+  if (entries.some((e) => e !== manifest.version && !e.startsWith('download-'))) await install(report)
+}
+
 let installing: Promise<LocalStatus> | null = null
 
 export function install(report: (s: LocalStatus) => void): Promise<LocalStatus> {

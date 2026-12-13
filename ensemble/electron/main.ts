@@ -5,9 +5,9 @@ import type { RunEvent, ToolCall } from '../src/core/types'
 import type { LocalRunRequest } from '../src/platform/types'
 import type { EventChannel, InvokeChannel } from './channels'
 import { abortFetch, proxyFetch, type ProxyRequest } from './http'
-import { install, status } from './local/claude'
+import { install, status, upgrade } from './local/claude'
 import { LocalRuns, probe } from './local/engine'
-import { claudeConnectors, claudeMemory, outputDir, saveFile, setAutostart } from './pc'
+import { claudeConnectors, claudeMemory, openSafely, outputDir, saveFile, setAutostart } from './pc'
 import { secrets } from './secrets'
 
 const DEV_URL = process.env.ENSEMBLE_DEV_URL
@@ -144,10 +144,10 @@ function registerIpc() {
     const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
-  handle('pc:open-path', async (path: string) => void (await shell.openPath(path)))
+  handle('pc:open-path', openSafely)
   handle('pc:save-file', async (name: string, data: Uint8Array) => {
     const path = await saveFile(name, data)
-    await shell.openPath(path)
+    await openSafely(path)
     return path
   })
   handle('pc:claude-memory', claudeMemory)
@@ -177,5 +177,6 @@ else {
     createWindow(!process.argv.includes('--hidden'))
     powerMonitor.on('resume', () => send('app:resume'))
     app.on('activate', show)
+    void upgrade((s) => send('local:status', s))
   })
 }

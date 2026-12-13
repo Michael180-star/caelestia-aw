@@ -1,16 +1,9 @@
 import { app, safeStorage } from 'electron'
-import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { readJson, writeJson } from './json'
 
 const file = () => join(app.getPath('userData'), 'secrets.json')
-
-async function load(): Promise<Record<string, string>> {
-  try {
-    return JSON.parse(await readFile(file(), 'utf8'))
-  } catch {
-    return {}
-  }
-}
+const load = async () => (await readJson<Record<string, string>>(file())) ?? {}
 
 let queue = Promise.resolve()
 
@@ -18,7 +11,7 @@ function update(change: (all: Record<string, string>) => void) {
   const next = queue.then(async () => {
     const all = await load()
     change(all)
-    await writeFile(file(), JSON.stringify(all), { mode: 0o600 })
+    await writeJson(file(), all)
   })
   queue = next.catch(() => {})
   return next
@@ -27,7 +20,12 @@ function update(change: (all: Record<string, string>) => void) {
 export const secrets = {
   async get(key: string) {
     const value = (await load())[key]
-    return value ? safeStorage.decryptString(Buffer.from(value, 'base64')) : null
+    if (!value) return null
+    try {
+      return safeStorage.decryptString(Buffer.from(value, 'base64'))
+    } catch {
+      return null
+    }
   },
   set: (key: string, value: string) =>
     update((all) => {

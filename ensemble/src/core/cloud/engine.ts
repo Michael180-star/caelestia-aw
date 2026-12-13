@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { CloudIds, OutputKind, RunEvent, Settings, ToolCall } from '../types'
-import type { EngineAdapter, EngineRun, EngineStart } from '../runner'
+import { SessionGone, type EngineAdapter, type EngineRun, type EngineStart } from '../runner'
 import { cloudClient, isAuthError, type Client } from './client'
 import { customTools, sessionResources, toolset } from './setup'
 import { mapCloudEvent, newMapState, type CloudEvent } from './events'
@@ -12,6 +12,13 @@ export interface CloudDeps {
   knownOutputs(): Set<string>
   pollMs?: number
 }
+
+interface Checkpoint {
+  cursor: string | null
+  cents: number
+}
+
+type Outgoing = Parameters<Client['beta']['sessions']['events']['send']>[1]['events']
 
 const cents = (usd: number) => String(Math.max(1, Math.round(usd * 100)))
 export const BETA_FILES = ['managed-agents-2026-04-01'] as const
@@ -42,7 +49,7 @@ async function createSession(client: Client, ids: CloudIds, req: EngineStart, se
     environment_id: ids.environmentId,
     title: req.taskId ? 'Ensemble · Aufgabe' : 'Ensemble',
     resources: sessionResources(ids),
-    budget: { type: 'limit' as const, max_list_cost: { amount: cents(settings.taskBudgetUsd), currency: 'USD' as const } },
+    budget: { type: 'limit' as const, max_list_cost: { amount: cents(req.budgetUsd), currency: 'USD' as const } },
     metadata: { app: 'ensemble', job: req.jobId },
   }
   try {
@@ -68,42 +75,59 @@ export class CloudEngine implements EngineAdapter {
     if (!ids || !req.secret) throw new Error('Cloud ist nicht eingerichtet.')
     const settings = this.deps.settings()
     const client = cloudClient(req.secret, this.deps.fetch)
-    const seen = new Set<string>()
-    let cursor: string | null = null
-    let sessionId = req.resume ?? null
     const map = newMapState()
+    const seen = new Set<string>()
     const unanswered: CloudEvent[] = []
+    let cursor: string | null = null
+    let floor = -Infinity
+    let id: string
 
-    if (sessionId) {
-      const session = await client.beta.sessions.retrieve(sessionId).catch(() => null)
-      if (!session || session.status === 'terminated' || session.archived_at) sessionId = null
-      else {
-        const spent = Number(session.usage?.list_cost?.amount ?? 0)
+    if (req.resume) {
+      id = req.resume
+      const session = await client.beta.sessions.retrieve(id).catch((e: unknown) => {
+        if (e instanceof Anthropic.APIError && e.status === 404) return null
+        throw e
+      })
+      if (!session || session.status === 'terminated' || session.archived_at) throw new SessionGone()
+      const spent = Number(session.usage?.list_cost?.amount ?? 0)
+      if (session.budget && Number(session.budget.max_list_cost.amount) <= spent + 5) {
+        await client.beta.sessions.update(id, { budget: { type: 'limit', max_list_cost: { amount: String(spent + Number(cents(req.budgetUsd))), currency: 'USD' } } })
+      }
+      const recent = await latestEvents(client, id)
+      const mark: Checkpoint | null = req.attach && req.checkpoint ? JSON.parse(req.checkpoint) : null
+      if (mark) {
+        map.costCents = mark.cents
+        cursor = mark.cursor
+        if (mark.cursor) floor = Date.parse(mark.cursor)
+        const answered = new Set(recent.filter((e) => e.type === 'user.custom_tool_result').map((e) => String(e.custom_tool_use_id)))
+        unanswered.push(...recent.filter((e) => e.type === 'agent.custom_tool_use' && e.evaluated_permission !== 'deny' && e.evaluated_permission !== 'ask' && !answered.has(e.id)))
+      } else {
         map.costCents = spent
-        if (session.budget && Number(session.budget.max_list_cost.amount) <= spent + 5) {
-          await client.beta.sessions.update(sessionId, { budget: { type: 'limit', max_list_cost: { amount: String(spent + Number(cents(settings.taskBudgetUsd))), currency: 'USD' } } })
-        }
-        const recent = await latestEvents(client, sessionId)
         for (const e of recent) seen.add(e.id)
         cursor = recent.find((e) => e.processed_at)?.processed_at ?? null
-        const answered = new Set(recent.filter((e) => e.type === 'user.custom_tool_result').map((e) => String(e.custom_tool_use_id)))
-        if (req.attach) unanswered.push(...recent.filter((e) => e.type === 'agent.custom_tool_use' && e.evaluated_permission !== 'deny' && e.evaluated_permission !== 'ask' && !answered.has(e.id)))
-        if (!req.attach) await client.beta.sessions.events.send(sessionId, { events: [userMessage(req.prompt)] })
+        await client.beta.sessions.events.send(id, { events: [userMessage(req.prompt)] })
       }
+    } else {
+      id = (await createSession(client, ids, req, settings)).id
+      await client.beta.sessions.events.send(id, { events: [userMessage(req.prompt)] })
     }
-    if (!sessionId) {
-      const session = await createSession(client, ids, req, settings)
-      sessionId = session.id
-      await client.beta.sessions.events.send(sessionId, { events: [userMessage(req.prompt)] })
-    }
-    const id = sessionId
     emit({ type: 'session', sessionId: id })
+    const save = () => emit({ type: 'checkpoint', checkpoint: JSON.stringify({ cursor, cents: map.costCents } satisfies Checkpoint) })
+    save()
 
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | null = null
     const approvals = new Map<string, CloudEvent>()
     const started = new Set<string>()
     const held: string[] = []
+    const send = (events: Outgoing) => client.beta.sessions.events.send(id, { events })
+
+    const fail = (err: unknown) => {
+      if (stopped) return
+      stopped = true
+      if (timer) clearTimeout(timer)
+      emit({ type: 'error', message: err instanceof Error ? err.message : String(err), account: isAuthError(err) ? 'authentication_failed' : undefined })
+    }
 
     const runTool = async (e: CloudEvent) => {
       if (started.has(e.id)) return
@@ -116,9 +140,7 @@ export class CloudEngine implements EngineAdapter {
         text = `${String(e.name)} fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`
         isError = true
       }
-      await client.beta.sessions.events.send(id, {
-        events: [{ type: 'user.custom_tool_result', custom_tool_use_id: e.id, content: [{ type: 'text', text }], is_error: isError }],
-      })
+      await send([{ type: 'user.custom_tool_result', custom_tool_use_id: e.id, content: [{ type: 'text', text }], is_error: isError }])
     }
 
     const collectOutputs = async () => {
@@ -133,23 +155,22 @@ export class CloudEngine implements EngineAdapter {
     const handle = async (e: CloudEvent) => {
       if (e.type === 'agent.custom_tool_use') {
         if (e.evaluated_permission === 'ask') approvals.set(e.id, e)
-        else if (e.evaluated_permission !== 'deny') void runTool(e)
+        else if (e.evaluated_permission !== 'deny') void runTool(e).catch(fail)
       }
       if (e.type === 'user.tool_confirmation' && e.result === 'allow') {
         const call = approvals.get(String(e.tool_use_id))
-        if (call?.type === 'agent.custom_tool_use') void runTool(call)
+        if (call?.type === 'agent.custom_tool_use') void runTool(call).catch(fail)
       }
       for (const out of mapCloudEvent(e, map, Date.now())) {
         if (out.type === 'approval') approvals.set(out.approval.id, approvals.get(out.approval.id) ?? e)
         if (out.type === 'done' && held.length) {
-          await client.beta.sessions.events.send(id, { events: [userMessage(held.splice(0).join('\n\n'))] })
+          await send([userMessage(held.splice(0).join('\n\n'))])
           continue
         }
-        if (out.type === 'done') {
-          await collectOutputs()
+        if (out.type === 'done' || out.type === 'budget' || out.type === 'error') {
           stopped = true
+          await collectOutputs()
         }
-        if (out.type === 'error' || out.type === 'budget') stopped = true
         emit(out)
       }
     }
@@ -157,26 +178,28 @@ export class CloudEngine implements EngineAdapter {
     const poll = async () => {
       timer = null
       if (stopped) return
+      let events: CloudEvent[] = []
       try {
         const params = cursor ? { order: 'asc' as const, limit: 200, 'created_at[gte]': new Date(Date.parse(cursor) - 2000).toISOString() } : { order: 'asc' as const, limit: 200 }
-        const page = await client.beta.sessions.events.list(id, params)
-        for (const e of page.data as unknown as CloudEvent[]) {
-          if (seen.has(e.id) || !e.processed_at) continue
+        events = (await client.beta.sessions.events.list(id, params)).data as unknown as CloudEvent[]
+      } catch (err) {
+        if (err instanceof Anthropic.APIError && (err.status === 401 || err.status === 403 || err.status === 404)) return fail(err)
+      }
+      try {
+        for (const e of events) {
+          if (seen.has(e.id) || !e.processed_at || Date.parse(e.processed_at) <= floor) continue
           seen.add(e.id)
           cursor = e.processed_at
           await handle(e)
           if (stopped) return
+          save()
         }
       } catch (err) {
-        if (err instanceof Anthropic.APIError && (err.status === 401 || err.status === 403 || err.status === 404)) {
-          stopped = true
-          emit({ type: 'error', message: err.message, account: isAuthError(err) ? 'authentication_failed' : undefined })
-          return
-        }
+        return fail(err)
       }
       if (!stopped) timer = setTimeout(poll, this.deps.pollMs ?? 1200)
     }
-    for (const e of unanswered) void runTool(e)
+    for (const e of unanswered) void runTool(e).catch(fail)
     void poll()
 
     return {
@@ -185,12 +208,10 @@ export class CloudEngine implements EngineAdapter {
         if (stopped) return
         stopped = true
         if (timer) clearTimeout(timer)
-        void client.beta.sessions.events.send(id, { events: [{ type: 'user.interrupt' }] }).catch(() => undefined)
+        void send([{ type: 'user.interrupt' }]).catch(() => undefined)
       },
       approve: (approvalId, allow) => {
-        void client.beta.sessions.events.send(id, {
-          events: [{ type: 'user.tool_confirmation', tool_use_id: approvalId, result: allow ? 'allow' : 'deny', ...(allow ? {} : { deny_message: 'Der Mensch hat das abgelehnt.' }) }],
-        })
+        void send([{ type: 'user.tool_confirmation', tool_use_id: approvalId, result: allow ? 'allow' : 'deny', ...(allow ? {} : { deny_message: 'Der Mensch hat das abgelehnt.' }) }]).catch(fail)
       },
     }
   }

@@ -1,5 +1,5 @@
 import { store, type LiveRun, type State } from './store'
-import type { Account, AccountUsage, Connector, Device, Job, Message, Output, Routine, Settings, Task, Thread } from './types'
+import type { Account, AccountUsage, Connector, Device, Engine, Job, Message, Output, Routine, Settings, Task, Thread, ThreadSession } from './types'
 import { paths } from './sync/docs'
 import { uid } from './ids'
 import { MAIN_THREAD } from './defaults'
@@ -42,7 +42,7 @@ export function createChannel(title: string): Thread {
   return thread
 }
 
-export function setThreadSession(threadId: string, engine: 'local' | 'cloud', session: { sessionId: string; accountId: string } | null): void {
+export function setThreadSession(threadId: string, engine: Engine, session: ThreadSession | null): void {
   const thread = store.get().threads[threadId]
   if (!thread) return
   const sessions = { ...thread.sessions }

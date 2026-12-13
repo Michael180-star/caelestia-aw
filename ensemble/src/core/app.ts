@@ -1,6 +1,5 @@
 import type { Platform } from '../platform/types'
-import type { NotifyKind } from './runner'
-import { Runner } from './runner'
+import { Runner, type NotifyKind, type RunnerText } from './runner'
 import { availability } from './accounts'
 import { patchRoutine, appendMessage, heartbeat, setMemoryDoc, setUsage, upsertRoutine, upsertThread, patchSettings } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
@@ -25,7 +24,7 @@ const SYNC_MS = 20_000
 const PROBE_MS = 10 * 60_000
 const CATCH_UP_MS = 24 * 3_600_000
 
-export type AppText = (key: 'mainThread' | 'brief' | 'checkin') => string
+export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | RunnerText, vars?: Record<string, string>) => string
 
 export class Ensemble {
   runner!: Runner
@@ -72,6 +71,7 @@ export class Ensemble {
       platform: this.platform.kind,
       secret: (id) => this.platform.secrets.get(id),
       notify: (kind, title, body) => this.notify(kind, title, body),
+      text: this.text,
       memory: () => renderForPrompt(store.get().memory),
       outputDir: pc ? await pc.outputDir() : undefined,
     })
@@ -210,7 +210,8 @@ export class Ensemble {
   }
 
   private async refreshSecrets() {
-    const entries = await Promise.all(store.get().accounts.map(async (a) => [a.id, (await this.platform.secrets.get(a.id)) !== null] as const))
+    const has = (id: string) => this.platform.secrets.get(id).then((v) => v !== null, () => false)
+    const entries = await Promise.all(store.get().accounts.map(async (a) => [a.id, await has(a.id)] as const))
     store.set({ secrets: Object.fromEntries(entries) })
   }
 
