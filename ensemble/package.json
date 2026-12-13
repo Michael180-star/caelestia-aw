@@ -9,6 +9,7 @@
   "main": "dist-electron/main.mjs",
   "author": "Ensemble",
   "license": "GPL-3.0-only",
+  "homepage": "https://github.com/Michael180-star/caelestia-aw",
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/build-electron.mjs",

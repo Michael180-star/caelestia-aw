@@ -20,6 +20,8 @@ linux:
   desktop:
     entry:
       StartupWMClass: Ensemble
+pacman:
+  depends: [gtk3, nss, alsa-lib, libnotify, libsecret, libxss, libxtst, xdg-utils, at-spi2-core, util-linux-libs]
 win:
   target: nsis
 nsis:

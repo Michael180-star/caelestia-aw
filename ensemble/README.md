@@ -62,6 +62,6 @@ npm ci
 npm run dev          # Oberfläche im Browser
 npm run electron:dev # Desktop-App
 npm test
-npm run dist:linux   # AppImage, pacman, deb in release/
+npm run dist:linux   # AppImage, pacman, deb in release/, pacman braucht bsdtar
 npm run android:apk  # braucht Node 24, JDK 21 und das Android-SDK
 ```
