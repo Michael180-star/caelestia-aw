@@ -47,7 +47,9 @@ export function memoryApi(client: Client): MemoryApi {
       return item(await memories.update(id, { memory_store_id: storeId, content, precondition: { type: 'content_sha256', content_sha256: sha } }, NO_RETRY).catch(conflict))
     },
     async remove(storeId, id) {
-      await memories.delete(id, { memory_store_id: storeId })
+      await memories.delete(id, { memory_store_id: storeId }).catch((e: unknown) => {
+        if (!(e instanceof Anthropic.APIError && e.status === 404)) throw e
+      })
     },
   }
 }

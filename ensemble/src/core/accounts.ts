@@ -1,5 +1,6 @@
 import type { Account, AccountUsage, Availability, Distribution, Engine } from './types'
-import { dayKey, monthKey, nextMidnight, nextMonthStart } from './time'
+import { nextMidnight, nextMonthStart } from './time'
+import { spentThisMonth, spentToday } from './limits'
 
 export type Pick = { account: Account } | { waitUntil: number | null }
 
@@ -25,10 +26,10 @@ export function availability(a: Account, u: AccountUsage | undefined, engine: En
     const five = u.fiveHour
     if (five && five.resetsAt !== null && five.resetsAt > now && five.utilization >= 100) return blocked('limit', five.resetsAt)
   } else {
-    if (a.dailyBudgetUsd !== null && u.day === dayKey(now) && u.dayUsd >= a.dailyBudgetUsd) {
+    if (a.dailyBudgetUsd !== null && spentToday(u, now) >= a.dailyBudgetUsd) {
       return blocked('daily-budget', nextMidnight(now))
     }
-    if (a.monthlyBudgetUsd !== null && u.month === monthKey(now) && u.monthUsd >= a.monthlyBudgetUsd) {
+    if (a.monthlyBudgetUsd !== null && spentThisMonth(u, now) >= a.monthlyBudgetUsd) {
       return blocked('monthly-budget', nextMonthStart(now))
     }
   }

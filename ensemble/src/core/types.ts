@@ -15,6 +15,8 @@ export interface Account {
   dailyBudgetUsd: number | null
   monthlyBudgetUsd: number | null
   existingLogin: boolean
+  fingerprint?: string
+  createdAt: number
   updatedAt: number
   deletedAt?: number
 }
@@ -24,14 +26,18 @@ export interface LimitWindow {
   resetsAt: number | null
 }
 
-export interface AccountUsage {
-  fiveHour: LimitWindow | null
-  weekly: LimitWindow | null
-  blockedUntil: number | null
+export interface Spend {
   day: string
   dayUsd: number
   month: string
   monthUsd: number
+}
+
+export interface AccountUsage {
+  fiveHour: LimitWindow | null
+  weekly: LimitWindow | null
+  blockedUntil: number | null
+  spend: Record<string, Spend>
   checkedAt: number | null
   error: string | null
 }

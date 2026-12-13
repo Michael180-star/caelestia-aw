@@ -1,18 +1,18 @@
 import type { Platform } from '../platform/types'
 import { Runner, type NotifyKind, type RunnerText } from './runner'
 import { availability } from './accounts'
-import { patchRoutine, appendMessage, heartbeat, setMemoryDoc, setUsage, upsertRoutine, upsertThread, patchSettings } from './actions'
+import { addOutput, appendMessage, heartbeat, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
 import type { Output } from './types'
-import { uid } from './ids'
-import { applyUsageSnapshot, emptyUsage } from './limits'
+import { fingerprint, uid } from './ids'
+import { addSpend, applyUsageSnapshot, emptyUsage } from './limits'
 import { importSections, renderForPrompt } from './memory'
 import { clearPersisted, loadPersisted, persistChanges, snapshot } from './persist'
 import { previousRun } from './schedule'
 import { store } from './store'
 import { inQuietHours } from './time'
 import { cloudClient, isAuthError, memoryApi, type Client } from './cloud/client'
-import { BETA_FILES, CloudEngine } from './cloud/engine'
+import { BETA_FILES, CloudEngine, sessionOutputs } from './cloud/engine'
 import { claim, finishedRuns, syncDeployment } from './cloud/routines'
 import { ensureCloud } from './cloud/setup'
 import { LocalEngine } from './local/adapter'
@@ -23,6 +23,7 @@ const TICK_MS = 30_000
 const SYNC_MS = 20_000
 const PROBE_MS = 10 * 60_000
 const CATCH_UP_MS = 24 * 3_600_000
+const RUNS_WINDOW_MS = 7 * 86_400_000
 
 export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | RunnerText, vars?: Record<string, string>) => string
 
@@ -57,7 +58,7 @@ export class Ensemble {
       fetch: this.platform.fetch,
       ids: () => store.get().cloud,
       settings: () => store.get().settings,
-      knownOutputs: () => new Set(Object.values(store.get().outputs).flatMap((o) => (o.where.type === 'cloud' ? [o.where.fileId] : []))),
+      knownOutputs: () => this.knownOutputs(),
     })
     const localEngine = local
       ? new LocalEngine(local, {
@@ -143,22 +144,52 @@ export class Ensemble {
 
   private async syncOnce() {
     const ids = store.get().cloud
-    const key = ids && (await this.platform.secrets.get(ids.accountId))
+    const key = ids && (await this.platform.secrets.get(ids.accountId).catch(() => null))
     if (!ids || !key) return
     store.set({ syncStatus: 'syncing' })
-    try {
-      const client = cloudClient(key, this.platform.fetch)
-      const api = memoryApi(client)
-      const host = storeHost()
-      await syncStore(api, host, syncBinding(ids.syncStoreId))
-      await syncStore(api, host, memoryBinding(ids.memoryStoreId))
-      await this.syncAgent(client)
-      await this.syncDeployments(client)
-      await this.collectRuns(client)
-      store.set({ syncStatus: 'idle' })
-    } catch (e) {
-      store.set({ syncStatus: 'error' })
-      if (isAuthError(e)) setUsage(ids.accountId, (u) => ({ ...u, error: 'authentication_failed', checkedAt: Date.now() }), emptyUsage(Date.now()))
+    const client = cloudClient(key, this.platform.fetch)
+    const api = memoryApi(client)
+    const host = storeHost()
+    const steps = [
+      () => syncStore(api, host, syncBinding(ids.syncStoreId)),
+      () => syncStore(api, host, memoryBinding(ids.memoryStoreId)),
+      () => this.dedupeAccounts(),
+      () => this.syncAgent(client),
+      () => this.syncDeployments(client),
+      () => this.collectRuns(client),
+    ]
+    let failure: unknown = null
+    for (const step of steps) {
+      try {
+        await step()
+      } catch (e) {
+        failure ??= e
+        if (isAuthError(e)) break
+      }
+    }
+    store.set({ syncStatus: failure ? 'error' : 'idle' })
+    if (isAuthError(failure)) setUsage(ids.accountId, (u) => ({ ...u, error: 'authentication_failed', checkedAt: Date.now() }), emptyUsage())
+    this.runner.tick()
+  }
+
+  private knownOutputs(): Set<string> {
+    return new Set(Object.values(store.get().outputs).flatMap((o) => (o.where.type === 'cloud' ? [o.where.fileId] : [])))
+  }
+
+  private async dedupeAccounts() {
+    for (const twin of store.get().accounts) {
+      const s = store.get()
+      if (twin.deletedAt || !twin.fingerprint) continue
+      const keeper = s.accounts
+        .filter((a) => !a.deletedAt && a.fingerprint === twin.fingerprint)
+        .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))[0]
+      if (keeper.id === twin.id) continue
+      const secret = s.secrets[twin.id] && !s.secrets[keeper.id] ? await this.platform.secrets.get(twin.id) : null
+      if (secret) await this.saveSecret(keeper.id, secret)
+      await this.platform.secrets.remove(twin.id)
+      setUsage(keeper.id, (u) => ({ ...u, spend: { ...s.usage[twin.id]?.spend, ...u.spend } }), emptyUsage())
+      removeAccount(twin.id)
+      store.set((st) => ({ secrets: { ...st.secrets, [twin.id]: false }, cloud: st.cloud?.accountId === twin.id ? { ...st.cloud, accountId: keeper.id } : st.cloud }))
     }
   }
 
@@ -180,20 +211,24 @@ export class Ensemble {
   }
 
   private async collectRuns(client: Client) {
-    const { cloud, routines, runsCheckedAt } = store.get()
+    const { cloud, routines, runsCheckedAt, deviceId } = store.get()
     const deployed = Object.values(routines).filter((r) => r.deploymentId)
     if (!cloud || !deployed.length) return
-    const { runs, oldestPending } = await finishedRuns(client, deployed, runsCheckedAt)
+    const now = Date.now()
+    const since = Math.max(runsCheckedAt, now - RUNS_WINDOW_MS)
+    const { runs, oldestPending } = await finishedRuns(client, deployed, since, now)
     for (const run of runs) {
       const routine = routines[run.routineId]
-      if (!(await claim(client, cloud.syncStoreId, run.runId))) continue
+      if (!(await claim(client, cloud.syncStoreId, run))) continue
       const seed = `run-${run.runId}`
+      if (run.costUsd > 0) setUsage(cloud.accountId, (u) => addSpend(u, run.costUsd, now, deviceId), emptyUsage())
+      if (run.sessionId) for (const output of await sessionOutputs(client, run.sessionId, this.knownOutputs())) addOutput(output)
       if (run.error) appendMessage({ id: `msg-${seed}`, threadId: routine.threadId, role: 'event', kind: 'error', text: `${routine.title}: ${run.error}` })
       else this.runner.deliverRoutine({ routineId: routine.id, threadId: routine.threadId, seed }, run.text)
       patchRoutine(routine.id, { lastRunAt: run.createdAt })
     }
-    const latest = runs.at(-1)?.createdAt ?? runsCheckedAt
-    store.set({ runsCheckedAt: oldestPending !== null ? oldestPending - 1 : Math.max(runsCheckedAt, latest) })
+    const latest = runs.at(-1)?.createdAt ?? since
+    store.set({ runsCheckedAt: oldestPending !== null ? oldestPending - 1 : Math.max(since, latest) })
   }
 
   async probeLimits(): Promise<void> {
@@ -205,7 +240,7 @@ export class Ensemble {
       const secret = a.existingLogin ? null : await this.platform.secrets.get(a.id)
       if (!a.existingLogin && !secret) continue
       const snapshot = await local.probe('subscription', secret).catch(() => null)
-      if (snapshot) setUsage(a.id, (u) => applyUsageSnapshot(u, snapshot, Date.now()), emptyUsage(Date.now()))
+      if (snapshot) setUsage(a.id, (u) => applyUsageSnapshot(u, snapshot, Date.now()), emptyUsage())
     }
   }
 
@@ -216,9 +251,13 @@ export class Ensemble {
   }
 
   async saveSecret(accountId: string, value: string): Promise<void> {
-    await this.platform.secrets.set(accountId, value.trim())
+    const secret = value.trim()
+    await this.platform.secrets.set(accountId, secret)
     store.set((s) => ({ secrets: { ...s.secrets, [accountId]: true } }))
-    setUsage(accountId, (u) => ({ ...u, error: null }), emptyUsage(Date.now()))
+    setUsage(accountId, (u) => ({ ...u, error: null }), emptyUsage())
+    const print = await fingerprint(secret)
+    const account = store.get().accounts.find((a) => a.id === accountId)
+    if (account && account.fingerprint !== print) upsertAccount({ ...account, fingerprint: print })
   }
 
   async refreshConnectors(): Promise<void> {

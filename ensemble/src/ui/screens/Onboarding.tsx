@@ -63,7 +63,7 @@ function Accounts({ onNext }: { onNext: () => void }) {
 
   const addLocalLogin = async () => {
     if (status?.state !== 'ready') await local?.install().catch((e: unknown) => ui.toast(e instanceof Error ? e.message : String(e)))
-    const account: Account = { id: uid('acc'), name: t('accounts.defaultSubName'), kind: 'subscription', enabled: true, order: accounts.length, share: 50, weeklyReservePct: 10, dailyBudgetUsd: null, monthlyBudgetUsd: null, existingLogin: true, updatedAt: 0 }
+    const account: Account = { id: uid('acc'), name: t('accounts.defaultSubName'), kind: 'subscription', enabled: true, order: accounts.length, share: 50, weeklyReservePct: 10, dailyBudgetUsd: null, monthlyBudgetUsd: null, existingLogin: true, createdAt: Date.now(), updatedAt: 0 }
     upsertAccount(account)
   }
 
@@ -112,8 +112,9 @@ function You() {
 
   const finish = async () => {
     setBusy(true)
-    patchSettings({ name: name.trim() })
     if (cloud && apiAccount) await app.setupCloud(apiAccount.id).catch((e: unknown) => ui.toast(e instanceof Error ? e.message : String(e)))
+    if (useEnsemble.getState().settings.onboarded) return
+    patchSettings({ name: name.trim() })
     app.finishOnboarding()
     const brief = useEnsemble.getState().routines.brief
     if (brief?.schedule.type === 'daily') patchRoutine('brief', { schedule: { ...brief.schedule, time: briefAt } })

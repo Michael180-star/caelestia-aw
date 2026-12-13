@@ -13,7 +13,7 @@ import { ui } from '../state'
 const CONSOLE_URL = 'https://console.anthropic.com/settings/keys'
 
 function blankAccount(kind: AccountKind, order: number, name: string): Account {
-  return { id: uid('acc'), name, kind, enabled: true, order, share: 50, weeklyReservePct: 10, dailyBudgetUsd: null, monthlyBudgetUsd: null, existingLogin: false, updatedAt: 0 }
+  return { id: uid('acc'), name, kind, enabled: true, order, share: 50, weeklyReservePct: 10, dailyBudgetUsd: null, monthlyBudgetUsd: null, existingLogin: false, createdAt: Date.now(), updatedAt: 0 }
 }
 
 const budget = (value: string) => (value.trim() === '' ? null : Math.max(0, Number(value.replace(',', '.')) || 0))

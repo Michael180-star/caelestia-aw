@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { ChevronUp, Cloud, Plus, RefreshCw } from 'lucide-react'
 import { availability } from '../../core/accounts'
+import { spentThisMonth, spentToday } from '../../core/limits'
 import { patchSettings, upsertAccount } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
 import type { Account, AccountUsage, Availability, Distribution } from '../../core/types'
@@ -141,8 +142,9 @@ function SubscriptionMeters({ account, usage, now }: { account: Account; usage?:
 function ApiMeters({ account, usage }: { account: Account; usage?: AccountUsage }) {
   const t = useT()
   const lang = useEnsemble((s) => s.settings.language)
-  const day = usage?.dayUsd ?? 0
-  const month = usage?.monthUsd ?? 0
+  const now = useNow()
+  const day = spentToday(usage, now)
+  const month = spentThisMonth(usage, now)
   const of = (spent: number, budget: number | null) => (budget === null ? usd(spent, lang) : `${usd(spent, lang)} / ${usd(budget, lang)}`)
   return (
     <span className="meters">

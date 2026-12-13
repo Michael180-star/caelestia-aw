@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+import { finishedRuns, syncDeployment } from './routines'
+import { cloudClient } from './client'
+import { FakeAnthropic } from './fakeServer'
+import { defaultSettings } from '../defaults'
+import type { Routine } from '../types'
+
+const ids = { accountId: 'home', agentId: 'agent_1', environmentId: 'env_1', memoryStoreId: 'mem_1', syncStoreId: 'sync_1' }
+const settings = { ...defaultSettings('de'), onboarded: true }
+const now = new Date('2026-12-11T10:00:00Z').getTime()
+const HOUR = 3_600_000
+
+function routine(over: Partial<Routine> = {}): Routine {
+  return { id: 'r1', title: 'Wochenbericht', prompt: 'Fass die Woche zusammen', schedule: { type: 'daily', time: '09:00', days: [1] }, runOn: 'cloud', enabled: true, threadId: 'main', lastRunAt: null, createdAt: now, updatedAt: now, ...over }
+}
+
+const missing = () => new Response(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'gone' } }), { status: 404, headers: { 'content-type': 'application/json' } })
+
+describe('cloud routines', () => {
+  it('a deployment that was deleted on the server is created again', async () => {
+    const api = new FakeAnthropic()
+      .on('POST', '/v1/deployments/:id', missing)
+      .on('POST', '/v1/deployments', () => ({ id: 'dep_new' }))
+      .on('GET', '/v1/deployments/:id', () => ({ id: 'dep_new', status: 'active' }))
+    const change = await syncDeployment(cloudClient('sk', api.fetch), ids, routine({ deploymentId: 'dep_gone' }), settings)
+    expect(change).toMatchObject({ routineId: 'r1', deploymentId: 'dep_new' })
+  })
+
+  it('a run that hangs for hours no longer holds back the newer ones', async () => {
+    const run = (id: string, age: number) => ({ id, deployment_id: 'dep_1', session_id: `sesn_${id}`, created_at: new Date(now - age).toISOString(), error: null })
+    const api = new FakeAnthropic()
+      .on('GET', '/v1/deployment_runs', () => ({ data: [run('old', 8 * HOUR), run('new', HOUR)], next_page: null }))
+      .on('GET', '/v1/sessions/:id', () => ({ status: 'running' }))
+    const { runs, oldestPending } = await finishedRuns(cloudClient('sk', api.fetch), [routine({ deploymentId: 'dep_1' })], now - 10 * HOUR, now)
+    expect(runs).toEqual([])
+    expect(oldestPending).toBe(now - HOUR)
+  })
+})

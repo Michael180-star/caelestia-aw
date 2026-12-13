@@ -3,6 +3,7 @@ import type { BetaManagedAgentsAgentToolset20260401Params } from '@anthropic-ai/
 import type { Client } from './client'
 import { systemPrompt } from '../prompts'
 import { jsonSchema, TOOL_SPECS } from '../tools'
+import { fingerprint } from '../ids'
 
 export const MEMORY_STORE = 'ensemble-gedaechtnis'
 export const SYNC_STORE = 'ensemble-sync'
@@ -47,11 +48,7 @@ export function agentConfig(settings: Settings) {
   }
 }
 
-export async function configHash(value: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify(value))
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  return Array.from(new Uint8Array(digest).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('')
-}
+export const configHash = (value: unknown): Promise<string> => fingerprint(JSON.stringify(value))
 
 export async function ensureCloud(client: Client, accountId: string, settings: Settings, existing: CloudIds | null): Promise<CloudIds> {
   const known = existing?.accountId === accountId ? existing : null

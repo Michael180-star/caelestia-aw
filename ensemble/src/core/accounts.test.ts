@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { availability, pickAccount, type PickOptions } from './accounts'
-import { account, usage } from './testkit'
+import { account, spend, usage } from './testkit'
 
 const now = new Date('2026-12-11T10:00:00').getTime()
 const hour = 3_600_000
@@ -39,14 +39,14 @@ describe('availability', () => {
 
   it('api daily budget blocks until next local midnight', () => {
     const a = account({ id: 'key', kind: 'api', dailyBudgetUsd: 5 })
-    const av = availability(a, usage({ day: '2026-12-11', dayUsd: 5 }), 'cloud', now, true)
+    const av = availability(a, usage({ spend: { pc: spend('2026-12-11', 3), phone: spend('2026-12-11', 2) } }), 'cloud', now, true)
     expect(av).toEqual({ ok: false, reason: 'daily-budget', until: new Date('2026-12-12T00:00:00').getTime() })
-    expect(availability(a, usage({ day: '2026-12-10', dayUsd: 50 }), 'cloud', now, true).ok).toBe(true)
+    expect(availability(a, usage({ spend: { pc: spend('2026-12-10', 50) } }), 'cloud', now, true).ok).toBe(true)
   })
 
   it('monthly budget blocks until first of next month', () => {
     const a = account({ id: 'key', kind: 'api', monthlyBudgetUsd: 40 })
-    const av = availability(a, usage({ month: '2026-12', monthUsd: 41 }), 'cloud', now, true)
+    const av = availability(a, usage({ spend: { pc: { ...spend('2026-12-01', 0), monthUsd: 41 } } }), 'cloud', now, true)
     expect(av).toEqual({ ok: false, reason: 'monthly-budget', until: new Date('2027-01-01T00:00:00').getTime() })
   })
 
@@ -90,7 +90,7 @@ describe('pickAccount', () => {
     const u = {
       pro: usage({ blockedUntil: now + 3 * hour }),
       max: usage({ weekly: { utilization: 95, resetsAt: now + 2 * hour } }),
-      key: usage({ day: '2026-12-11', dayUsd: 2 }),
+      key: usage({ spend: { pc: spend('2026-12-11', 2) } }),
     }
     expect(pickAccount(accounts, u, opts())).toEqual({ waitUntil: now + 2 * hour })
   })

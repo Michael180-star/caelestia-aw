@@ -26,6 +26,7 @@ export interface PersistedState {
 export interface SyncedRef {
   id: string
   sha: string
+  base?: string
 }
 
 export interface LiveRun {

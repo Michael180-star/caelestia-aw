@@ -1,4 +1,4 @@
-import type { AccountUsage, LimitWindow, RateLimitInfo, UsageSnapshot, UsageWindowSnapshot } from './types'
+import type { AccountUsage, LimitWindow, RateLimitInfo, Spend, UsageSnapshot, UsageWindowSnapshot } from './types'
 import { dayKey, monthKey } from './time'
 
 export interface RawRateLimit {
@@ -8,8 +8,8 @@ export interface RawRateLimit {
   resetsAt?: number
 }
 
-export function emptyUsage(now: number): AccountUsage {
-  return { fiveHour: null, weekly: null, blockedUntil: null, day: dayKey(now), dayUsd: 0, month: monthKey(now), monthUsd: 0, checkedAt: null, error: null }
+export function emptyUsage(): AccountUsage {
+  return { fiveHour: null, weekly: null, blockedUntil: null, spend: {}, checkedAt: null, error: null }
 }
 
 export function normalizeRateLimit(raw: RawRateLimit): RateLimitInfo {
@@ -56,14 +56,25 @@ export function applyUsageSnapshot(u: AccountUsage, s: UsageSnapshot, now: numbe
   return { ...u, fiveHour: fiveHour ?? u.fiveHour, weekly: weekly ?? u.weekly, blockedUntil, checkedAt: now, error: null }
 }
 
-export function addSpend(u: AccountUsage, usd: number, now: number): AccountUsage {
+export function addSpend(u: AccountUsage, usd: number, now: number, device: string): AccountUsage {
   const day = dayKey(now)
   const month = monthKey(now)
-  return {
-    ...u,
+  const mine: Spend | undefined = u.spend[device]
+  const next: Spend = {
     day,
     month,
-    dayUsd: (u.day === day ? u.dayUsd : 0) + usd,
-    monthUsd: (u.month === month ? u.monthUsd : 0) + usd,
+    dayUsd: (mine?.day === day ? mine.dayUsd : 0) + usd,
+    monthUsd: (mine?.month === month ? mine.monthUsd : 0) + usd,
   }
+  return { ...u, spend: { ...u.spend, [device]: next } }
+}
+
+export function spentToday(u: AccountUsage | undefined, now: number): number {
+  const day = dayKey(now)
+  return Object.values(u?.spend ?? {}).reduce((sum, s) => sum + (s.day === day ? s.dayUsd : 0), 0)
+}
+
+export function spentThisMonth(u: AccountUsage | undefined, now: number): number {
+  const month = monthKey(now)
+  return Object.values(u?.spend ?? {}).reduce((sum, s) => sum + (s.month === month ? s.monthUsd : 0), 0)
 }

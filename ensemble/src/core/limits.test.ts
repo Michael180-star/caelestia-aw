@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addSpend, applyRateLimit, applyUsageSnapshot, emptyUsage, normalizeRateLimit } from './limits'
+import { addSpend, applyRateLimit, applyUsageSnapshot, emptyUsage, normalizeRateLimit, spentThisMonth, spentToday } from './limits'
 
 const now = new Date('2026-12-11T10:00:00').getTime()
 const resetSec = Math.floor((now + 2 * 3_600_000) / 1000)
@@ -20,20 +20,20 @@ describe('limits', () => {
   })
 
   it('rejected five_hour sets blockedUntil', () => {
-    const u = applyRateLimit(emptyUsage(now), normalizeRateLimit({ status: 'rejected', rateLimitType: 'five_hour', resetsAt: resetSec }), now)
+    const u = applyRateLimit(emptyUsage(), normalizeRateLimit({ status: 'rejected', rateLimitType: 'five_hour', resetsAt: resetSec }), now)
     expect(u.blockedUntil).toBe(resetSec * 1000)
     expect(u.fiveHour).toEqual({ utilization: 100, resetsAt: resetSec * 1000 })
   })
 
   it('rejected weekly sets weekly utilization to 100 without a five-hour block', () => {
-    const u = applyRateLimit(emptyUsage(now), normalizeRateLimit({ status: 'rejected', rateLimitType: 'seven_day', resetsAt: resetSec }), now)
+    const u = applyRateLimit(emptyUsage(), normalizeRateLimit({ status: 'rejected', rateLimitType: 'seven_day', resetsAt: resetSec }), now)
     expect(u.weekly).toEqual({ utilization: 100, resetsAt: resetSec * 1000 })
     expect(u.blockedUntil).toBeNull()
   })
 
   it('usage snapshot keeps percent and takes the highest weekly window', () => {
     const u = applyUsageSnapshot(
-      emptyUsage(now),
+      emptyUsage(),
       {
         five_hour: { utilization: 40, resets_at: '2026-12-11T12:00:00Z' },
         seven_day: { utilization: 55, resets_at: '2026-12-14T08:00:00Z' },
@@ -47,18 +47,21 @@ describe('limits', () => {
   })
 
   it('snapshot below the five-hour limit clears a block', () => {
-    const blocked = { ...emptyUsage(now), blockedUntil: now + 60_000 }
+    const blocked = { ...emptyUsage(), blockedUntil: now + 60_000 }
     expect(applyUsageSnapshot(blocked, { five_hour: { utilization: 10, resets_at: null } }, now).blockedUntil).toBeNull()
   })
 
-  it('addSpend rolls over day and month', () => {
-    let u = addSpend(emptyUsage(now), 1.5, now)
-    u = addSpend(u, 1, now)
-    expect([u.dayUsd, u.monthUsd]).toEqual([2.5, 2.5])
+  it('addSpend rolls over day and month per device and totals add up across devices', () => {
+    let u = addSpend(emptyUsage(), 1.5, now, 'pc')
+    u = addSpend(u, 1, now, 'pc')
+    u = addSpend(u, 0.5, now, 'phone')
+    expect([spentToday(u, now), spentThisMonth(u, now)]).toEqual([3, 3])
     const tomorrow = new Date('2026-12-12T09:00:00').getTime()
-    u = addSpend(u, 1, tomorrow)
-    expect([u.day, u.dayUsd, u.monthUsd]).toEqual(['2026-12-12', 1, 3.5])
+    u = addSpend(u, 1, tomorrow, 'pc')
+    expect(u.spend.pc).toEqual({ day: '2026-12-12', dayUsd: 1, month: '2026-12', monthUsd: 3.5 })
+    expect([spentToday(u, tomorrow), spentThisMonth(u, tomorrow)]).toEqual([1, 4])
     const january = new Date('2027-01-01T09:00:00').getTime()
-    expect(addSpend(u, 2, january)).toMatchObject({ dayUsd: 2, monthUsd: 2, month: '2027-01' })
+    expect(addSpend(u, 2, january, 'pc').spend.pc).toEqual({ day: '2027-01-01', dayUsd: 2, month: '2027-01', monthUsd: 2 })
+    expect(spentThisMonth(u, january)).toBe(0)
   })
 })

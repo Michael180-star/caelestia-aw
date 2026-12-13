@@ -1,13 +1,23 @@
-import type { AccountUsage, LimitWindow } from '../types'
+import type { AccountUsage, LimitWindow, Spend, Task } from '../types'
 
 export interface Versioned {
   id: string
   updatedAt: number
+  deletedAt?: number
 }
 
-function newer<T extends Versioned>(a: T, b: T): T {
-  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b
-  return JSON.stringify(a) >= JSON.stringify(b) ? a : b
+export function newer<T extends Versioned>(a: T, b: T): T {
+  const win = a.updatedAt !== b.updatedAt ? (a.updatedAt > b.updatedAt ? a : b) : JSON.stringify(a) >= JSON.stringify(b) ? a : b
+  const deletedAt = Math.max(a.deletedAt ?? 0, b.deletedAt ?? 0)
+  return deletedAt && win.deletedAt !== deletedAt ? { ...win, deletedAt } : win
+}
+
+export function mergeTask(a: Task, b: Task): Task {
+  const win = newer(a, b)
+  const startedAt = Math.max(a.startedAt ?? 0, b.startedAt ?? 0)
+  const cancelledAt = Math.max(a.cancelledAt ?? 0, b.cancelledAt ?? 0)
+  if (!cancelledAt || cancelledAt <= startedAt || win.status === 'cancelled') return win
+  return { ...win, status: 'cancelled', cancelledAt, finishedAt: win.finishedAt ?? cancelledAt }
 }
 
 export function mergeRecords<T extends Versioned>(local: T[], remote: T[]): T[] {
@@ -20,11 +30,11 @@ export function mergeRecords<T extends Versioned>(local: T[], remote: T[]): T[] 
   return [...out.values()]
 }
 
-export function mergeById<T extends Versioned>(local: Record<string, T>, remote: T[]): Record<string, T> {
+export function mergeById<T extends Versioned>(local: Record<string, T>, remote: T[], pick: (a: T, b: T) => T = newer): Record<string, T> {
   const next = { ...local }
   for (const r of remote) {
     const l = next[r.id]
-    next[r.id] = l ? newer(l, r) : r
+    next[r.id] = l ? pick(l, r) : r
   }
   return next
 }
@@ -34,27 +44,35 @@ function laterWindow(a: LimitWindow | null, b: LimitWindow | null, aNewer: boole
   return aNewer ? a : b
 }
 
+function mergeSpend(a: Spend, b: Spend): Spend {
+  const day = a.day === b.day ? { day: a.day, dayUsd: Math.max(a.dayUsd, b.dayUsd) } : a.day > b.day ? { day: a.day, dayUsd: a.dayUsd } : { day: b.day, dayUsd: b.dayUsd }
+  const month = a.month === b.month ? { month: a.month, monthUsd: Math.max(a.monthUsd, b.monthUsd) } : a.month > b.month ? { month: a.month, monthUsd: a.monthUsd } : { month: b.month, monthUsd: b.monthUsd }
+  return { ...day, ...month }
+}
+
 export function mergeUsage(local: AccountUsage | undefined, remote: AccountUsage): AccountUsage {
   if (!local) return remote
   const localNewer = (local.checkedAt ?? 0) >= (remote.checkedAt ?? 0)
-  const pick = <K extends 'day' | 'month'>(key: K, amount: 'dayUsd' | 'monthUsd') => {
-    if (local[key] === remote[key]) return { [key]: local[key], [amount]: Math.max(local[amount], remote[amount]) }
-    return local[key] > remote[key] ? { [key]: local[key], [amount]: local[amount] } : { [key]: remote[key], [amount]: remote[amount] }
-  }
+  const spend = { ...remote.spend }
+  for (const [device, s] of Object.entries(local.spend)) spend[device] = spend[device] ? mergeSpend(s, spend[device]) : s
   return {
     ...(localNewer ? local : remote),
     fiveHour: laterWindow(local.fiveHour, remote.fiveHour, localNewer),
     weekly: laterWindow(local.weekly, remote.weekly, localNewer),
     blockedUntil: Math.max(local.blockedUntil ?? 0, remote.blockedUntil ?? 0) || null,
-    ...pick('day', 'dayUsd'),
-    ...pick('month', 'monthUsd'),
-  } as AccountUsage
+    spend,
+  }
 }
 
-export function mergeLines(local: string, remote: string): string {
-  const remoteLines = remote.split('\n')
-  const known = new Set(remoteLines.map((l) => l.trim()).filter(Boolean))
-  const added = local.split('\n').filter((l) => l.trim() && !known.has(l.trim()))
-  if (!added.length) return remote
-  return [remote.replace(/\n+$/, ''), ...added].join('\n') + '\n'
+const lines = (text: string) => new Set(text.split('\n').map((l) => l.trim()).filter(Boolean))
+
+export function mergeLines(local: string, remote: string, base?: string): string {
+  const inRemote = lines(remote)
+  const inBase = lines(base ?? '')
+  const inLocal = lines(local)
+  const kept = remote.split('\n').filter((l) => !inBase.has(l.trim()) || inLocal.has(l.trim()))
+  const added = local.split('\n').filter((l) => l.trim() && !inRemote.has(l.trim()) && !inBase.has(l.trim()))
+  if (!added.length && kept.length === remote.split('\n').length) return remote
+  const out = [kept.join('\n').replace(/\n+$/, ''), ...added].filter(Boolean).join('\n')
+  return out ? `${out}\n` : ''
 }

@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import type { CloudIds, OutputKind, RunEvent, Settings, ToolCall } from '../types'
+import type { CloudIds, Output, OutputKind, RunEvent, Settings, ToolCall } from '../types'
 import { SessionGone, type EngineAdapter, type EngineRun, type EngineStart } from '../runner'
 import { cloudClient, isAuthError, type Client } from './client'
 import { customTools, sessionResources, toolset } from './setup'
@@ -31,6 +31,13 @@ const KIND_BY_EXT: Record<string, OutputKind> = {
 
 export function outputKind(name: string): OutputKind {
   return KIND_BY_EXT[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'other'
+}
+
+export async function sessionOutputs(client: Client, sessionId: string, known: Set<string>, taskId?: string): Promise<Omit<Output, 'id' | 'createdAt' | 'updatedAt'>[]> {
+  const files = await client.beta.files.list({ scope_id: sessionId, betas: [...BETA_FILES] }).catch(() => null)
+  return (files?.data ?? [])
+    .filter((f) => f.downloadable && !known.has(f.id))
+    .map((f) => ({ name: f.filename, kind: outputKind(f.filename), where: { type: 'cloud', fileId: f.id, sessionId }, taskId }))
 }
 
 function userMessage(text: string) {
@@ -144,12 +151,7 @@ export class CloudEngine implements EngineAdapter {
     }
 
     const collectOutputs = async () => {
-      const known = this.deps.knownOutputs()
-      const files = await client.beta.files.list({ scope_id: id, betas: [...BETA_FILES] }).catch(() => null)
-      for (const f of files?.data ?? []) {
-        if (!f.downloadable || known.has(f.id)) continue
-        emit({ type: 'output', output: { name: f.filename, kind: outputKind(f.filename), where: { type: 'cloud', fileId: f.id, sessionId: id }, taskId: req.taskId } })
-      }
+      for (const output of await sessionOutputs(client, id, this.deps.knownOutputs(), req.taskId)) emit({ type: 'output', output })
     }
 
     const handle = async (e: CloudEvent) => {

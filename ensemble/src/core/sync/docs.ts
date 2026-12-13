@@ -1,7 +1,7 @@
 import type { State } from '../store'
 import type { Account, AccountUsage, Device, Job, Message, Output, Routine, Settings, Task, Thread } from '../types'
 import { dayKey } from '../time'
-import { mergeById, mergeLines, mergeRecords, mergeUsage } from './merge'
+import { mergeById, mergeLines, mergeRecords, mergeTask, mergeUsage } from './merge'
 
 export const MEMORY_PREFIX = 'memory:'
 
@@ -84,7 +84,7 @@ export function applyDoc(path: string, content: string, s: State): Partial<State
     const docPath = path.slice(MEMORY_PREFIX.length)
     const local = s.memory[docPath]
     const dirty = s.dirty.includes(path)
-    const merged = local && dirty ? mergeLines(local.content, content) : content
+    const merged = local && dirty ? mergeLines(local.content, content, s.synced[path]?.base) : content
     return { memory: { ...s.memory, [docPath]: { path: docPath, content: merged, updatedAt: Date.now() } } }
   }
   const data = JSON.parse(content) as unknown
@@ -99,11 +99,12 @@ export function applyDoc(path: string, content: string, s: State): Partial<State
   }
   if (path === paths.settings) {
     const remote = data as SharedSettings
-    return remote.updatedAt > s.settings.updatedAt ? { settings: { ...s.settings, ...remote } } : {}
+    const joining = remote.onboarded && !s.settings.onboarded
+    return joining || remote.updatedAt > s.settings.updatedAt ? { settings: { ...s.settings, ...remote } } : {}
   }
   const kind = path.split('/')[1]
   if (kind === 'messages') return { messages: mergeById(s.messages, data as Message[]) }
-  if (kind === 'tasks') return { tasks: mergeById(s.tasks, [data as Task]) }
+  if (kind === 'tasks') return { tasks: mergeById(s.tasks, [data as Task], mergeTask) }
   if (kind === 'devices') {
     const device = data as Device
     return device.id === s.deviceId ? {} : { devices: { ...s.devices, [device.id]: device } }

@@ -30,11 +30,22 @@ export function persistChanges(db: UseStore = createStore('ensemble', 'kv'), del
   const unsubscribe = store.subscribe(() => {
     if (!timer) timer = setTimeout(flush, delay)
   })
+  const now = () => {
+    if (timer) clearTimeout(timer)
+    flush()
+  }
+  const hidden = () => document.visibilityState === 'hidden' && now()
+  const page = typeof document !== 'undefined'
+  if (page) {
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', now)
+  }
   return () => {
     unsubscribe()
-    if (timer) {
-      clearTimeout(timer)
-      flush()
+    if (page) {
+      document.removeEventListener('visibilitychange', hidden)
+      window.removeEventListener('pagehide', now)
     }
+    if (timer) now()
   }
 }

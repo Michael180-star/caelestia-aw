@@ -510,13 +510,13 @@ export class Runner {
         break
       case 'cost':
         if (job.taskId) patchTask(job.taskId, (t) => ({ costUsd: t.costUsd + e.usd }))
-        if (entry.account.kind === 'api') setUsage(entry.account.id, (u) => addSpend(u, e.usd, now), emptyUsage(now))
+        if (entry.account.kind === 'api') setUsage(entry.account.id, (u) => addSpend(u, e.usd, now, store.get().deviceId), emptyUsage())
         break
       case 'rate-limit':
-        setUsage(entry.account.id, (u) => applyRateLimit(u, e.info, now), emptyUsage(now))
+        setUsage(entry.account.id, (u) => applyRateLimit(u, e.info, now), emptyUsage())
         break
       case 'limit-hit':
-        setUsage(entry.account.id, (u) => ({ ...u, blockedUntil: e.resetsAt ?? now + 15 * 60_000, checkedAt: now }), emptyUsage(now))
+        setUsage(entry.account.id, (u) => ({ ...u, blockedUntil: e.resetsAt ?? now + 15 * 60_000, checkedAt: now }), emptyUsage())
         this.requeue(jobId)
         break
       case 'done':
@@ -527,7 +527,7 @@ export class Runner {
           this.fail(jobId, e.message)
           break
         }
-        setUsage(entry.account.id, (u) => ({ ...u, error: e.account!, checkedAt: now }), emptyUsage(now))
+        setUsage(entry.account.id, (u) => ({ ...u, error: e.account!, checkedAt: now }), emptyUsage())
         this.requeue(jobId)
         break
     }

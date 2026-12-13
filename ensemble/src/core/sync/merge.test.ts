@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { applyDoc, buildDoc, paths } from './docs'
-import { mergeLines, mergeRecords, mergeUsage } from './merge'
+import { mergeLines, mergeRecords, mergeTask, mergeUsage } from './merge'
 import { initialState } from '../store'
 import type { Message, Task } from '../types'
 import { usage } from '../testkit'
+import { spentToday } from '../limits'
 
 const at = new Date('2026-12-11T09:00:00').getTime()
 const msg = (id: string, text: string, updatedAt = at): Message => ({ id, threadId: 'main', role: 'user', text, createdAt: at, updatedAt })
@@ -37,13 +38,55 @@ describe('merge', () => {
     expect(mergeRecords([a], [b])).toEqual(mergeRecords([b], [a]))
   })
 
-  it('usage keeps the higher spend of the same day', () => {
-    const merged = mergeUsage(usage({ day: '2026-12-11', dayUsd: 2, month: '2026-12', monthUsd: 9 }), usage({ day: '2026-12-11', dayUsd: 3, month: '2026-12', monthUsd: 8 }))
-    expect([merged.dayUsd, merged.monthUsd]).toEqual([3, 9])
+  it('usage keeps the latest spend of each device and adds the devices up', () => {
+    const pc = usage({ spend: { pc: { day: '2026-12-11', dayUsd: 2, month: '2026-12', monthUsd: 9 }, phone: { day: '2026-12-10', dayUsd: 1, month: '2026-12', monthUsd: 1 } } })
+    const phone = usage({ spend: { pc: { day: '2026-12-11', dayUsd: 1, month: '2026-12', monthUsd: 8 }, phone: { day: '2026-12-11', dayUsd: 3, month: '2026-12', monthUsd: 4 } } })
+    const merged = mergeUsage(pc, phone)
+    expect(merged.spend).toEqual({ pc: { day: '2026-12-11', dayUsd: 2, month: '2026-12', monthUsd: 9 }, phone: { day: '2026-12-11', dayUsd: 3, month: '2026-12', monthUsd: 4 } })
+    expect(spentToday(merged, at)).toBe(5)
   })
 
   it('memory lines from both sides survive', () => {
     expect(mergeLines('- a\n- c\n', '- a\n- b\n')).toBe('- a\n- b\n- c\n')
     expect(mergeLines('- a\n', '- a\n- b\n')).toBe('- a\n- b\n')
+  })
+
+  it('a line forgotten on one side stays forgotten when the other side changed too', () => {
+    expect(mergeLines('- a\n- b\n- c\n', '- a\n', '- a\n- b\n')).toBe('- a\n- c\n')
+    expect(mergeLines('- a\n', '- a\n- b\n- d\n', '- a\n- b\n')).toBe('- a\n- d\n')
+  })
+
+  it('a delete survives a later edit from another device', () => {
+    const r = { id: 'r1', updatedAt: at, title: 'x' }
+    expect(mergeRecords([{ ...r, deletedAt: at + 1, updatedAt: at + 1 }], [{ ...r, title: 'y', updatedAt: at + 5 }])[0]).toMatchObject({ title: 'y', deletedAt: at + 1 })
+  })
+
+  it('a cancel from one device wins over progress from the device running the task', () => {
+    const base: Task = { id: 't1', title: 'x', goal: 'x', status: 'running', threadId: 'main', createdAt: at, updatedAt: at, costUsd: 0, steps: [], startedAt: at }
+    const cancelled = { ...base, status: 'cancelled' as const, cancelledAt: at + 2, updatedAt: at + 2 }
+    const progress = { ...base, costUsd: 0.4, updatedAt: at + 7 }
+    expect(mergeTask(progress, cancelled)).toMatchObject({ status: 'cancelled', costUsd: 0.4, cancelledAt: at + 2 })
+    const restarted = { ...cancelled, status: 'queued' as const, startedAt: at + 9, updatedAt: at + 9 }
+    expect(mergeTask(restarted, cancelled).status).toBe('queued')
+  })
+
+  it('a device that is not set up yet takes over the settings of one that is', () => {
+    const fresh = initialState()
+    const local = { ...fresh, settings: { ...fresh.settings, name: '', onboarded: false, updatedAt: at + 50 } }
+    const remote = buildDoc(paths.settings, { ...fresh, settings: { ...fresh.settings, name: 'Alex', onboarded: true, updatedAt: at } })!
+    expect(applyDoc(paths.settings, remote, local).settings).toMatchObject({ name: 'Alex', onboarded: true })
+    const setUp = { ...local, settings: { ...local.settings, onboarded: true } }
+    expect(applyDoc(paths.settings, remote, setUp)).toEqual({})
+  })
+
+  it('a memory doc changed on both sides merges against the last synced version', () => {
+    const path = 'memory:/vorlieben.md'
+    const s = {
+      ...initialState(),
+      memory: { '/vorlieben.md': { path: '/vorlieben.md', content: '- Jazz\n- Kaffee schwarz\n- Bergsteigen\n', updatedAt: at } },
+      synced: { [path]: { id: 'm1', sha: 'x', base: '- Jazz\n- Kaffee schwarz\n' } },
+      dirty: [path],
+    }
+    expect(applyDoc(path, '- Jazz\n', s).memory!['/vorlieben.md'].content).toBe('- Jazz\n- Bergsteigen\n')
   })
 })

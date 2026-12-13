@@ -1,4 +1,4 @@
-import type { Account, AccountUsage } from './types'
+import type { Account, AccountUsage, Spend } from './types'
 
 export function account(over: Partial<Account> & Pick<Account, 'id'>): Account {
   return {
@@ -11,6 +11,7 @@ export function account(over: Partial<Account> & Pick<Account, 'id'>): Account {
     dailyBudgetUsd: null,
     monthlyBudgetUsd: null,
     existingLogin: false,
+    createdAt: 0,
     updatedAt: 0,
     ...over,
   }
@@ -21,12 +22,13 @@ export function usage(over: Partial<AccountUsage> = {}): AccountUsage {
     fiveHour: null,
     weekly: null,
     blockedUntil: null,
-    day: '',
-    dayUsd: 0,
-    month: '',
-    monthUsd: 0,
+    spend: {},
     checkedAt: null,
     error: null,
     ...over,
   }
+}
+
+export function spend(day: string, usd: number): Spend {
+  return { day, dayUsd: usd, month: day.slice(0, 7), monthUsd: usd }
 }
