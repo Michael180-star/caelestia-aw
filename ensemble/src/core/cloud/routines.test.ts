@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { finishedRuns, syncDeployment } from './routines'
-import { cloudClient } from './client'
+import { claim, cloudClient } from './client'
 import { FakeAnthropic } from './fakeServer'
 import { defaultSettings } from '../defaults'
 import type { Routine } from '../types'
@@ -34,5 +34,26 @@ describe('cloud routines', () => {
     const { runs, oldestPending } = await finishedRuns(cloudClient('sk', api.fetch), [routine({ deploymentId: 'dep_1' })], now - 10 * HOUR, now)
     expect(runs).toEqual([])
     expect(oldestPending).toBe(now - HOUR)
+  })
+
+  it('a claim is won once and stays with the device that won it', async () => {
+    const docs = new Map<string, { id: string; content: string }>()
+    const api = new FakeAnthropic()
+      .on('POST', '/v1/memory_stores/:id/memories', (body) => {
+        const { path, content } = body as { path: string; content: string }
+        const held = docs.get(path)
+        if (held) return new Response(JSON.stringify({ type: 'error', error: { type: 'conflict_error', message: 'taken', conflicting_memory_id: held.id } }), { status: 409, headers: { 'content-type': 'application/json' } })
+        docs.set(path, { id: `mem_${docs.size + 1}`, content })
+        return { id: docs.get(path)!.id, type: 'memory', path, content_sha256: 'x' }
+      })
+      .on('GET', '/v1/memory_stores/:id/memories/:mid', (_, url) => {
+        const id = url.pathname.split('/').pop()
+        return { id, type: 'memory', path: '/claims/x', content: [...docs.values()].find((d) => d.id === id)!.content, content_sha256: 'x' }
+      })
+    const client = cloudClient('sk', api.fetch)
+    const path = '/claims/2026-12-11/job-j1.json'
+    expect(await claim(client, 'sync_1', path, 'pc')).toBe(true)
+    expect(await claim(client, 'sync_1', path, 'pc')).toBe(true)
+    expect(await claim(client, 'sync_1', path, 'phone')).toBe(false)
   })
 })

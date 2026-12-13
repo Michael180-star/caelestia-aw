@@ -377,4 +377,64 @@ describe('runner continuity', () => {
     runner.tick()
     expect(local.approvals).toEqual([['ap1', true]])
   })
+
+  it('a job relayed from the phone runs on the PC that claims it and is dropped by the PC that does not', async () => {
+    const claims: string[] = []
+    let won = true
+    const { runner, local } = setup({ claim: async (key) => (claims.push(key), won) })
+    const relayed = (id: string) => upsertJob({ id, kind: 'task', threadId: 'main', taskId: createTask({ title: id, goal: 'x' }).id, prompt: '', state: 'pending', waitUntil: null, attempts: 0, origin: 'phone', target: 'pc', createdAt: clock, updatedAt: clock })
+    relayed('j1')
+    runner.tick()
+    await flush()
+    expect(claims).toEqual(['job-j1'])
+    expect(local.starts).toHaveLength(1)
+    expect(store.get().jobs.j1.holder).toBe('pc')
+    won = false
+    relayed('j2')
+    runner.tick()
+    await flush()
+    expect(store.get().jobs.j2).toBeUndefined()
+    expect(local.starts).toHaveLength(1)
+  })
+
+  it('the phone takes back a job no PC picked up, runs it in the cloud and never relays it again', async () => {
+    const cloud = new FakeEngine()
+    const pc = { id: 'pc', name: 'PC', kind: 'desktop' as const, seenAt: clock, freeSubscription: true }
+    store.set({ deviceId: 'phone', accounts: [account({ id: 'home', kind: 'api' })], secrets: { home: true }, cloud: CLOUD, devices: { pc } })
+    const claims: string[] = []
+    const { runner } = setup({ platform: 'android', engines: { cloud }, claim: async (key) => (claims.push(key), true) })
+    runner.send('main', 'Hallo')
+    await flush()
+    const id = Object.keys(store.get().jobs)[0]
+    expect(store.get().jobs[id].target).toBe('pc')
+    at(clock + 60_000)
+    runner.tick()
+    await flush()
+    expect(claims).toEqual([])
+    at(clock + 2 * 60_000)
+    runner.tick()
+    await flush()
+    expect(claims).toEqual([`job-${id}`])
+    expect(cloud.starts).toHaveLength(1)
+    expect(store.get().jobs[id]).toMatchObject({ holder: 'phone', state: 'running' })
+    expect(store.get().jobs[id].target).toBeUndefined()
+    store.set({ devices: { pc: { ...pc, seenAt: clock } } })
+    cloud.emit({ type: 'limit-hit', resetsAt: clock + HOUR })
+    await flush()
+    expect(store.get().jobs[id]).toMatchObject({ state: 'waiting' })
+    expect(store.get().jobs[id].target).toBeUndefined()
+  })
+
+  it('the phone leaves a relayed job alone once a PC holds it', async () => {
+    const cloud = new FakeEngine()
+    store.set({ deviceId: 'phone', accounts: [account({ id: 'home', kind: 'api' })], secrets: { home: true }, cloud: CLOUD, devices: { pc: { id: 'pc', name: 'PC', kind: 'desktop', seenAt: clock, freeSubscription: true } } })
+    const { runner } = setup({ platform: 'android', engines: { cloud }, claim: async () => false })
+    runner.send('main', 'Hallo')
+    await flush()
+    at(clock + 5 * 60_000)
+    runner.tick()
+    await flush()
+    expect(cloud.starts).toHaveLength(0)
+    expect(Object.values(store.get().jobs)[0]).toMatchObject({ target: 'pc', state: 'pending' })
+  })
 })

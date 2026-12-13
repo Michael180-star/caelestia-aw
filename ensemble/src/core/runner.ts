@@ -1,10 +1,11 @@
 import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Engine, Job, JobState, Message, PermissionLevel, RunEvent, Task, ToolCall } from './types'
-import { pickAccount } from './accounts'
+import { pickAccount, usableHere } from './accounts'
 import { addSpend, applyRateLimit, emptyUsage } from './limits'
 import {
   addOutput,
   appendMessage,
   createTask,
+  dropJob,
   finishRelay,
   patchJob,
   patchMessage,
@@ -66,6 +67,7 @@ export interface RunnerDeps {
   notify(kind: NotifyKind, title: string, body: string): void
   text(key: RunnerText, vars?: Record<string, string>): string
   memory(): string
+  claim?(key: string, at: number): Promise<boolean>
   outputDir?: string
   now?: () => number
   maxParallel?: number
@@ -79,7 +81,7 @@ export interface PlanContext {
   usage: Record<string, AccountUsage>
   distribution: Distribution
   now: number
-  hasSecret: (id: string) => boolean
+  usable: (a: Account) => boolean
   recentRuns: Record<string, number>
   engines: Engine[]
   cloudAccountId: string | null
@@ -88,6 +90,7 @@ export interface PlanContext {
 }
 
 const PC_FRESH_MS = 90_000
+const RELAY_PATIENCE_MS = 2 * 60_000
 const RECENT_MS = 7 * 86_400_000
 const OPEN = new Set<JobState>(['pending', 'running', 'waiting'])
 
@@ -104,7 +107,7 @@ export function planExecution(ctx: PlanContext): Plan {
       engine,
       now: ctx.now,
       distribution: ctx.distribution,
-      hasSecret: ctx.hasSecret,
+      usable: ctx.usable,
       recentRuns: ctx.recentRuns,
     })
     if ('account' in pick) return { engine, account: pick.account }
@@ -141,6 +144,8 @@ interface Running {
 export class Runner {
   private running = new Map<string, Running>()
   private reattach = new Set<string>()
+  private claiming = new Set<string>()
+  private yielded = new Set<string>()
   private readonly now: () => number
 
   constructor(private deps: RunnerDeps) {
@@ -221,6 +226,7 @@ export class Runner {
   tick(): void {
     const now = this.now()
     for (const job of Object.values(store.get().jobs)) {
+      if (this.stranded(job, now)) void this.takeBack(job)
       if (!this.ownsJob(job)) continue
       if (this.running.has(job.id)) {
         if (this.abandoned(job)) this.stopJob(job.id)
@@ -250,6 +256,40 @@ export class Runner {
     entry.steered.push(notes)
     entry.run.steer(notes)
     patchJob(jobId, { notes: undefined })
+  }
+
+  private stranded(job: Job, now: number): boolean {
+    const s = store.get()
+    if (!this.deps.claim || this.deps.platform === 'desktop' || this.yielded.has(job.id)) return false
+    return job.target === 'pc' && job.origin === s.deviceId && job.state === 'pending' && now - job.updatedAt > RELAY_PATIENCE_MS && !pcOnline(s.devices, now)
+  }
+
+  private async takeBack(job: Job): Promise<void> {
+    const mine = await this.claim(job)
+    if (mine === false) this.yielded.add(job.id)
+    if (!mine) return
+    patchJob(job.id, { target: undefined, holder: store.get().deviceId })
+    void this.drive(job.id)
+  }
+
+  private async claimRelay(job: Job): Promise<void> {
+    const mine = await this.claim(job)
+    if (mine === false) return dropJob(job.id)
+    if (!mine) return
+    patchJob(job.id, { holder: store.get().deviceId })
+    void this.drive(job.id)
+  }
+
+  private async claim(job: Job): Promise<boolean | null> {
+    if (!this.deps.claim || this.claiming.has(job.id)) return null
+    this.claiming.add(job.id)
+    try {
+      return await this.deps.claim(`job-${job.id}`, job.createdAt)
+    } catch {
+      return null
+    } finally {
+      this.claiming.delete(job.id)
+    }
   }
 
   private ownsJob(job: Job): boolean {
@@ -292,7 +332,7 @@ export class Runner {
     return job
   }
 
-  private context(only?: Engine): PlanContext {
+  private context(only?: Engine, relay = true): PlanContext {
     const s = store.get()
     const now = this.now()
     const recentRuns: Record<string, number> = {}
@@ -302,14 +342,14 @@ export class Runner {
       usage: s.usage,
       distribution: s.settings.distribution,
       now,
-      hasSecret: (id) => s.secrets[id] === true,
+      usable: (a) => usableHere(a, s.secrets, s.deviceId),
       recentRuns,
       engines: (['local', 'cloud'] as Engine[]).filter((e) => {
         const adapter = this.deps.engines[e]
         return (!only || e === only) && adapter !== undefined && adapter.available?.() !== false && (e === 'local' || s.cloud !== null)
       }),
       cloudAccountId: s.cloud?.accountId ?? null,
-      pcOnline: !only && pcOnline(s.devices, now),
+      pcOnline: relay && !only && pcOnline(s.devices, now),
       platform: this.deps.platform,
     }
   }
@@ -317,12 +357,14 @@ export class Runner {
   private async drive(jobId: string): Promise<void> {
     const job = store.get().jobs[jobId]
     if (!job || !OPEN.has(job.state) || this.running.has(jobId)) return
+    const me = store.get().deviceId
+    if (this.deps.claim && job.target === 'pc' && job.origin !== me && job.holder !== me) return this.claimRelay(job)
     if (this.abandoned(job)) return this.settle(job, 'done')
     if (this.running.size >= (this.deps.maxParallel ?? 3)) return
     if (job.kind === 'task' && store.get().settings.pauseAll) return
     const into = job.kind !== 'routine' && this.sibling(job)
     if (into) return this.merge(job, into)
-    const plan = planExecution(this.context(this.reattach.has(jobId) ? 'cloud' : undefined))
+    const plan = planExecution(this.context(this.reattach.has(jobId) ? 'cloud' : undefined, !job.holder))
     if ('relay' in plan) {
       patchJob(jobId, { target: 'pc', state: 'pending' })
       return

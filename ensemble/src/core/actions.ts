@@ -124,7 +124,17 @@ export function removeConnector(id: string): void {
 
 export function upsertJob(job: Job): void {
   const next = { ...job, updatedAt: now() }
-  commit((s) => ({ jobs: { ...s.jobs, [job.id]: next } }), job.target === 'pc' && job.origin === store.get().deviceId ? [paths.relay(job.id)] : [])
+  const s = store.get()
+  const relayed = (j: Job | undefined) => j?.target === 'pc' && j.origin === s.deviceId
+  commit((st) => ({ jobs: { ...st.jobs, [job.id]: next } }), relayed(job) || relayed(s.jobs[job.id]) ? [paths.relay(job.id)] : [])
+}
+
+export function dropJob(id: string): void {
+  store.set((s) => {
+    const jobs = { ...s.jobs }
+    delete jobs[id]
+    return { jobs }
+  })
 }
 
 export function patchJob(id: string, patch: Partial<Job>): Job | null {

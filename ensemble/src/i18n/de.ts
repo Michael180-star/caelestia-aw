@@ -232,6 +232,7 @@ export const de = {
   'accounts.noToken': 'Anmeldung fehlt',
   'accounts.loginNeeded': 'Anmeldung abgelaufen. Bitte neu eintragen.',
   'accounts.pcOnly': 'Nur am PC',
+  'accounts.otherPc': 'Angemeldet auf einem anderen PC',
   'accounts.limit': 'Am Limit',
   'accounts.limitUntil': 'Am Limit bis {when}',
   'accounts.reserve': 'Wochenreserve erreicht',

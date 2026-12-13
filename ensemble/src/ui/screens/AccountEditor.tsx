@@ -117,7 +117,7 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
         </Row>
         {canUseLocalLogin && (
           <Row label={t('accounts.useLocalLogin')} hint={localLogin ? t('accounts.localLoginFound') : t('accounts.localLoginMissing')}>
-            <Toggle on={draft.existingLogin} onChange={(existingLogin) => set({ existingLogin })} />
+            <Toggle on={draft.existingLogin} onChange={(existingLogin) => set({ existingLogin, device: existingLogin ? useEnsemble.getState().deviceId : undefined })} />
           </Row>
         )}
       </div>

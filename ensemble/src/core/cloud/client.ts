@@ -54,6 +54,20 @@ export function memoryApi(client: Client): MemoryApi {
   }
 }
 
+export async function claim(client: Client, storeId: string, path: string, device: string): Promise<boolean> {
+  const memories = client.beta.memoryStores.memories
+  try {
+    await memories.create(storeId, { path, content: JSON.stringify({ device, at: Date.now() }) }, NO_RETRY)
+    return true
+  } catch (e) {
+    if (!(e instanceof Anthropic.APIError && e.status === 409)) throw e
+    const id = findKey(e.error, 'conflicting_memory_id')
+    if (typeof id !== 'string' || !id) return false
+    const held = await memories.retrieve(id, { memory_store_id: storeId })
+    return (JSON.parse(held.content ?? '{}') as { device?: string }).device === device
+  }
+}
+
 export function isAuthError(e: unknown): boolean {
   return e instanceof Anthropic.APIError && (e.status === 401 || e.status === 403)
 }

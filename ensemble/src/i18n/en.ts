@@ -234,6 +234,7 @@ export const en: Record<Key, string> = {
   'accounts.noToken': 'Sign-in missing',
   'accounts.loginNeeded': 'Sign-in expired. Please enter it again.',
   'accounts.pcOnly': 'PC only',
+  'accounts.otherPc': 'Signed in on another PC',
   'accounts.limit': 'At limit',
   'accounts.limitUntil': 'At limit until {when}',
   'accounts.reserve': 'Weekly reserve reached',

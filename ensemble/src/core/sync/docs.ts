@@ -74,7 +74,7 @@ export function buildDoc(path: string, s: State): string | null {
   }
   if (parts[1] === 'relay') {
     const job = s.jobs[parts[2].replace('.json', '')]
-    return job ? json(job) : null
+    return job?.target === 'pc' ? json(job) : null
   }
   return null
 }

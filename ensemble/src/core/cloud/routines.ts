@@ -1,11 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { CloudIds, Routine, Settings } from '../types'
-import { NO_RETRY, type Client } from './client'
+import type { Client } from './client'
 import { configHash, sessionResources } from './setup'
 import { toCron } from '../schedule'
 import { briefPrompt, checkinPrompt } from '../prompts'
 import { mapCloudEvent, newMapState, type CloudEvent } from './events'
-import { claimPath } from '../sync/host'
 
 const cents = (usd: number) => String(Math.max(1, Math.round(usd * 100)))
 
@@ -101,14 +100,4 @@ export async function finishedRuns(client: Client, routines: Routine[], since: n
     runs.push({ runId: run.id, routineId: routine.id, sessionId: run.session_id, createdAt, text: state.text.join('\n\n'), error: null, costUsd })
   }
   return { runs: runs.sort((a, b) => a.createdAt - b.createdAt), oldestPending }
-}
-
-export async function claim(client: Client, syncStoreId: string, run: { runId: string; createdAt: number }): Promise<boolean> {
-  try {
-    await client.beta.memoryStores.memories.create(syncStoreId, { path: claimPath(run.runId, run.createdAt), content: JSON.stringify({ at: Date.now() }) }, NO_RETRY)
-    return true
-  } catch (e) {
-    if (e instanceof Anthropic.APIError && e.status === 409) return false
-    throw e
-  }
 }

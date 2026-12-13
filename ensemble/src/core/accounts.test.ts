@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availability, pickAccount, type PickOptions } from './accounts'
+import { availability, pickAccount, usableHere, type PickOptions } from './accounts'
 import { account, spend, usage } from './testkit'
 
 const now = new Date('2026-12-11T10:00:00').getTime()
@@ -8,7 +8,7 @@ const opts = (over: Partial<PickOptions> = {}): PickOptions => ({
   engine: 'local',
   now,
   distribution: 'subscriptions-first',
-  hasSecret: () => true,
+  usable: () => true,
   recentRuns: {},
   ...over,
 })
@@ -50,8 +50,12 @@ describe('availability', () => {
     expect(av).toEqual({ ok: false, reason: 'monthly-budget', until: new Date('2027-01-01T00:00:00').getTime() })
   })
 
-  it('existingLogin subscription needs no secret', () => {
-    expect(availability(account({ id: 'pc', existingLogin: true }), undefined, 'local', now, false).ok).toBe(true)
+  it('a local login works only on its own PC, everything else needs a secret here', () => {
+    const login = account({ id: 'pc', existingLogin: true, device: 'pc-1' })
+    expect(usableHere(login, {}, 'pc-1')).toBe(true)
+    expect(usableHere(login, { pc: true }, 'pc-2')).toBe(false)
+    expect(availability(login, undefined, 'local', now, false).reason).toBe('elsewhere')
+    expect(usableHere(account({ id: 'tok' }), { tok: true }, 'phone')).toBe(true)
     expect(availability(account({ id: 'tok' }), undefined, 'local', now, false).reason).toBe('no-secret')
   })
 })
@@ -98,6 +102,6 @@ describe('pickAccount', () => {
   it('waitUntil is null when nothing could ever run', () => {
     expect(pickAccount([], {}, opts())).toEqual({ waitUntil: null })
     const accounts = [account({ id: 'off', enabled: false }), account({ id: 'tok', order: 1 })]
-    expect(pickAccount(accounts, {}, opts({ hasSecret: () => false }))).toEqual({ waitUntil: null })
+    expect(pickAccount(accounts, {}, opts({ usable: () => false }))).toEqual({ waitUntil: null })
   })
 })

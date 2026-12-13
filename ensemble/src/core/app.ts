@@ -1,6 +1,6 @@
 import type { Platform } from '../platform/types'
 import { Runner, type NotifyKind, type RunnerText } from './runner'
-import { availability } from './accounts'
+import { availability, usableHere } from './accounts'
 import { addOutput, appendMessage, heartbeat, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
 import type { Output } from './types'
@@ -11,13 +11,13 @@ import { clearPersisted, loadPersisted, persistChanges, snapshot } from './persi
 import { previousRun } from './schedule'
 import { store } from './store'
 import { inQuietHours } from './time'
-import { cloudClient, isAuthError, memoryApi, type Client } from './cloud/client'
+import { claim, cloudClient, isAuthError, memoryApi, type Client } from './cloud/client'
 import { BETA_FILES, CloudEngine, sessionOutputs } from './cloud/engine'
-import { claim, finishedRuns, syncDeployment } from './cloud/routines'
+import { finishedRuns, syncDeployment } from './cloud/routines'
 import { ensureCloud } from './cloud/setup'
 import { LocalEngine } from './local/adapter'
 import { syncStore } from './sync/engine'
-import { memoryBinding, storeHost, syncBinding } from './sync/host'
+import { claimPath, memoryBinding, storeHost, syncBinding } from './sync/host'
 
 const TICK_MS = 30_000
 const SYNC_MS = 20_000
@@ -32,6 +32,7 @@ export class Ensemble {
   private timers: ReturnType<typeof setInterval>[] = []
   private stopPersist: (() => void) | null = null
   private syncing: Promise<void> | null = null
+  private starting = new Set<string>()
   private agentSynced = -1
 
   constructor(
@@ -74,6 +75,7 @@ export class Ensemble {
       notify: (kind, title, body) => this.notify(kind, title, body),
       text: this.text,
       memory: () => renderForPrompt(store.get().memory),
+      claim: (key, at) => this.claim(key, at),
       outputDir: pc ? await pc.outputDir() : undefined,
     })
     store.set({ ready: true })
@@ -104,21 +106,33 @@ export class Ensemble {
 
   tick(): void {
     const now = Date.now()
-    this.runDueRoutines(now)
+    void this.runDueRoutines(now)
     this.beat(now)
     this.runner.tick()
   }
 
-  private runDueRoutines(now: number) {
+  private async runDueRoutines(now: number) {
     const s = store.get()
     if (this.platform.kind !== 'desktop' || s.settings.pauseAll) return
     for (const r of Object.values(s.routines)) {
-      if (!r.enabled || r.deletedAt || (r.runOn === 'cloud' && s.cloud)) continue
+      if (!r.enabled || r.deletedAt || (r.runOn === 'cloud' && s.cloud) || this.starting.has(r.id)) continue
       const due = previousRun(r.schedule, now)
       if (due === null || due <= (r.lastRunAt ?? r.createdAt) || now - due > CATCH_UP_MS) continue
-      this.runner.runRoutine(r.id)
+      this.starting.add(r.id)
+      const mine = await this.claim(`routine-${r.id}-${due}`, due).catch(() => null)
+      this.starting.delete(r.id)
+      if (mine === null) continue
+      if (mine) this.runner.runRoutine(r.id)
+      else patchRoutine(r.id, { lastRunAt: due })
       if (r.schedule.type === 'once') patchRoutine(r.id, { enabled: false })
     }
+  }
+
+  private async claim(key: string, at: number): Promise<boolean> {
+    const { cloud, deviceId } = store.get()
+    const secret = cloud && (await this.platform.secrets.get(cloud.accountId))
+    if (!cloud || !secret) return true
+    return claim(cloudClient(secret, this.platform.fetch), cloud.syncStoreId, claimPath(key, at), deviceId)
   }
 
   private beat(now: number) {
@@ -126,7 +140,7 @@ export class Ensemble {
     const free =
       this.platform.kind === 'desktop' &&
       s.localStatus?.state === 'ready' &&
-      s.accounts.some((a) => a.kind === 'subscription' && !a.deletedAt && availability(a, s.usage[a.id], 'local', now, s.secrets[a.id] === true).ok)
+      s.accounts.some((a) => a.kind === 'subscription' && !a.deletedAt && availability(a, s.usage[a.id], 'local', now, usableHere(a, s.secrets, s.deviceId)).ok)
     heartbeat({ id: s.deviceId, name: this.platform.name, kind: this.platform.kind, seenAt: now, freeSubscription: free })
   }
 
@@ -219,7 +233,7 @@ export class Ensemble {
     const { runs, oldestPending } = await finishedRuns(client, deployed, since, now)
     for (const run of runs) {
       const routine = routines[run.routineId]
-      if (!(await claim(client, cloud.syncStoreId, run))) continue
+      if (!(await claim(client, cloud.syncStoreId, claimPath(run.runId, run.createdAt), deviceId))) continue
       const seed = `run-${run.runId}`
       if (run.costUsd > 0) setUsage(cloud.accountId, (u) => addSpend(u, run.costUsd, now, deviceId), emptyUsage())
       if (run.sessionId) for (const output of await sessionOutputs(client, run.sessionId, this.knownOutputs())) addOutput(output)
@@ -236,7 +250,7 @@ export class Ensemble {
     const s = store.get()
     if (!local || s.localStatus?.state !== 'ready') return
     for (const a of s.accounts) {
-      if (a.kind !== 'subscription' || !a.enabled || a.deletedAt) continue
+      if (a.kind !== 'subscription' || !a.enabled || a.deletedAt || !usableHere(a, s.secrets, s.deviceId)) continue
       const secret = a.existingLogin ? null : await this.platform.secrets.get(a.id)
       if (!a.existingLogin && !secret) continue
       const snapshot = await local.probe('subscription', secret).catch(() => null)

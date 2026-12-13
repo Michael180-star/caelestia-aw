@@ -11,10 +11,14 @@ export function needsSecret(a: Account): boolean {
   return !(a.kind === 'subscription' && a.existingLogin)
 }
 
-export function availability(a: Account, u: AccountUsage | undefined, engine: Engine, now: number, hasSecret: boolean): Availability {
+export function usableHere(a: Account, secrets: Record<string, boolean>, device: string): boolean {
+  return needsSecret(a) ? secrets[a.id] === true : a.device === device
+}
+
+export function availability(a: Account, u: AccountUsage | undefined, engine: Engine, now: number, usable: boolean): Availability {
   if (!a.enabled) return blocked('disabled')
   if (engine === 'cloud' && a.kind === 'subscription') return blocked('engine')
-  if (needsSecret(a) && !hasSecret) return blocked('no-secret')
+  if (!usable) return blocked(needsSecret(a) ? 'no-secret' : 'elsewhere')
   if (!u) return OK
   if (u.error) return blocked('account')
 
@@ -41,7 +45,7 @@ export interface PickOptions {
   engine: Engine
   now: number
   distribution: Distribution
-  hasSecret: (id: string) => boolean
+  usable: (a: Account) => boolean
   recentRuns: Record<string, number>
 }
 
@@ -60,7 +64,7 @@ function rank(accounts: Account[], o: PickOptions): Account[] {
 export function pickAccount(accounts: Account[], usage: Record<string, AccountUsage>, o: PickOptions): Pick {
   let waitUntil: number | null = null
   for (const account of rank(accounts, o)) {
-    const av = availability(account, usage[account.id], o.engine, o.now, o.hasSecret(account.id))
+    const av = availability(account, usage[account.id], o.engine, o.now, o.usable(account))
     if (av.ok) return { account }
     if (av.until !== null && (waitUntil === null || av.until < waitUntil)) waitUntil = av.until
   }

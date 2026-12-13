@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { ChevronUp, Cloud, Plus, RefreshCw } from 'lucide-react'
-import { availability } from '../../core/accounts'
+import { availability, usableHere } from '../../core/accounts'
 import { spentThisMonth, spentToday } from '../../core/limits'
 import { patchSettings, upsertAccount } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
@@ -77,6 +77,8 @@ function statusText(t: Translate, av: Availability, account: Account, now: numbe
       return t('accounts.off')
     case 'no-secret':
       return account.kind === 'api' ? t('accounts.noKey') : t('accounts.noToken')
+    case 'elsewhere':
+      return t('accounts.otherPc')
     case 'account':
       return t('accounts.loginNeeded')
     case 'engine':
@@ -97,9 +99,9 @@ function AccountCard({ account, onOpen, onUp }: { account: Account; onOpen: () =
   const now = useNow()
   const lang = useEnsemble((s) => s.settings.language)
   const usage = useEnsemble((s) => s.usage[account.id])
-  const hasSecret = useEnsemble((s) => s.secrets[account.id] === true)
+  const usable = useEnsemble((s) => usableHere(account, s.secrets, s.deviceId))
   const cloud = useEnsemble((s) => s.cloud?.accountId === account.id)
-  const av = availability(account, usage, 'local', now, hasSecret)
+  const av = availability(account, usage, 'local', now, usable)
   return (
     <div className={`account${av.ok ? '' : ' account--blocked'}`}>
       <button className="account__main" onClick={onOpen}>

@@ -15,6 +15,7 @@ export interface Account {
   dailyBudgetUsd: number | null
   monthlyBudgetUsd: number | null
   existingLogin: boolean
+  device?: string
   fingerprint?: string
   createdAt: number
   updatedAt: number
@@ -42,7 +43,7 @@ export interface AccountUsage {
   error: string | null
 }
 
-export type BlockReason = 'disabled' | 'no-secret' | 'account' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget'
+export type BlockReason = 'disabled' | 'no-secret' | 'elsewhere' | 'account' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget'
 
 export interface Availability {
   ok: boolean
@@ -203,6 +204,7 @@ export interface Job {
   attempts: number
   origin: string
   target?: 'pc'
+  holder?: string
   createdAt: number
   updatedAt: number
   error?: string
