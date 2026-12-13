@@ -1,14 +1,14 @@
 # Ensemble – Design
 
-Stand: 12.12.2026 · Grundlage: Gespräch mit Michael (zwei Nachrichten), Recherche zu Claude Duet
+Stand: 12.12.2026 · Grundlage: zwei Nachrichten mit den Anforderungen, Recherche zu Claude Duet
 
 ## Absicht
 
-Michael arbeitet seit Längerem an einem eigenen agentischen System (zuvor „Astra") und war nie ganz zufrieden. Er will einen
-persönlichen, proaktiven Agenten nach dem Vorbild von **Claude Duet** (Anthropic, Research Preview seit 21.10.2026,
-allgemein verfügbar seit 10.12.2026): einen Agenten, der von sich aus kommt, im Hintergrund arbeitet und nur stört, wenn
-etwas wirklich ihn braucht. Das Ganze nur für den Eigengebrauch, als eigenständige Desktop- und Android-App, die sich anfühlt
-wie von einer Profifirma gebaut, mit mehr Spaß beim Benutzen (kleine Claude-Männchen, Animationen).
+Gewünscht ist ein persönlicher, proaktiver Agent nach dem Vorbild von **Claude Duet** (Anthropic, Research Preview seit
+21.10.2026, allgemein verfügbar seit 10.12.2026): ein Agent, der von sich aus kommt, im Hintergrund arbeitet und nur
+stört, wenn etwas wirklich den Nutzer braucht. Das Ganze nur für den Eigengebrauch, als eigenständige Desktop- und
+Android-App, die sich anfühlt wie von einer Profifirma gebaut, mit mehr Spaß beim Benutzen (kleine Claude-Männchen,
+Animationen).
 
 **Name: Ensemble.** „Duet" heißt so, weil zwei zusammen spielen. *Ensemble* ist Französisch für „zusammen" und in der Musik
 eine Gruppe, die gemeinsam spielt. Das passt, weil hier nicht nur du und ein Agent zusammenarbeiten, sondern mehrere
@@ -46,7 +46,7 @@ Repo öffentlich ist; im Stil bleibt alles so nah wie möglich am Original.
 ## Anti-Ziele (wäre ein Fehlschlag, auch wenn es technisch läuft)
 
 - Abo-Tokens werden außerhalb des offiziellen Claude-Code-Programms benutzt oder Limits werden umgangen. Abos laufen
-  **nur** über Claude Code (Agent SDK) und Limits werden respektiert, sonst riskiert Michael seine Konten.
+  **nur** über Claude Code (Agent SDK) und Limits werden respektiert, sonst riskiert der Nutzer seine Konten.
 - Eine Aufgabe bleibt nach einem Limit für immer hängen, statt nach dem Reset selbst weiterzumachen.
 - Überraschende Kosten auf einem API-Key (deshalb Budgets pro Tag und Monat).
 - Generischer „KI-App"-Look: Verläufe, Glitzer, Emojis überall.
@@ -78,7 +78,7 @@ Repo öffentlich ist; im Stil bleibt alles so nah wie möglich am Original.
 | C | Flutter, nativ | flüssigste Android-Animationen | kein Agent SDK, Agent-Schleife müsste neu gebaut werden, keine Claude-Code-Kompatibilität |
 | D | Nur Web-App (PWA) | am einfachsten | kein Hintergrund, kein PC-Zugriff, keine Abos |
 
-Michael hat das „Wie" abgegeben, A ist meine Entscheidung.
+Das „Wie" ist abgegeben, A ist meine Entscheidung.
 
 ## Architektur
 
@@ -119,7 +119,7 @@ Konten-Arten:
   Wochenfenster, Reset-Zeiten) und über `rate_limit_event` während der Arbeit.
 - **API-Key:** zahlt pro Token, läuft lokal und in der Cloud. Budget pro Tag und pro Monat (in $).
 
-Regeln (so von Michael vorgegeben):
+Regeln (so vorgegeben):
 
 1. **5-Stunden-Limit:** nicht einstellbar. Ist es erreicht, pausiert das Konto bis zum Reset und macht dann von selbst
    weiter, solange das Wochenlimit nicht erreicht ist.
@@ -132,7 +132,7 @@ Regeln (so von Michael vorgegeben):
    „Feste Reihenfolge".
 5. **API-Budgets:** Tages- und Monatsgrenze pro Key. Wird sie erreicht, verhält sich der Key wie ein Konto am Limit.
 
-Hinweis, den Michael kennen soll: Mehrere eigene Abos über Claude Code zu nutzen ist technisch sauber umgesetzt. Ob
+Hinweis, den der Nutzer kennen soll: Mehrere eigene Abos über Claude Code zu nutzen ist technisch sauber umgesetzt. Ob
 Anthropic das Abwechseln zwischen mehreren privaten Abos als Umgehen von Limits wertet, kann ich nicht garantieren. Das
 Risiko liegt bei ihm, die App respektiert jedes einzelne Limit.
 
@@ -178,7 +178,7 @@ Import aus Claude Code/Desktop) · Gedächtnis (ansehen, bearbeiten, importieren
   sonst Electron-Bildschirmaufnahme). Im UI an- und abschaltbar.
 - **Playwright-MCP im Hintergrund (nur PC):** ein echter Browser als festes Werkzeug, unsichtbar, auf Wunsch sichtbar zum
   Zuschauen oder Übernehmen.
-- **Adaptiv:** sagt Michael „merk dir …" oder „bau … um", ändert der Agent selbst Gedächtnis, Anweisungen, Regeln,
+- **Adaptiv:** sagt der Nutzer „merk dir …" oder „bau … um", ändert der Agent selbst Gedächtnis, Anweisungen, Regeln,
   Routinen, Einstellungen und Aussehen, schreibt eigene Skills und Plugins (Claude-Code-Format) und lädt sie neu.
 - Claude-Code-Treffpunkt: Claude-Code-Sessions des PCs anzeigen und fortsetzen.
 

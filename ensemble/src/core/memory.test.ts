@@ -15,9 +15,9 @@ describe('memory', () => {
   })
 
   it('renderForPrompt truncates notes before the profile', () => {
-    const docs = { ...doc('/profil.md', '# Profil\n- Michael, Wien'), ...doc('/notizen.md', '# Notizen\n' + '- alt\n'.repeat(500) + '- neu') }
+    const docs = { ...doc('/profil.md', '# Profil\n- Alex, Hamburg'), ...doc('/notizen.md', '# Notizen\n' + '- alt\n'.repeat(500) + '- neu') }
     const text = renderForPrompt(docs, 600)
-    expect(text.startsWith('# Profil\n- Michael, Wien')).toBe(true)
+    expect(text.startsWith('# Profil\n- Alex, Hamburg')).toBe(true)
     expect(text.endsWith('- neu')).toBe(true)
     expect(text.length).toBeLessThanOrEqual(600)
   })
