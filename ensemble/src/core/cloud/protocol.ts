@@ -1,3 +1,4 @@
+import type { OutputKind } from '../types'
 import type { TreeEntry } from '../github/api'
 
 export type CloudJobKind = 'chat' | 'task' | 'routine' | 'probe'
@@ -52,6 +53,7 @@ export interface RunResult {
   status: 'done' | 'ask' | 'failed'
   text: string
   at: number
+  notes?: number
 }
 
 export interface RunFile {
@@ -79,6 +81,15 @@ export const movedPath = (run: string, job: string) => `${inboxDir(run)}/${job}.
 export const runInfoPath = (run: string) => `cloud/runs/${run}.json`
 export const filePath = (job: string, name: string) => `files/${job}/${name}`
 export const firePayload = (run: string, branch: string) => `lauf=${run} zweig=${branch}`
+
+const KIND_BY_EXT: Record<string, OutputKind> = {
+  md: 'document', docx: 'document', pdf: 'document', txt: 'document', odt: 'document',
+  xlsx: 'sheet', csv: 'sheet', ods: 'sheet', pptx: 'deck', odp: 'deck', html: 'site',
+  png: 'image', jpg: 'image', jpeg: 'image', svg: 'image', webp: 'image', gif: 'image',
+  ts: 'code', tsx: 'code', js: 'code', mjs: 'code', py: 'code', json: 'code', sh: 'code',
+}
+
+export const fileKind = (name: string): OutputKind => KIND_BY_EXT[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'other'
 
 export function parseRunTree(entries: TreeEntry[]): { alive: string | null; jobs: Record<string, RunJobTree> } {
   const jobs: Record<string, RunJobTree> = {}

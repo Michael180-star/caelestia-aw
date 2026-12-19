@@ -23,7 +23,6 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.346",
-    "@anthropic-ai/sdk": "^1.20.0",
     "@capacitor-community/speech-recognition": "^8.0.0",
     "@capacitor/android": "^9.2.0",
     "@capacitor/app": "^9.0.2",

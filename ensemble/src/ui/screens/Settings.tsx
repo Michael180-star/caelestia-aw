@@ -294,7 +294,7 @@ function Devices() {
   const lang = useEnsemble((s) => s.settings.language)
   const devices = useEnsemble((s) => s.devices)
   const me = useEnsemble((s) => s.deviceId)
-  const cloud = useEnsemble((s) => s.cloud !== null)
+  const cloud = useEnsemble((s) => s.repo !== null)
   const list = Object.values(devices).sort((a, b) => b.seenAt - a.seenAt)
   return (
     <Section title={t('settings.devices')} note={cloud ? t('settings.devicesHint') : t('settings.noSync')}>

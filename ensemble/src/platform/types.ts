@@ -92,6 +92,7 @@ export interface Platform {
   openExternal(url: string): Promise<void>
   saveFile(name: string, data: Uint8Array): Promise<string | null>
   onResume(cb: () => void): () => void
+  onQuit?(cb: () => Promise<void>): void
   background?(config: BackgroundConfig | null): Promise<void>
   local?: LocalBridge
   pc?: PcBridge

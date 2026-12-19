@@ -1,8 +1,15 @@
 export type Engine = 'local' | 'cloud'
-export type AccountKind = 'subscription' | 'api'
+export type AccountKind = 'subscription' | 'api' | 'chatgpt'
+export type WorkWhere = 'auto' | 'pc' | 'cloud'
 export type Distribution = 'subscriptions-first' | 'balanced' | 'ordered'
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type PermissionLevel = 'auto' | 'ask-risky' | 'ask-always' | 'full'
+
+export interface AccountCloud {
+  routineId: string
+  startsPerDay: number
+  testedAt?: number
+}
 
 export interface Account {
   id: string
@@ -17,6 +24,7 @@ export interface Account {
   existingLogin: boolean
   device?: string
   fingerprint?: string
+  cloud?: AccountCloud
   createdAt: number
   updatedAt: number
   deletedAt?: number
@@ -41,9 +49,13 @@ export interface AccountUsage {
   spend: Record<string, Spend>
   checkedAt: number | null
   error: string | null
+  cloudBlockedUntil?: number | null
+  cloudError?: string | null
+  cloudCheckedAt?: number
+  cloudStarts?: Record<string, { day: string; count: number }>
 }
 
-type BlockReason = 'disabled' | 'no-secret' | 'elsewhere' | 'account' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget'
+type BlockReason = 'disabled' | 'no-secret' | 'elsewhere' | 'account' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget' | 'no-cloud' | 'cloud-starts'
 
 export interface Availability {
   ok: boolean
@@ -105,6 +117,7 @@ export interface Message {
   jobId?: string
   pending?: boolean
   accountId?: string
+  voice?: boolean
   deletedAt?: number
 }
 
@@ -130,7 +143,7 @@ export interface Output {
   id: string
   name: string
   kind: OutputKind
-  where: { type: 'local'; path: string; device: string } | { type: 'cloud'; fileId: string; sessionId: string }
+  where: { type: 'local'; path: string; device: string } | { type: 'repo'; path: string }
   createdAt: number
   updatedAt: number
   taskId?: string
@@ -150,7 +163,7 @@ export interface Task {
   costUsd: number
   steps: Activity[]
   waitUntil?: number | null
-  session?: { engine: Engine; sessionId: string; accountId: string }
+  session?: { engine: Engine; sessionId: string; accountId: string; url?: string }
   startedAt?: number
   cancelledAt?: number
   deletedAt?: number
@@ -166,13 +179,11 @@ export interface Routine {
   title: string
   prompt: string
   schedule: Schedule
-  runOn: 'cloud' | 'pc'
+  runOn: 'auto' | 'pc' | 'cloud'
   enabled: boolean
   builtin?: 'brief' | 'checkin'
   threadId: string
   lastRunAt: number | null
-  deploymentId?: string
-  deployed?: string
   createdAt: number
   updatedAt: number
   deletedAt?: number
@@ -204,7 +215,12 @@ export interface Job {
   attempts: number
   origin: string
   target?: 'pc'
+  pin?: 'pc' | 'cloud'
+  handedOver?: boolean
   holder?: string
+  phase?: 'verify' | 'verifying'
+  cloud?: { run: string; account: string; url?: string; redo?: number }
+  voice?: boolean
   createdAt: number
   updatedAt: number
   error?: string
@@ -235,7 +251,7 @@ export interface ToolCall {
 }
 
 export type RunEvent =
-  | { type: 'session'; sessionId: string }
+  | { type: 'session'; sessionId: string; url?: string | null }
   | { type: 'checkpoint'; checkpoint: string }
   | { type: 'text'; text: string; delta?: boolean }
   | { type: 'activity'; activity: Activity }
@@ -254,14 +270,6 @@ export interface Device {
   kind: 'desktop' | 'android' | 'web'
   seenAt: number
   freeSubscription: boolean
-}
-
-export interface CloudIds {
-  accountId: string
-  agentId: string
-  environmentId: string
-  memoryStoreId: string
-  syncStoreId: string
 }
 
 export type NotifyKind = 'needs-you' | 'done' | 'brief' | 'checkin' | 'limit'
@@ -284,6 +292,7 @@ export interface Settings {
   motion: MotionLevel
   mascots: MascotFrequency
   model: string
+  chatModel: string
   effort: Effort
   instructions: string
   tone: 'warm' | 'neutral' | 'terse'
@@ -302,6 +311,16 @@ export interface Settings {
   browser: boolean
   browserVisible: boolean
   distribution: Distribution
+  workWhere: WorkWhere
+  verifyTasks: boolean
+  cloudKeepAliveMin: number
+  executor: boolean
+  executorFallback: 'claude' | 'wait'
+  voiceHandsFree: boolean
+  voiceReadReplies: boolean
+  voiceRate: number
+  voiceName: string
+  voiceFast: boolean
   taskBudgetUsd: number
   routineBudgetUsd: number
   notify: Record<NotifyKind, boolean>

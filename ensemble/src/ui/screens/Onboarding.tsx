@@ -102,15 +102,12 @@ function You() {
   const t = useT()
   const app = useApp()
   const settings = useEnsemble((s) => s.settings)
-  const apiAccount = useEnsemble((s) => s.accounts.find((a) => a.kind === 'api' && !a.deletedAt && s.secrets[a.id]))
   const [name, setName] = useState(settings.name)
   const [briefAt, setBriefAt] = useState('07:30')
-  const [cloud, setCloud] = useState(!!apiAccount)
   const [busy, setBusy] = useState(false)
 
   const finish = async () => {
     setBusy(true)
-    if (cloud && apiAccount) await app.setupCloud(apiAccount.id).catch(ui.fail)
     if (useEnsemble.getState().settings.onboarded) return
     patchSettings({ name: name.trim() })
     app.finishOnboarding()
@@ -131,15 +128,6 @@ function You() {
       <Field label={t('onboarding.briefAt')} hint={t('onboarding.briefHint')}>
         <input className="field" type="time" value={briefAt} onChange={(e) => e.target.value && setBriefAt(e.target.value)} />
       </Field>
-      {apiAccount && (
-        <label className="check">
-          <input type="checkbox" checked={cloud} onChange={(e) => setCloud(e.target.checked)} />
-          <span>
-            <strong>{t('onboarding.cloud')}</strong>
-            <small>{t('onboarding.cloudHint')}</small>
-          </span>
-        </label>
-      )}
       <button className="btn btn--primary btn--wide" disabled={busy} onClick={() => void finish()}>
         {busy ? t('accounts.settingUp') : t('onboarding.finish')}
       </button>

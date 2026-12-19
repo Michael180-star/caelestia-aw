@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Account, AccountUsage, CloudIds, Connector, Device, Job, MemoryDoc, Message, Output, Routine, Settings, Task, Thread } from './types'
+import type { Account, AccountUsage, Connector, Device, Job, MemoryDoc, Message, Output, Routine, Settings, Task, Thread } from './types'
 import type { LocalStatus } from '../platform/types'
 import { defaultSettings } from './defaults'
 
@@ -16,11 +16,26 @@ export interface PersistedState {
   connectors: Connector[]
   jobs: Record<string, Job>
   devices: Record<string, Device>
-  cloud: CloudIds | null
+  repo: RepoConfig | null
+  cloudSeen: Record<string, CloudSeen>
   dirty: string[]
   synced: Record<string, SyncedRef>
   deviceId: string
-  runsCheckedAt: number
+  migrations: string[]
+}
+
+export type SyncProblem = 'token' | 'missing' | 'limit' | 'github' | 'network'
+
+export interface RepoConfig {
+  name: string
+  branch: string
+}
+
+export interface CloudSeen {
+  steps: Record<string, number>
+  tools: Record<string, number>
+  files: string[]
+  results: string[]
 }
 
 export interface SyncedRef {
@@ -40,6 +55,7 @@ export interface State extends PersistedState {
   live: Record<string, LiveRun>
   secrets: Record<string, boolean>
   syncStatus: 'off' | 'idle' | 'syncing' | 'error'
+  syncError: SyncProblem | null
   localStatus: LocalStatus | null
 }
 
@@ -56,11 +72,12 @@ export const PERSISTED_KEYS: (keyof PersistedState)[] = [
   'connectors',
   'jobs',
   'devices',
-  'cloud',
+  'repo',
+  'cloudSeen',
   'dirty',
   'synced',
   'deviceId',
-  'runsCheckedAt',
+  'migrations',
 ]
 
 export function initialState(): State {
@@ -78,15 +95,17 @@ export function initialState(): State {
     connectors: [],
     jobs: {},
     devices: {},
-    cloud: null,
+    repo: null,
+    cloudSeen: {},
     dirty: [],
     synced: {},
     deviceId: '',
-    runsCheckedAt: 0,
+    migrations: [],
     ready: false,
     live: {},
     secrets: {},
     syncStatus: 'off',
+    syncError: null,
     localStatus: null,
   }
 }

@@ -4,6 +4,7 @@ import { ALL_DAYS, WEEKDAYS } from './schedule'
 export const MAIN_THREAD = 'main'
 export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] as const
 const DEFAULT_MODEL = 'claude-opus-5-5'
+const CHAT_MODEL = 'claude-sonnet-5-5'
 
 export function defaultSettings(language: Settings['language']): Settings {
   return {
@@ -21,6 +22,7 @@ export function defaultSettings(language: Settings['language']): Settings {
     motion: 'full',
     mascots: 'sometimes',
     model: DEFAULT_MODEL,
+    chatModel: CHAT_MODEL,
     effort: 'high',
     instructions: '',
     tone: 'warm',
@@ -39,6 +41,16 @@ export function defaultSettings(language: Settings['language']): Settings {
     browser: true,
     browserVisible: false,
     distribution: 'subscriptions-first',
+    workWhere: 'auto',
+    verifyTasks: true,
+    cloudKeepAliveMin: 10,
+    executor: true,
+    executorFallback: 'claude',
+    voiceHandsFree: true,
+    voiceReadReplies: false,
+    voiceRate: 1,
+    voiceName: '',
+    voiceFast: false,
     taskBudgetUsd: 5,
     routineBudgetUsd: 2,
     notify: { 'needs-you': true, done: true, brief: true, checkin: false, limit: true },
@@ -52,10 +64,10 @@ export function mainThread(now: number, title: string): Thread {
   return { id: MAIN_THREAD, kind: 'main', title, createdAt: now, updatedAt: now, sessions: {} }
 }
 
-export function builtinRoutines(now: number, runOn: Routine['runOn'], titles: { brief: string; checkin: string }): Routine[] {
-  const base = { prompt: '', runOn, enabled: true, threadId: MAIN_THREAD, lastRunAt: null, createdAt: now, updatedAt: now }
+export function builtinRoutines(now: number, titles: { brief: string; checkin: string }): Routine[] {
+  const base = { prompt: '', runOn: 'auto' as const, threadId: MAIN_THREAD, lastRunAt: null, createdAt: now, updatedAt: now }
   return [
-    { ...base, id: 'brief', builtin: 'brief', title: titles.brief, schedule: { type: 'daily', time: '07:30', days: WEEKDAYS } },
-    { ...base, id: 'checkin', builtin: 'checkin', title: titles.checkin, schedule: { type: 'interval', everyHours: 3, from: '10:00', to: '19:00', days: ALL_DAYS } },
+    { ...base, id: 'brief', builtin: 'brief', enabled: true, title: titles.brief, schedule: { type: 'daily', time: '07:30', days: WEEKDAYS } },
+    { ...base, id: 'checkin', builtin: 'checkin', enabled: false, title: titles.checkin, schedule: { type: 'interval', everyHours: 3, from: '10:00', to: '19:00', days: ALL_DAYS } },
   ]
 }

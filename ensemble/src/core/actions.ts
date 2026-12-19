@@ -104,9 +104,11 @@ export function removeRoutine(id: string): void {
   patchRoutine(id, { enabled: false, deletedAt: now() })
 }
 
-export function addOutput(output: Omit<Output, 'id' | 'createdAt' | 'updatedAt'>): Output {
+export function addOutput(output: Omit<Output, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Output {
+  const existing = output.id ? store.get().outputs[output.id] : undefined
+  if (existing) return existing
   const t = now()
-  const full: Output = { id: uid('o'), createdAt: t, updatedAt: t, ...output }
+  const full: Output = { createdAt: t, updatedAt: t, ...output, id: output.id ?? uid('o') }
   commit((s) => ({ outputs: { ...s.outputs, [full.id]: full } }), [paths.outputs])
   return full
 }

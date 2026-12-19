@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { ChevronUp, Cloud, Plus, RefreshCw } from 'lucide-react'
-import { availability, usableHere } from '../../core/accounts'
+import { availability, cloudReady, usableHere } from '../../core/accounts'
 import { spentThisMonth, spentToday } from '../../core/limits'
 import { patchSettings, upsertAccount } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
@@ -94,6 +94,10 @@ function statusText(t: Translate, av: Availability, account: Account, now: numbe
       return t('accounts.dailyBudget')
     case 'monthly-budget':
       return t('accounts.monthlyBudget')
+    case 'no-cloud':
+      return t('accounts.noCloud')
+    case 'cloud-starts':
+      return t('accounts.cloudStarts')
   }
 }
 
@@ -103,7 +107,7 @@ function AccountCard({ account, onOpen, onUp }: { account: Account; onOpen: () =
   const lang = useEnsemble((s) => s.settings.language)
   const usage = useEnsemble((s) => s.usage[account.id])
   const usable = useEnsemble((s) => usableHere(account, s.secrets, s.deviceId))
-  const cloud = useEnsemble((s) => s.cloud?.accountId === account.id)
+  const cloud = useEnsemble((s) => cloudReady(account, s.secrets))
   const av = availability(account, usage, 'local', now, usable)
   return (
     <div className={`account${av.ok ? '' : ' account--blocked'}`}>

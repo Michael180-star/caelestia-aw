@@ -17,9 +17,7 @@ const TEXT = {
   mainThread: 'thread.main',
   brief: 'routine.brief',
   checkin: 'routine.checkin',
-  noKey: 'error.noKey',
   noCloud: 'error.noCloud',
-  runNotStarted: 'error.runNotStarted',
   paused: 'note.paused',
   pausedBody: 'note.pausedBody',
   approval: 'note.approval',
@@ -28,6 +26,9 @@ const TEXT = {
   budget: 'note.budget',
   budgetBody: 'note.budgetBody',
   needsYou: 'note.needsYou',
+  checking: 'note.checking',
+  checked: 'note.checked',
+  cloudLost: 'note.cloudLost',
 } as const
 
 const say: Translate = (key, vars) => translate(store.get().settings.language, key, vars)

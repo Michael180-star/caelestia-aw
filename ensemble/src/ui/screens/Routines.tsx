@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { Plus } from 'lucide-react'
 import { patchRoutine, patchSettings, removeRoutine, upsertRoutine } from '../../core/actions'
+import { cloudReady } from '../../core/accounts'
 import { MAIN_THREAD } from '../../core/defaults'
 import { uid } from '../../core/ids'
 import { nextRun, WEEKDAYS } from '../../core/schedule'
@@ -38,7 +39,7 @@ export function Routines() {
   const now = useNow()
   const lang = useEnsemble((s) => s.settings.language)
   const pauseAll = useEnsemble((s) => s.settings.pauseAll)
-  const cloud = useEnsemble((s) => s.cloud !== null)
+  const cloud = useEnsemble((s) => s.repo !== null && s.accounts.some((a) => cloudReady(a, s.secrets)))
   const all = useEnsemble((s) => s.routines)
   const [editing, setEditing] = useState<Routine | null>(null)
   const routines = Object.values(all)
@@ -50,7 +51,7 @@ export function Routines() {
       title={t('screen.routines')}
       onBack={() => ui.set({ screen: null })}
       action={
-        <button className="round round--small" onClick={() => setEditing(blankRoutine(cloud ? 'cloud' : 'pc'))} aria-label={t('routines.new')}>
+        <button className="round round--small" onClick={() => setEditing(blankRoutine('auto'))} aria-label={t('routines.new')}>
           <Plus size={20} />
         </button>
       }
@@ -67,7 +68,7 @@ export function Routines() {
             <Row
               key={r.id}
               label={r.title}
-              hint={[describeSchedule(r.schedule, t, lang), r.runOn === 'cloud' ? t('output.cloud') : t('output.pc'), next && t('routines.next', { when: stamp(next, now, lang, { yesterday: t('time.yesterday') }) })].filter(Boolean).join(' · ')}
+              hint={[describeSchedule(r.schedule, t, lang), r.runOn === 'cloud' ? t('output.cloud') : r.runOn === 'pc' ? t('output.pc') : t('routines.auto'), next && t('routines.next', { when: stamp(next, now, lang, { yesterday: t('time.yesterday') }) })].filter(Boolean).join(' · ')}
               onClick={() => setEditing(r)}
             >
               <Toggle on={r.enabled} onChange={(on) => patchRoutine(r.id, { enabled: on })} />
@@ -85,7 +86,7 @@ function RoutineEditor({ routine, onClose }: { routine: Routine; onClose: () => 
   const t = useT()
   const app = useApp()
   const lang = useEnsemble((s) => s.settings.language)
-  const cloud = useEnsemble((s) => s.cloud !== null)
+  const cloud = useEnsemble((s) => s.repo !== null && s.accounts.some((a) => cloudReady(a, s.secrets)))
   const threads = useEnsemble((s) => s.threads)
   const exists = useEnsemble((s) => !!s.routines[routine.id])
   const [draft, setDraft] = useState(routine)
@@ -109,7 +110,7 @@ function RoutineEditor({ routine, onClose }: { routine: Routine; onClose: () => 
   }
 
   const save = () => {
-    upsertRoutine({ ...draft, title: draft.title.trim(), prompt: draft.prompt.trim(), runOn: cloud ? draft.runOn : 'pc', enabled: retimed || draft.enabled })
+    upsertRoutine({ ...draft, title: draft.title.trim(), prompt: draft.prompt.trim(), runOn: !cloud && draft.runOn === 'cloud' ? 'auto' : draft.runOn, enabled: retimed || draft.enabled })
     onClose()
   }
 
@@ -204,8 +205,9 @@ function RoutineEditor({ routine, onClose }: { routine: Routine; onClose: () => 
           value={cloud ? draft.runOn : 'pc'}
           onChange={(runOn) => cloud && set({ runOn })}
           options={[
-            { value: 'cloud', label: t('output.cloud') },
+            { value: 'auto', label: t('routines.auto') },
             { value: 'pc', label: t('output.pc') },
+            { value: 'cloud', label: t('output.cloud') },
           ]}
         />
       </Field>

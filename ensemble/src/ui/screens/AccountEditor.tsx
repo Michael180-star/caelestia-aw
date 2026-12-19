@@ -45,10 +45,8 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
   const app = useApp()
   const hasSecret = useEnsemble((s) => s.secrets[draft.id] === true)
   const localLogin = useEnsemble((s) => s.localStatus?.loggedIn ?? false)
-  const cloud = useEnsemble((s) => s.cloud)
   const distribution = useEnsemble((s) => s.settings.distribution)
   const [secret, setSecret] = useState('')
-  const [busy, setBusy] = useState(false)
   const set = (patch: Partial<Account>) => onChange({ ...draft, ...patch })
   const sub = draft.kind === 'subscription'
   const canUseLocalLogin = sub && !!app.platform.local
@@ -66,19 +64,6 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
       onClose()
     } catch (e) {
       ui.fail(e)
-    }
-  }
-
-  const enableCloud = async () => {
-    setBusy(true)
-    try {
-      await persist()
-      await app.setupCloud(draft.id)
-      ui.toast(t('accounts.cloudReady'))
-      onClose()
-    } catch (e) {
-      ui.fail(e)
-      setBusy(false)
     }
   }
 
@@ -157,17 +142,6 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
           <Slider value={draft.share} min={0} max={100} step={5} onChange={(share) => set({ share })} />
         </Field>
       )}
-      {!sub &&
-        (cloud?.accountId === draft.id ? (
-          <p className="form-note">{t('accounts.isCloud')}</p>
-        ) : (
-          <div className="cloud-offer">
-            <p>{cloud ? t('accounts.moveCloud') : t('accounts.offerCloud')}</p>
-            <button className="btn btn--ghost" disabled={busy || !valid} onClick={() => void enableCloud()}>
-              {busy ? t('accounts.settingUp') : t('accounts.useForCloud')}
-            </button>
-          </div>
-        ))}
     </Sheet>
   )
 }

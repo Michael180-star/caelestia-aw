@@ -8,6 +8,7 @@ export const INVOKE = [
   'app:open-external',
   'app:tray',
   'app:chrome',
+  'app:quit-ready',
   'pc:output-dir',
   'pc:plugins-dir',
   'pc:own-plugins',
@@ -30,7 +31,7 @@ export const INVOKE = [
   'local:tool-result',
 ] as const
 
-export const EVENTS = ['local:event', 'local:tool-call', 'local:status', 'app:resume'] as const
+export const EVENTS = ['local:event', 'local:tool-call', 'local:status', 'app:resume', 'app:quit'] as const
 
 export type InvokeChannel = (typeof INVOKE)[number]
 export type EventChannel = (typeof EVENTS)[number]

@@ -1,6 +1,7 @@
 import type { SyncedRef } from '../store'
 import type { SyncHost } from '../sync/host'
 import { isMemoryPath, MEMORY_PREFIX } from '../sync/docs'
+import { utcDay } from '../time'
 import { GitHubError, gitBlobSha, type GitHub, type TreeChange, type TreeEntry } from './api'
 
 const STATE = 'state'
@@ -17,7 +18,7 @@ export function docKey(path: string): string | null {
   return null
 }
 
-export const claimDay = (at: number) => new Date(at).toISOString().slice(0, 10)
+export const claimDay = utcDay
 
 interface Head {
   sha: string
@@ -28,6 +29,7 @@ interface Head {
 export class RepoSync {
   private head: Head | null = null
   private trees = new Map<string, TreeEntry[]>()
+  private lists = new Map<string, { sha: string; files: Map<string, string> }>()
   private queue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -58,6 +60,16 @@ export class RepoSync {
     return this.gh.file(path, this.branch)
   }
 
+  list(dir: string): Promise<Map<string, string>> {
+    return this.serial(() => this.listNow(dir))
+  }
+
+  removeWhere(dir: string, match: (path: string) => boolean, message: string): Promise<void> {
+    return this.serial(async () => {
+      await this.write(async () => [...(await this.listNow(dir)).keys()].filter(match).map((path) => ({ path, sha: null })), message)
+    })
+  }
+
   claim(key: string, at: number, device: string): Promise<boolean> {
     const path = `${CLAIMS}/${claimDay(at)}/${key}.json`
     return this.serial(async () => {
@@ -86,6 +98,23 @@ export class RepoSync {
       for (const day of old) await this.walk(day.sha, `${CLAIMS}/${day.path}/`, paths, new Set())
       if (paths.size) await this.write(() => [...paths.keys()].map((path) => ({ path, sha: null })), 'ensemble: cleanup')
     })
+  }
+
+  private async listNow(dir: string): Promise<Map<string, string>> {
+    if (!this.head) await this.pullNow()
+    if (!this.head) return new Map()
+    let sha = this.head.tree
+    for (const part of dir.split('/')) {
+      const entry = (await this.entries(sha)).find((e) => e.path === part && e.type === 'tree')
+      if (!entry) return new Map()
+      sha = entry.sha
+    }
+    const cached = this.lists.get(dir)
+    if (cached?.sha === sha) return cached.files
+    const files = new Map<string, string>()
+    for (const e of await this.gh.tree(sha, true)) if (e.type === 'blob') files.set(`${dir}/${e.path}`, e.sha)
+    this.lists.set(dir, { sha, files })
+    return files
   }
 
   private async entries(sha: string): Promise<TreeEntry[]> {

@@ -15,6 +15,13 @@ export function nextMidnight(at: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
 }
 
+export const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10)
+
+export function nextUtcMidnight(at: number): number {
+  const d = new Date(at)
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)
+}
+
 export function nextMonthStart(at: number): number {
   const d = new Date(at)
   return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()

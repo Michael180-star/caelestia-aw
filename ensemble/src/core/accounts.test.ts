@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availability, pickAccount, usableHere, type PickOptions } from './accounts'
+import { availability, cloudReady, pickAccount, routineSecret, usableHere, type PickOptions } from './accounts'
 import { account, spend, usage } from './testkit'
 
 const now = new Date('2026-12-11T10:00:00').getTime()
@@ -39,14 +39,14 @@ describe('availability', () => {
 
   it('api daily budget blocks until next local midnight', () => {
     const a = account({ id: 'key', kind: 'api', dailyBudgetUsd: 5 })
-    const av = availability(a, usage({ spend: { pc: spend('2026-12-11', 3), phone: spend('2026-12-11', 2) } }), 'cloud', now, true)
+    const av = availability(a, usage({ spend: { pc: spend('2026-12-11', 3), phone: spend('2026-12-11', 2) } }), 'local', now, true)
     expect(av).toEqual({ ok: false, reason: 'daily-budget', until: new Date('2026-12-12T00:00:00').getTime() })
-    expect(availability(a, usage({ spend: { pc: spend('2026-12-10', 50) } }), 'cloud', now, true).ok).toBe(true)
+    expect(availability(a, usage({ spend: { pc: spend('2026-12-10', 50) } }), 'local', now, true).ok).toBe(true)
   })
 
   it('monthly budget blocks until first of next month', () => {
     const a = account({ id: 'key', kind: 'api', monthlyBudgetUsd: 40 })
-    const av = availability(a, usage({ spend: { pc: { ...spend('2026-12-01', 0), monthUsd: 41 } } }), 'cloud', now, true)
+    const av = availability(a, usage({ spend: { pc: { ...spend('2026-12-01', 0), monthUsd: 41 } } }), 'local', now, true)
     expect(av).toEqual({ ok: false, reason: 'monthly-budget', until: new Date('2027-01-01T00:00:00').getTime() })
   })
 
@@ -60,11 +60,45 @@ describe('availability', () => {
   })
 })
 
+describe('cloud availability', () => {
+  const pro = account({ id: 'pro', cloud: { routineId: 'trig_pro', startsPerDay: 2 } })
+  const today = (count: number) => ({ day: '2026-12-11', count })
+
+  it('needs the routine and its token on this device, and only subscriptions qualify', () => {
+    expect(cloudReady(pro, { [routineSecret('pro')]: true })).toBe(true)
+    expect(cloudReady(pro, {})).toBe(false)
+    expect(cloudReady(account({ id: 'pro' }), { [routineSecret('pro')]: true })).toBe(false)
+    expect(availability(account({ id: 'key', kind: 'api' }), undefined, 'cloud', now, true).reason).toBe('engine')
+    expect(availability(pro, undefined, 'cloud', now, false).reason).toBe('no-cloud')
+  })
+
+  it('runs out of starts for the UTC day, counted on every device, unless a run is already awake', () => {
+    const used = usage({ cloudStarts: { pc: today(1), phone: today(1) } })
+    expect(availability(pro, used, 'cloud', now, true)).toEqual({ ok: false, reason: 'cloud-starts', until: Date.UTC(2026, 11, 12) })
+    expect(availability(pro, used, 'cloud', now, true, true).ok).toBe(true)
+    expect(availability(pro, usage({ cloudStarts: { pc: { day: '2026-12-10', count: 9 } } }), 'cloud', now, true).ok).toBe(true)
+  })
+
+  it('a refused token stops the cloud, a rate limit pauses it, and the weekly reserve still counts', () => {
+    expect(availability(pro, usage({ cloudError: 'token' }), 'cloud', now, true).reason).toBe('no-cloud')
+    expect(availability(pro, usage({ cloudBlockedUntil: now + hour }), 'cloud', now, true)).toMatchObject({ reason: 'limit', until: now + hour })
+    expect(availability(pro, usage({ cloudBlockedUntil: now + hour }), 'cloud', now, true, true).ok).toBe(true)
+    expect(availability(pro, usage({ weekly: { utilization: 95, resetsAt: now + 48 * hour } }), 'cloud', now, true, true).reason).toBe('weekly-reserve')
+    expect(availability(pro, usage({ error: 'authentication_failed' }), 'cloud', now, true).ok).toBe(true)
+  })
+})
+
 describe('pickAccount', () => {
-  it('cloud engine never picks a subscription account', () => {
-    const accounts = [account({ id: 'max' }), account({ id: 'key', kind: 'api', order: 1 })]
-    expect(pickAccount(accounts, {}, opts({ engine: 'cloud' }))).toEqual({ account: accounts[1] })
-    expect(pickAccount([accounts[0]], {}, opts({ engine: 'cloud' }))).toEqual({ waitUntil: null })
+  it('the cloud picks a subscription, never an api key or chatgpt', () => {
+    const accounts = [account({ id: 'key', kind: 'api' }), account({ id: 'gpt', kind: 'chatgpt', order: 1 }), account({ id: 'pro', order: 2 })]
+    expect(pickAccount(accounts, {}, opts({ engine: 'cloud' }))).toEqual({ account: accounts[2] })
+    expect(pickAccount(accounts.slice(0, 2), {}, opts({ engine: 'cloud' }))).toEqual({ waitUntil: null })
+    expect(pickAccount(accounts.slice(1), {}, opts())).toEqual({ account: accounts[2] })
+  })
+
+  it('prefers a subscription whose cloud run is already awake', () => {
+    const accounts = [account({ id: 'a' }), account({ id: 'b', order: 1 })]
+    expect(pickAccount(accounts, {}, opts({ engine: 'cloud', warm: (a) => a.id === 'b' }))).toEqual({ account: accounts[1] })
   })
 
   it('subscriptions-first prefers subscriptions over api', () => {

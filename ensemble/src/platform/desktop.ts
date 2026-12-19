@@ -36,6 +36,7 @@ export function desktopPlatform(api: DesktopApi): Platform {
     openExternal: (url) => invoke('app:open-external', url),
     saveFile: (name, data) => invoke<string>('pc:save-file', name, data),
     onResume: (cb) => api.on('app:resume', cb),
+    onQuit: (cb) => void api.on('app:quit', () => void cb().catch(() => undefined).then(() => invoke('app:quit-ready'))),
     local: {
       status: () => invoke<LocalStatus>('local:status'),
       install: () => invoke<LocalStatus>('local:install'),

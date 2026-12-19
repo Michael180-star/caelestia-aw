@@ -23,6 +23,7 @@ const SHARED_SETTINGS = [
   'address',
   'language',
   'model',
+  'chatModel',
   'effort',
   'instructions',
   'tone',
@@ -34,6 +35,11 @@ const SHARED_SETTINGS = [
   'rules',
   'webTools',
   'distribution',
+  'workWhere',
+  'verifyTasks',
+  'cloudKeepAliveMin',
+  'executor',
+  'executorFallback',
   'taskBudgetUsd',
   'routineBudgetUsd',
   'notify',
@@ -116,6 +122,16 @@ export function applyDoc(path: string, content: string, s: State): Partial<State
     return s.jobs[job.id] ? {} : { jobs: { ...s.jobs, [job.id]: job } }
   }
   return {}
+}
+
+export function allDocKeys(s: State): string[] {
+  const keys = new Set<string>([paths.threads, paths.routines, paths.outputs, paths.accounts, paths.settings])
+  for (const m of values(s.messages)) keys.add(paths.messages(m.threadId, m.createdAt))
+  for (const id of Object.keys(s.tasks)) keys.add(paths.task(id))
+  for (const j of values(s.jobs)) if (j.target === 'pc') keys.add(paths.relay(j.id))
+  for (const path of Object.keys(s.memory)) keys.add(paths.memory(path))
+  if (s.devices[s.deviceId]) keys.add(paths.device(s.deviceId))
+  return [...keys]
 }
 
 export function isMemoryPath(path: string): boolean {

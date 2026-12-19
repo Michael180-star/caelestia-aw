@@ -34,7 +34,7 @@ function drop(flat: Flat, path: string): void {
 }
 
 function reply(status: number, body: unknown, headers: Record<string, string> = {}): Response {
-  const text = body instanceof Uint8Array ? body : typeof body === 'string' ? body : JSON.stringify(body)
+  const text = body instanceof Uint8Array ? new Uint8Array(body) : typeof body === 'string' ? body : JSON.stringify(body)
   return new Response(status === 204 || status === 304 ? null : text, { status, headers: { 'content-type': 'application/json', ...headers } })
 }
 

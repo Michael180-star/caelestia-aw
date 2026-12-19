@@ -43,7 +43,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       from: { type: 'string', description: 'Beginn HH:MM für interval', optional: true },
       to: { type: 'string', description: 'Ende HH:MM für interval', optional: true },
       at: { type: 'string', description: 'Zeitpunkt ISO 8601 für once', optional: true },
-      run_on: { type: 'string', description: 'cloud (läuft auch bei ausgeschaltetem PC) oder pc', enum: ['cloud', 'pc'], optional: true },
+      run_on: { type: 'string', description: 'auto (Standard: am PC, sonst in der Cloud), pc (nur am PC) oder cloud (immer in der Cloud)', enum: ['auto', 'pc', 'cloud'], optional: true },
     },
   },
   {
@@ -257,7 +257,7 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
         title: str(i.title) || 'Routine',
         prompt: str(i.prompt),
         schedule,
-        runOn: i.run_on === 'pc' ? 'pc' : s.cloud ? 'cloud' : 'pc',
+        runOn: i.run_on === 'pc' || i.run_on === 'cloud' ? i.run_on : 'auto',
         enabled: true,
         threadId: call.threadId,
         lastRunAt: null,

@@ -13,6 +13,7 @@ import { secrets } from './secrets'
 
 const DEV_URL = process.env.ENSEMBLE_DEV_URL
 const TOOL_TIMEOUT = 5 * 60_000
+const QUIT_WAIT_MS = 15_000
 const dist = () => join(app.getAppPath(), 'dist')
 const icon = () => nativeImage.createFromPath(join(dist(), 'icon.png'))
 
@@ -20,6 +21,8 @@ let win: BrowserWindow | null = null
 let tray: Tray | null = null
 let keepInTray = true
 let quitting = false
+let handingOver = false
+let quitReady: (() => void) | null = null
 
 function send(channel: EventChannel, ...args: unknown[]) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
@@ -71,9 +74,10 @@ function createWindow(visible: boolean) {
     openExternal(url)
   })
   win.on('close', (e) => {
-    if (quitting || !keepInTray) return
+    if (quitting) return
     e.preventDefault()
-    win?.hide()
+    if (keepInTray) win?.hide()
+    else app.quit()
   })
   win.on('closed', () => (win = null))
   if (DEV_URL) void win.loadURL(DEV_URL)
@@ -140,6 +144,7 @@ function registerIpc() {
   handle('app:open-external', openExternal)
   handle('app:tray', (on: boolean, labels: { open: string; quit: string }) => setTray(on, labels))
   handle('app:chrome', (color: string, symbolColor: string) => win?.setTitleBarOverlay({ color, symbolColor }))
+  handle('app:quit-ready', () => quitReady?.())
   handle('pc:output-dir', outputDir)
   handle('pc:plugins-dir', pluginsDir)
   handle('pc:own-plugins', ownPlugins)
@@ -173,7 +178,19 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.setAppUserModelId('app.ensemble.agent')
   app.on('second-instance', (_e, argv) => (argv.includes('--toggle') ? toggle() : show()))
-  app.on('before-quit', () => (quitting = true))
+  app.on('before-quit', (e) => {
+    quitting = true
+    if (handingOver || !win || win.isDestroyed()) return
+    e.preventDefault()
+    handingOver = true
+    const timer = setTimeout(() => quitReady?.(), QUIT_WAIT_MS)
+    quitReady = () => {
+      clearTimeout(timer)
+      quitReady = null
+      app.quit()
+    }
+    send('app:quit')
+  })
   app.on('window-all-closed', () => {
     if (!keepInTray) app.quit()
   })

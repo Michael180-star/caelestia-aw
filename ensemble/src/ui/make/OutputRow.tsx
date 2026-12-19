@@ -21,7 +21,7 @@ export function OutputRow({ output }: { output: Output }) {
   const task = useEnsemble((s) => (output.taskId ? s.tasks[output.taskId] : undefined))
   const device = useEnsemble((s) => (output.where.type === 'local' ? s.devices[output.where.device]?.name : undefined))
   const Icon = KIND_ICON[output.kind]
-  const where = output.where.type === 'cloud' ? t('output.cloud') : (device ?? t('output.pc'))
+  const where = output.where.type === 'repo' ? t('output.cloud') : (device ?? t('output.pc'))
   const open = async () => {
     try {
       const result = await app.openOutput(output)

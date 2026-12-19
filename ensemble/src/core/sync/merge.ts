@@ -55,17 +55,37 @@ function mergeSpend(a: Spend, b: Spend): Spend {
   return { day, dayUsd, month, monthUsd }
 }
 
+type Starts = NonNullable<AccountUsage['cloudStarts']>
+
+function mergeStarts(a: Starts = {}, b: Starts = {}): Starts {
+  const out = { ...b }
+  for (const [device, s] of Object.entries(a)) {
+    const o = out[device]
+    out[device] = !o ? s : s.day === o.day ? { day: s.day, count: Math.max(s.count, o.count) } : s.day > o.day ? s : o
+  }
+  return out
+}
+
 export function mergeUsage(local: AccountUsage | undefined, remote: AccountUsage): AccountUsage {
   if (!local) return remote
   const localNewer = (local.checkedAt ?? 0) >= (remote.checkedAt ?? 0)
+  const cloudNewer = (local.cloudCheckedAt ?? 0) >= (remote.cloudCheckedAt ?? 0)
   const spend = { ...remote.spend }
   for (const [device, s] of Object.entries(local.spend)) spend[device] = spend[device] ? mergeSpend(s, spend[device]) : s
-  return {
+  const merged: AccountUsage = {
     ...(localNewer ? local : remote),
     fiveHour: laterWindow(local.fiveHour, remote.fiveHour, localNewer),
     weekly: laterWindow(local.weekly, remote.weekly, localNewer),
     blockedUntil: Math.max(local.blockedUntil ?? 0, remote.blockedUntil ?? 0) || null,
     spend,
+  }
+  if (!local.cloudCheckedAt && !remote.cloudCheckedAt && !local.cloudStarts && !remote.cloudStarts) return merged
+  return {
+    ...merged,
+    cloudError: (cloudNewer ? local.cloudError : remote.cloudError) ?? null,
+    cloudCheckedAt: Math.max(local.cloudCheckedAt ?? 0, remote.cloudCheckedAt ?? 0),
+    cloudBlockedUntil: Math.max(local.cloudBlockedUntil ?? 0, remote.cloudBlockedUntil ?? 0) || null,
+    cloudStarts: mergeStarts(local.cloudStarts, remote.cloudStarts),
   }
 }
 

@@ -1,0 +1,63 @@
+import cloudGuide from '../cloud/assets/CLOUD.md?raw'
+import cloudScript from '../cloud/assets/cloud.mjs?raw'
+import { PROTOCOL_VERSION } from '../cloud/protocol'
+import { TOOL_SPECS } from '../tools'
+import { GitHubError, gitBlobSha, REPO_NAME, type GitHub, type RepoInfo } from './api'
+import type { RepoSync } from './sync'
+
+export type RefusedReason = 'name' | 'missing' | 'token' | 'public' | 'readonly'
+
+export class RepoRefused extends Error {
+  constructor(readonly reason: RefusedReason) {
+    super(`repository refused: ${reason}`)
+  }
+}
+
+const DIR = '.ensemble'
+const VERSION = `${DIR}/VERSION`
+const STAMP = `${PROTOCOL_VERSION} ${__APP_VERSION__}`
+
+const parts = (stamp: string) => stamp.trim().split(/[\s.]+/).map((n) => Number(n) || 0)
+
+export function compareStamps(a: string, b: string): number {
+  const [x, y] = [parts(a), parts(b)]
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0)
+  return 0
+}
+
+export function cloudFiles(): Record<string, string> {
+  return {
+    [`${DIR}/CLOUD.md`]: cloudGuide,
+    [`${DIR}/cloud.mjs`]: cloudScript,
+    [`${DIR}/tools.json`]: `${JSON.stringify(TOOL_SPECS, null, 2)}\n`,
+    [VERSION]: `${STAMP}\n`,
+  }
+}
+
+export async function checkRepo(gh: GitHub): Promise<RepoInfo> {
+  if (!REPO_NAME.test(gh.repo)) throw new RepoRefused('name')
+  let info: RepoInfo
+  try {
+    info = await gh.repoInfo()
+  } catch (e) {
+    if (e instanceof GitHubError && e.status === 404) throw new RepoRefused('missing')
+    if (e instanceof GitHubError && (e.status === 401 || e.status === 403)) throw new RepoRefused('token')
+    throw e
+  }
+  if (!info.private) throw new RepoRefused('public')
+  if (!info.canPush) throw new RepoRefused('readonly')
+  return info
+}
+
+export async function installCloudFiles(gh: GitHub, repo: RepoSync): Promise<boolean> {
+  const files = cloudFiles()
+  if ((await gh.ref(repo.branch)) === null) await gh.createFile(VERSION, files[VERSION], 'ensemble: setup')
+  const present = await repo.list(DIR)
+  const remote = present.has(VERSION) ? ((await repo.read(VERSION)) ?? '') : ''
+  if (compareStamps(remote, STAMP) > 0) return false
+  const changes: { path: string; content: string }[] = []
+  for (const [path, content] of Object.entries(files)) if (present.get(path) !== (await gitBlobSha(content))) changes.push({ path, content })
+  if (!changes.length) return false
+  await repo.commit(changes, 'ensemble: setup')
+  return true
+}

@@ -186,7 +186,7 @@ function report(state, id) {
       state.until = Date.now() + keepAlive(state)
     }
     save(state)
-    return
+    return 'abort'
   }
   const seen = state.n[`note:${id}`] ?? 0
   const fresh = [...names]
@@ -194,11 +194,24 @@ function report(state, id) {
     .filter((m) => m && Number(m[1]) > seen)
     .map((m) => Number(m[1]))
     .sort((a, b) => a - b)
-  if (!fresh.length) return
+  if (!fresh.length) return null
   const texts = readMany(state, fresh.map((n) => `${inboxDir(state)}/${id}.note-${n}.json`))
   for (const text of texts) if (text) process.stdout.write(`Neue Nachricht vom Menschen: ${JSON.parse(text).text}\n`)
   state.n[`note:${id}`] = fresh.at(-1)
   save(state)
+  return 'notes'
+}
+
+function settle(state, id, status, text, ok) {
+  fetchBase(state)
+  const news = report(state, id)
+  if (news === 'abort') return
+  if (news === 'notes' && status !== 'failed') {
+    process.stdout.write(`Noch nicht abgeschlossen: Berücksichtige die neue Nachricht und melde den Auftrag danach erneut mit ${status === 'ask' ? 'ask' : 'done'}.\n`)
+    return
+  }
+  finish(state, id, status, text)
+  process.stdout.write(ok)
 }
 
 function requireJob(state, id) {
@@ -254,7 +267,7 @@ function addFile(state, id, path, name) {
 }
 
 function finish(state, id, status, text) {
-  setFile(state, `out/${id}/result.json`, json({ status, text: text.trim(), at: Date.now() }))
+  setFile(state, `out/${id}/result.json`, json({ status, text: text.trim(), at: Date.now(), notes: state.n[`note:${id}`] ?? 0 }))
   state.done.push(id)
   if (state.current === id) state.current = null
   state.until = Date.now() + keepAlive(state)
@@ -321,10 +334,7 @@ const commands = {
     if (name === 'list_tasks') return void process.stdout.write(`${listTasks(state, input)}\n`)
     if (name === 'list_routines') return void process.stdout.write(`${listRoutines(state)}\n`)
     if (name === 'add_output') return void process.stdout.write(`Datei ${addFile(state, id, input.path, input.name)} abgegeben.\n`)
-    if (name === 'ask_user') {
-      finish(state, id, 'ask', input.question)
-      return void process.stdout.write('Frage gestellt. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000).\n')
-    }
+    if (name === 'ask_user') return settle(state, id, 'ask', input.question, 'Frage gestellt. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000).\n')
     const n = bump(state, `t:${id}`)
     setFile(state, `out/${id}/tools/${n}.json`, json({ n, at: Date.now(), name, input }))
     push(state)
@@ -339,20 +349,17 @@ const commands = {
   done(id, file) {
     const state = load()
     requireJob(state, id)
-    finish(state, id, 'done', readText(file))
-    process.stdout.write('Gespeichert. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000), um auf den nächsten Auftrag zu warten.\n')
+    settle(state, id, 'done', readText(file), 'Gespeichert. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000), um auf den nächsten Auftrag zu warten.\n')
   },
   ask(id, file) {
     const state = load()
     requireJob(state, id)
-    finish(state, id, 'ask', readText(file))
-    process.stdout.write('Frage gestellt. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000).\n')
+    settle(state, id, 'ask', readText(file), 'Frage gestellt. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000).\n')
   },
   fail(id, file) {
     const state = load()
     requireJob(state, id)
-    finish(state, id, 'failed', readText(file))
-    process.stdout.write('Gemeldet. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000).\n')
+    settle(state, id, 'failed', readText(file), 'Gemeldet. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000).\n')
   },
 }
 

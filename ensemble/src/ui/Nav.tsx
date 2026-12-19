@@ -19,7 +19,7 @@ export function Nav() {
   const app = useApp()
   const threads = useEnsemble((s) => s.threads)
   const sync = useEnsemble((s) => s.syncStatus)
-  const cloud = useEnsemble((s) => s.cloud !== null)
+  const cloud = useEnsemble((s) => s.repo !== null)
   const threadId = useUi((s) => s.threadId)
   const screen = useUi((s) => s.screen)
   const channels = Object.values(threads)

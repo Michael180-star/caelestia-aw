@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initialState, store } from './store'
-import { Runner, SessionGone, type EngineAdapter, type EngineStart, type RunnerDeps } from './runner'
+import { cloudBubbleId, planExecution, Runner, SessionGone, type CloudView, type EngineAdapter, type EngineStart, type Plan, type PlanContext, type RunnerDeps } from './runner'
 import { account, usage } from './testkit'
 import { approvalFor } from './activity'
-import { createTask, patchMessage, patchTask, upsertJob, upsertRoutine, upsertThread } from './actions'
+import { createTask, patchMessage, patchSettings, patchTask, upsertJob, upsertRoutine, upsertThread } from './actions'
 import { mainThread } from './defaults'
-import { continuePrompt } from './prompts'
-import type { RunEvent, Routine } from './types'
+import { continuePrompt, handOverPrompt, verifyPrompt } from './prompts'
+import type { CloudJob, RunResult } from './cloud/protocol'
+import type { Device, RunEvent, Routine, WorkWhere } from './types'
 
 const HOUR = 3_600_000
 let clock = new Date('2026-12-11T10:00:00').getTime()
@@ -34,6 +35,19 @@ class FakeEngine implements EngineAdapter {
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
+const cloudPro = () => account({ id: 'pro', cloud: { routineId: 'trig_pro', startsPerDay: 5 } })
+const CLOUD_SECRETS = { pro: true, 'routine:pro': true }
+
+function cloudJob(req: EngineStart, run: string): CloudJob {
+  return { id: req.jobId, run, kind: req.kind, title: req.title, prompt: req.prompt, system: req.system, threadId: req.threadId, taskId: req.taskId, routineId: req.routineId, origin: req.origin, createdAt: req.createdAt }
+}
+
+function cloudAnswer(runner: Runner, cloud: FakeEngine, run: string, text: string, i = cloud.starts.length - 1, status: RunResult['status'] = 'done') {
+  cloud.emit({ type: 'session', sessionId: run }, i)
+  const job = cloudJob(cloud.starts[i], run)
+  runner.cloudResult(job, { status, text, at: clock }, { run, account: cloud.starts[i].account.id, device: 'pc', firedAt: clock, keepAliveMin: 10 })
+  runner.cloudSettled(job.id, run, status)
+}
 
 function setup(over: Partial<RunnerDeps> = {}) {
   const local = new FakeEngine()
@@ -222,23 +236,18 @@ describe('runner', () => {
     expect(store.get().dirty.some((d) => d.startsWith('/relay/'))).toBe(true)
   })
 
-  it('cloud engine is only used with the home api account', async () => {
+  it('the cloud runs only on a subscription that has cloud access here', async () => {
     const cloud = new FakeEngine()
-    store.set({
-      deviceId: 'phone',
-      accounts: [account({ id: 'max' }), account({ id: 'other', kind: 'api' }), account({ id: 'home', kind: 'api' })],
-      secrets: { max: true, other: true, home: true },
-      cloud: { accountId: 'home', agentId: 'a', environmentId: 'e', memoryStoreId: 'm', syncStoreId: 's' },
-    })
+    store.set({ deviceId: 'phone', accounts: [account({ id: 'max' }), account({ id: 'key', kind: 'api', order: 1 }), { ...cloudPro(), order: 2 }], secrets: { max: true, key: true, ...CLOUD_SECRETS } })
     const { runner } = setup({ platform: 'android', engines: { cloud } })
     runner.send('main', 'Hallo')
     await flush()
-    expect(cloud.starts[0].account.id).toBe('home')
+    expect(cloud.starts[0].account.id).toBe('pro')
+    expect(cloud.starts[0].secret).toBeNull()
   })
 })
 
 describe('runner continuity', () => {
-  const CLOUD = { accountId: 'home', agentId: 'a', environmentId: 'e', memoryStoreId: 'm', syncStoreId: 's' }
   const at = (t: number) => vi.setSystemTime((clock = t))
 
   beforeEach(() => {
@@ -254,7 +263,7 @@ describe('runner continuity', () => {
   function twoEngines() {
     const local = new FakeEngine()
     const cloud = new FakeEngine()
-    store.set({ accounts: [account({ id: 'pro' }), account({ id: 'home', kind: 'api', order: 1 })], secrets: { pro: true, home: true }, cloud: CLOUD })
+    store.set({ accounts: [cloudPro()], secrets: CLOUD_SECRETS })
     return { ...setup({ engines: { local, cloud } }), local, cloud }
   }
 
@@ -265,6 +274,7 @@ describe('runner continuity', () => {
   }
 
   it('a task started again later continues its own session with the new message', async () => {
+    patchSettings({ verifyTasks: false })
     const { runner, local } = setup()
     const task = createTask({ title: 'Bericht', goal: 'Schreiben' })
     runner.startTask(task.id)
@@ -288,7 +298,7 @@ describe('runner continuity', () => {
     await flush()
     expect(cloud.starts[0].resume).toBeUndefined()
     expect(cloud.starts[0].prompt).toContain('Antwort eins')
-    reply(cloud, 'C1', 'Antwort zwei')
+    cloudAnswer(runner, cloud, 'C1', 'Antwort zwei')
     at(clock + 1000)
     local.ready = true
     runner.send('main', 'Drei')
@@ -318,11 +328,11 @@ describe('runner continuity', () => {
 
   it('a cloud run in flight at restart reattaches to its cloud session', async () => {
     const { runner, local, cloud } = twoEngines()
-    upsertJob({ id: 'jc', kind: 'chat', threadId: 'main', prompt: 'Hallo', state: 'running', engine: 'cloud', accountId: 'home', sessionId: 'sesn_1', checkpoint: 'cp', waitUntil: null, attempts: 1, origin: 'pc', createdAt: clock, updatedAt: clock })
+    upsertJob({ id: 'jc', kind: 'chat', threadId: 'main', prompt: 'Hallo', state: 'running', engine: 'cloud', accountId: 'pro', sessionId: 'r1', cloud: { run: 'r1', account: 'pro' }, waitUntil: null, attempts: 1, origin: 'pc', createdAt: clock, updatedAt: clock })
     runner.recover()
     await flush()
     expect(local.starts).toHaveLength(0)
-    expect(cloud.starts[0]).toMatchObject({ resume: 'sesn_1', attach: true, checkpoint: 'cp', prompt: continuePrompt() })
+    expect(cloud.starts[0]).toMatchObject({ resume: 'r1', attach: true, account: { id: 'pro' } })
   })
 
   it('a chat interrupted by a limit keeps writing into the same reply', async () => {
@@ -411,7 +421,7 @@ describe('runner continuity', () => {
   it('the phone takes back a job no PC picked up, runs it in the cloud and never relays it again', async () => {
     const cloud = new FakeEngine()
     const pc = { id: 'pc', name: 'PC', kind: 'desktop' as const, seenAt: clock, freeSubscription: true }
-    store.set({ deviceId: 'phone', accounts: [account({ id: 'home', kind: 'api' })], secrets: { home: true }, cloud: CLOUD, devices: { pc } })
+    store.set({ deviceId: 'phone', accounts: [cloudPro()], secrets: CLOUD_SECRETS, devices: { pc } })
     const claims: string[] = []
     const { runner } = setup({ platform: 'android', engines: { cloud }, claim: async (key) => (claims.push(key), true) })
     runner.send('main', 'Hallo')
@@ -422,7 +432,7 @@ describe('runner continuity', () => {
     runner.tick()
     await flush()
     expect(claims).toEqual([])
-    at(clock + 2 * 60_000)
+    at(clock + 5 * 60_000)
     runner.tick()
     await flush()
     expect(claims).toEqual([`job-${id}`])
@@ -438,7 +448,7 @@ describe('runner continuity', () => {
 
   it('the phone leaves a relayed job alone once a PC holds it', async () => {
     const cloud = new FakeEngine()
-    store.set({ deviceId: 'phone', accounts: [account({ id: 'home', kind: 'api' })], secrets: { home: true }, cloud: CLOUD, devices: { pc: { id: 'pc', name: 'PC', kind: 'desktop', seenAt: clock, freeSubscription: true } } })
+    store.set({ deviceId: 'phone', accounts: [cloudPro()], secrets: CLOUD_SECRETS, devices: { pc: { id: 'pc', name: 'PC', kind: 'desktop', seenAt: clock, freeSubscription: true } } })
     const { runner } = setup({ platform: 'android', engines: { cloud }, claim: async () => false })
     runner.send('main', 'Hallo')
     await flush()
@@ -447,5 +457,212 @@ describe('runner continuity', () => {
     await flush()
     expect(cloud.starts).toHaveLength(0)
     expect(Object.values(store.get().jobs)[0]).toMatchObject({ target: 'pc', state: 'pending' })
+  })
+})
+
+describe('where work runs', () => {
+  const ctx = (over: Partial<PlanContext>): PlanContext => ({
+    accounts: [cloudPro()],
+    usage: {},
+    distribution: 'subscriptions-first',
+    now: clock,
+    usable: () => true,
+    warm: () => false,
+    recentRuns: {},
+    engines: ['local', 'cloud'],
+    where: 'auto',
+    relayable: true,
+    pcOnline: false,
+    platform: 'desktop',
+    ...over,
+  })
+  const outcome = (p: Plan) => ('relay' in p ? 'relay' : 'engine' in p ? p.engine : 'wait')
+
+  it.each<[Device['kind'], WorkWhere, PlanContext['engines'], boolean, string]>([
+    ['desktop', 'auto', ['local', 'cloud'], false, 'local'],
+    ['desktop', 'auto', ['cloud'], false, 'cloud'],
+    ['desktop', 'pc', ['cloud'], false, 'wait'],
+    ['desktop', 'cloud', ['local', 'cloud'], false, 'cloud'],
+    ['android', 'auto', ['cloud'], true, 'relay'],
+    ['android', 'auto', ['cloud'], false, 'cloud'],
+    ['android', 'pc', ['cloud'], false, 'relay'],
+    ['android', 'cloud', ['cloud'], true, 'cloud'],
+  ])('%s, %s, engines %j, PC online %s: %s', (platform, where, engines, pcOnline, expected) => {
+    expect(outcome(planExecution(ctx({ platform, where, engines, pcOnline })))).toBe(expected)
+  })
+
+  it('the phone keeps a job it took back from the PC and runs it in the cloud', () => {
+    expect(outcome(planExecution(ctx({ platform: 'android', pcOnline: true, relayable: false, engines: ['cloud'] })))).toBe('cloud')
+  })
+
+  it('a subscription at its limit on the PC is at its limit in the cloud too', () => {
+    const blocked = { pro: usage({ blockedUntil: clock + HOUR }) }
+    expect(planExecution(ctx({ usage: blocked }))).toEqual({ waitUntil: clock + HOUR, reason: 'limits' })
+  })
+})
+
+describe('cloud work', () => {
+  const at = (t: number) => vi.setSystemTime((clock = t))
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    at(clock)
+    upsertThread(mainThread(clock, 'Ensemble'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function phone(over: Partial<RunnerDeps> = {}) {
+    const cloud = new FakeEngine()
+    store.set({ deviceId: 'phone', accounts: [cloudPro()], secrets: CLOUD_SECRETS })
+    return { ...setup({ platform: 'android', engines: { cloud }, ...over }), cloud }
+  }
+
+  function pc(over: Partial<RunnerDeps> = {}) {
+    const local = new FakeEngine()
+    const cloud = new FakeEngine()
+    store.set({ accounts: [cloudPro()], secrets: CLOUD_SECRETS })
+    return { ...setup({ engines: { local, cloud }, ...over }), local, cloud }
+  }
+
+  it('a finished task is checked once in the same session before it counts as done', async () => {
+    const { runner, local, notes } = setup()
+    const task = createTask({ title: 'Bericht', goal: 'Schreiben' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 's1' })
+    local.emit({ type: 'done', text: 'Entwurf steht.' })
+    await flush()
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'running', summary: 'Entwurf steht.' })
+    expect(store.get().tasks[task.id].steps.at(-1)).toMatchObject({ label: 'checking', status: 'running' })
+    expect(local.starts[1]).toMatchObject({ resume: 's1', prompt: verifyPrompt() })
+    expect(notes).not.toContain('done')
+    local.emit({ type: 'session', sessionId: 's1' })
+    local.emit({ type: 'done', text: 'Geprüft, eine Quelle ergänzt.' })
+    await flush()
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'done', summary: 'Geprüft, eine Quelle ergänzt.' })
+    expect(store.get().tasks[task.id].steps.at(-1)).toMatchObject({ label: 'checked', status: 'done' })
+    expect(local.starts).toHaveLength(2)
+    expect(notes).toContain('done')
+  })
+
+  it('tasks think with the main model, chats answer with the chat model', async () => {
+    patchSettings({ model: 'claude-opus-5-5', chatModel: 'claude-sonnet-5-5' })
+    const { runner, local } = setup()
+    runner.startTask(createTask({ title: 'Plan', goal: 'Planen' }).id)
+    runner.send('main', 'Hallo')
+    await flush()
+    expect(local.starts.map((s) => s.model)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5'])
+  })
+
+  it('a second message to a cloud chat waits for the first answer, then continues in the same run', async () => {
+    const { runner, cloud } = phone()
+    runner.send('main', 'Eins')
+    await flush()
+    cloud.emit({ type: 'session', sessionId: 'r1' })
+    at(clock + 1000)
+    runner.send('main', 'Zwei')
+    await flush()
+    expect(cloud.steered).toEqual([])
+    expect(cloud.starts).toHaveLength(1)
+    at(clock + 1000)
+    cloudAnswer(runner, cloud, 'r1', 'Antwort eins', 0)
+    await flush()
+    await flush()
+    expect(store.get().messages[cloudBubbleId(cloud.starts[0].jobId)]).toMatchObject({ text: 'Antwort eins', pending: false })
+    expect(cloud.starts[1]).toMatchObject({ resume: 'r1', prompt: 'Zwei' })
+  })
+
+  it('notes the cloud never saw before it finished start the task again with them', async () => {
+    const { runner, cloud } = phone()
+    const task = createTask({ title: 'Brief', goal: 'Schreiben' })
+    runner.startTask(task.id)
+    await flush()
+    cloud.emit({ type: 'session', sessionId: 'r1' })
+    runner.startTask(task.id, 'Und kürzer')
+    expect(cloud.steered).toEqual(['Und kürzer'])
+    const job = cloudJob(cloud.starts[0], 'r1')
+    runner.cloudResult(job, { status: 'done', text: 'Fertig.', at: clock }, null)
+    runner.cloudSettled(job.id, 'r1', 'done', ['Und kürzer'])
+    await flush()
+    expect(cloud.starts[1]).toMatchObject({ resume: 'r1', prompt: 'Und kürzer' })
+  })
+
+  it('a lost cloud run is tried once more from scratch, then the task fails with the session link', async () => {
+    const { runner, cloud } = phone({ text: (key, vars) => (vars?.url ? `${key} ${vars.url}` : key) })
+    const task = createTask({ title: 'Recherche', goal: 'Flüge' })
+    runner.startTask(task.id)
+    await flush()
+    const jobId = cloud.starts[0].jobId
+    cloud.emit({ type: 'session', sessionId: 'r1', url: 'https://claude.ai/code/s1' })
+    expect(runner.cloudLost(jobId, 'r1')).toBe(true)
+    await flush()
+    expect(cloud.starts[1]).toMatchObject({ jobId })
+    expect(cloud.starts[1].resume).toBeUndefined()
+    cloud.emit({ type: 'session', sessionId: 'r2', url: 'https://claude.ai/code/s2' })
+    runner.cloudLost(jobId, 'r2')
+    await flush()
+    expect(cloud.starts).toHaveLength(2)
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'failed', summary: 'cloudLost https://claude.ai/code/s2' })
+    expect(store.get().jobs[jobId].state).toBe('failed')
+  })
+
+  it('a running cloud job whose run vanished counts as lost, unless its answer already arrived', async () => {
+    const view: CloudView = { warm: () => false, known: () => false, collected: false }
+    const { runner, cloud } = phone({ cloud: view })
+    const task = createTask({ title: 'Recherche', goal: 'Flüge' })
+    runner.startTask(task.id)
+    runner.send('main', 'Hallo')
+    await flush()
+    const [work, chat] = cloud.starts
+    cloud.emit({ type: 'session', sessionId: 'r1' }, 0)
+    cloud.emit({ type: 'session', sessionId: 'r2' }, 1)
+    patchMessage(cloudBubbleId(chat.jobId), { text: 'Hallo zurück', pending: false })
+    runner.tick()
+    await flush()
+    expect(cloud.starts).toHaveLength(2)
+    ;(view as { collected: boolean }).collected = true
+    runner.tick()
+    await flush()
+    expect(cloud.starts).toHaveLength(3)
+    expect(cloud.starts[2].jobId).toBe(work.jobId)
+    expect(store.get().jobs[chat.jobId].state).toBe('done')
+  })
+
+  it('quitting the PC hands its open work to the cloud with what is done so far', async () => {
+    const { runner, local, cloud } = pc()
+    const task = createTask({ title: 'Recherche', goal: 'Flüge vergleichen' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 's1' }, 0)
+    local.emit({ type: 'activity', activity: { id: 'a1', label: 'Preise gesammelt', status: 'done', at: clock } }, 0)
+    at(clock + 1000)
+    runner.send('main', 'Und das Wetter?')
+    await flush()
+    local.emit({ type: 'session', sessionId: 's2' }, 1)
+    local.emit({ type: 'text', text: 'Ich schaue nach' }, 1)
+    expect(await runner.handOver()).toBe(2)
+    expect(local.stopped).toBe(2)
+    const [work, chat] = cloud.starts
+    expect(work.prompt).toContain(handOverPrompt(['Preise gesammelt'], ''))
+    expect(work.prompt).toContain('Flüge vergleichen')
+    expect(chat.prompt).toContain('Und das Wetter?')
+    expect(chat.prompt).toContain(handOverPrompt([], 'Ich schaue nach'))
+    expect(store.get().jobs[work.jobId]).toMatchObject({ pin: 'cloud', handedOver: true, state: 'running', engine: 'cloud' })
+  })
+
+  it('work meant for the PC stays there when it quits, and handed-over jobs come home on restart', async () => {
+    const { runner, local, cloud } = pc()
+    upsertRoutine({ id: 'r', title: 'Backup', prompt: 'Sichern', runOn: 'pc', enabled: true, threadId: 'main', lastRunAt: null, createdAt: clock, updatedAt: clock, schedule: { type: 'daily', time: '22:00', days: [1, 2, 3, 4, 5] } })
+    runner.runRoutine('r')
+    await flush()
+    expect(await runner.handOver()).toBe(0)
+    expect(local.stopped).toBe(0)
+    upsertJob({ id: 'jh', kind: 'task', threadId: 'main', taskId: createTask({ title: 'A', goal: 'B' }).id, prompt: '', state: 'waiting', waitUntil: clock + HOUR, attempts: 1, origin: 'pc', pin: 'cloud', handedOver: true, createdAt: clock, updatedAt: clock })
+    runner.recover()
+    expect(store.get().jobs.jh.pin).toBeUndefined()
+    expect(cloud.starts).toHaveLength(0)
   })
 })

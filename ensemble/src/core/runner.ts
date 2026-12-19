@@ -1,6 +1,8 @@
-import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Engine, Job, JobState, Message, NotifyKind, PermissionLevel, RunEvent, Task, ToolCall } from './types'
+import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Engine, Job, JobState, Message, NotifyKind, PermissionLevel, RunEvent, Task, ToolCall, WorkWhere } from './types'
+import type { CloudJob, RunInfo, RunResult, RunStep, RunTool } from './cloud/protocol'
+import { fileKind } from './cloud/protocol'
 import { HAND_OVER } from './activity'
-import { pickAccount, usableHere } from './accounts'
+import { cloudReady, pickAccount, usableFor } from './accounts'
 import { addSpend, applyRateLimit, emptyUsage } from './limits'
 import {
   addOutput,
@@ -15,17 +17,19 @@ import {
   setLive,
   setThreadSession,
   setUsage,
+  upsertAccount,
   upsertJob,
 } from './actions'
 import { store } from './store'
 import { uid } from './ids'
-import { briefPrompt, checkinPrompt, continuePrompt, systemPrompt, taskPrompt, transcript, type PcDirs } from './prompts'
+import { briefPrompt, checkinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, type PcDirs } from './prompts'
 import { parseReply } from './brief'
 import { handleTool } from './tools'
-import { isAuthError } from './cloud/client'
 
 export interface EngineStart {
   jobId: string
+  kind: Job['kind']
+  title: string
   account: Account
   secret: string | null
   prompt: string
@@ -39,6 +43,9 @@ export interface EngineStart {
   permission: PermissionLevel
   threadId: string
   taskId?: string
+  routineId?: string
+  origin: string
+  createdAt: number
 }
 
 export interface EngineRun {
@@ -58,7 +65,15 @@ export class SessionGone extends Error {
   }
 }
 
-export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou'
+export class Requeue extends Error {}
+
+export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou' | 'checking' | 'checked' | 'cloudLost'
+
+export interface CloudView {
+  warm(accountId: string): boolean
+  known(run: string): boolean
+  readonly collected: boolean
+}
 
 export interface RunnerDeps {
   engines: Partial<Record<Engine, EngineAdapter>>
@@ -68,6 +83,7 @@ export interface RunnerDeps {
   text(key: RunnerText, vars?: Record<string, string>): string
   memory(): string
   claim?(key: string, at: number): Promise<boolean>
+  cloud?: CloudView
   dirs?: PcDirs
   now?: () => number
   maxParallel?: number
@@ -76,39 +92,43 @@ export interface RunnerDeps {
 type WaitReason = 'limits' | 'accounts' | 'no-engine'
 export type Plan = { engine: Engine; account: Account } | { relay: true } | { waitUntil: number | null; reason: WaitReason }
 
-interface PlanContext {
+export interface PlanContext {
   accounts: Account[]
   usage: Record<string, AccountUsage>
   distribution: Distribution
   now: number
-  usable: (a: Account) => boolean
+  usable: (engine: Engine, a: Account) => boolean
+  warm: (a: Account) => boolean
   recentRuns: Record<string, number>
   engines: Engine[]
-  cloudAccountId: string | null
+  where: WorkWhere
+  relayable: boolean
   pcOnline: boolean
   platform: Device['kind']
 }
 
-const PC_FRESH_MS = 90_000
+const PC_FRESH_MS = 5 * 60_000
 const RELAY_PATIENCE_MS = 2 * 60_000
 const RECENT_MS = 7 * 86_400_000
 const OPEN = new Set<JobState>(['pending', 'running', 'waiting'])
 
-function planExecution(ctx: PlanContext): Plan {
-  if (ctx.platform !== 'desktop' && ctx.pcOnline) return { relay: true }
+export const cloudBubbleId = (jobId: string) => `msg-cloud-${jobId}`
+
+export function planExecution(ctx: PlanContext): Plan {
+  if (ctx.platform !== 'desktop' && ctx.relayable && ctx.where !== 'cloud' && (ctx.where === 'pc' || ctx.pcOnline)) return { relay: true }
+  const order: Engine[] = ctx.where === 'cloud' ? ['cloud'] : ctx.where === 'pc' ? ['local'] : ['local', 'cloud']
   const live = ctx.accounts.filter((a) => !a.deletedAt)
   let waitUntil: number | null = null
   let anyEngine = false
-  for (const engine of ctx.engines) {
-    const accounts = engine === 'cloud' ? live.filter((a) => a.id === ctx.cloudAccountId) : live
-    if (engine === 'cloud' && !accounts.length) continue
+  for (const engine of order.filter((e) => ctx.engines.includes(e))) {
     anyEngine = true
-    const pick = pickAccount(accounts, ctx.usage, {
+    const pick = pickAccount(live, ctx.usage, {
       engine,
       now: ctx.now,
       distribution: ctx.distribution,
-      usable: ctx.usable,
+      usable: (a) => ctx.usable(engine, a),
       recentRuns: ctx.recentRuns,
+      warm: engine === 'cloud' ? ctx.warm : undefined,
     })
     if ('account' in pick) return { engine, account: pick.account }
     if (pick.waitUntil !== null && (waitUntil === null || pick.waitUntil < waitUntil)) waitUntil = pick.waitUntil
@@ -116,13 +136,23 @@ function planExecution(ctx: PlanContext): Plan {
   return { waitUntil, reason: !anyEngine ? 'no-engine' : waitUntil === null ? 'accounts' : 'limits' }
 }
 
-function pcOnline(devices: Record<string, Device>, now: number): boolean {
+export function pcOnline(devices: Record<string, Device>, now: number): boolean {
   return Object.values(devices).some((d) => d.kind === 'desktop' && d.freeSubscription && now - d.seenAt < PC_FRESH_MS)
 }
 
 function unsent(notes: string | undefined, sent: string | undefined): string | undefined {
   if (!notes || !sent || !notes.startsWith(sent)) return notes
   return notes.slice(sent.length).trim() || undefined
+}
+
+function upsertActivity(list: Activity[] = [], activity: Activity): Activity[] {
+  const i = list.findIndex((a) => a.id === activity.id)
+  if (i === -1) return [...list, activity]
+  return list.map((a, k) => (k === i ? { ...a, status: activity.status, ...(activity.label ? { label: activity.label, detail: activity.detail } : {}) } : a))
+}
+
+function settleSteps(list: Activity[] = [], prefix: string, except?: string): Activity[] {
+  return list.map((a) => (a.status === 'running' && a.id.startsWith(prefix) && a.id !== except ? { ...a, status: 'done' } : a))
 }
 
 interface Running {
@@ -160,8 +190,12 @@ export class Runner {
     const now = this.now()
     appendMessage({ threadId, role: 'user', text, createdAt: now })
     const active = Object.values(store.get().jobs).find((j) => j.threadId === threadId && j.kind === 'chat' && OPEN.has(j.state) && this.ownsJob(j))
-    if (active) return this.addNote(active, text)
+    if (active && !this.inCloud(active.id)) return this.addNote(active, text)
     this.enqueue({ kind: 'chat', threadId, prompt: text, createdAt: now })
+  }
+
+  private inCloud(jobId: string): boolean {
+    return this.running.get(jobId)?.engine === 'cloud'
   }
 
   private addNote(job: Job, text: string): void {
@@ -194,7 +228,7 @@ export class Runner {
     patchRoutine(routineId, { lastRunAt: this.now() })
     const name = store.get().settings.name
     const prompt = routine.builtin === 'brief' ? briefPrompt(name) : routine.builtin === 'checkin' ? checkinPrompt() : routine.prompt
-    this.enqueue({ kind: 'routine', threadId: routine.threadId, routineId, prompt })
+    this.enqueue({ kind: 'routine', threadId: routine.threadId, routineId, prompt, pin: routine.runOn === 'auto' ? undefined : routine.runOn })
   }
 
   cancel(taskId: string): void {
@@ -216,8 +250,10 @@ export class Runner {
 
   recover(): void {
     for (const job of Object.values(store.get().jobs)) {
-      if (job.state !== 'running' || this.running.has(job.id) || !this.ownsJob(job)) continue
-      if (job.engine === 'cloud' && job.sessionId) this.reattach.add(job.id)
+      if (!this.ownsJob(job)) continue
+      if (job.handedOver && this.deps.platform === 'desktop' && (job.state === 'pending' || job.state === 'waiting')) patchJob(job.id, { pin: undefined, handedOver: undefined })
+      if (job.state !== 'running' || this.running.has(job.id)) continue
+      if (job.engine === 'cloud' && job.cloud) this.reattach.add(job.id)
       patchJob(job.id, { state: 'pending', waitUntil: null })
     }
     this.tick()
@@ -230,12 +266,46 @@ export class Runner {
       if (!this.ownsJob(job)) continue
       if (this.running.has(job.id)) {
         if (this.abandoned(job)) this.stopJob(job.id)
+        else if (this.orphaned(job)) this.orphan(job)
         else this.forward(job.id)
         continue
       }
       if (job.state === 'pending' || (job.state === 'waiting' && (job.waitUntil === null || job.waitUntil <= now))) void this.drive(job.id)
     }
     this.prune(now)
+  }
+
+  async handOver(): Promise<number> {
+    const s = store.get()
+    const cloud = this.deps.engines.cloud
+    if (!cloud || cloud.available?.() === false || !s.accounts.some((a) => cloudReady(a, s.secrets))) return 0
+    const drives: Promise<void>[] = []
+    for (const [jobId, entry] of [...this.running]) {
+      const job = store.get().jobs[jobId]
+      if (!job || entry.engine !== 'local' || (job.pin ?? s.settings.workWhere) === 'pc') continue
+      this.release(jobId)
+      entry.run?.stop()
+      this.closeBubble(entry.messageId)
+      const task = job.taskId ? store.get().tasks[job.taskId] : undefined
+      const steps = (task?.steps ?? []).filter((a) => a.status === 'done').map((a) => a.label)
+      const notes = [handOverPrompt(steps, job.kind === 'chat' ? entry.text : ''), this.undelivered(jobId, entry)].filter(Boolean).join('\n\n')
+      let id = jobId
+      if (job.target === 'pc' && job.origin !== s.deviceId) {
+        finishRelay(jobId)
+        id = this.enqueue({ kind: job.kind, threadId: job.threadId, taskId: job.taskId, routineId: job.routineId, prompt: job.prompt, createdAt: job.createdAt }, false).id
+      }
+      patchJob(id, { state: 'pending', pin: 'cloud', handedOver: true, engine: undefined, sessionId: undefined, checkpoint: undefined, notes })
+      drives.push(this.drive(id))
+    }
+    await Promise.all(drives)
+    return drives.length
+  }
+
+  private closeBubble(messageId: string | null): void {
+    const m = messageId ? store.get().messages[messageId] : undefined
+    if (!m) return
+    const empty = !m.text.trim() && !m.taskRefs?.length && !m.activity?.length
+    patchMessage(m.id, empty ? { pending: false, deletedAt: this.now() } : { pending: false })
   }
 
   private forward(jobId: string): void {
@@ -260,7 +330,7 @@ export class Runner {
 
   private stranded(job: Job, now: number): boolean {
     const s = store.get()
-    if (!this.deps.claim || this.deps.platform === 'desktop' || this.yielded.has(job.id)) return false
+    if (!this.deps.claim || this.deps.platform === 'desktop' || this.yielded.has(job.id) || (job.pin ?? s.settings.workWhere) === 'pc') return false
     return job.target === 'pc' && job.origin === s.deviceId && job.state === 'pending' && now - job.updatedAt > RELAY_PATIENCE_MS && !pcOnline(s.devices, now)
   }
 
@@ -303,6 +373,21 @@ export class Runner {
     return !task || !!task.deletedAt || task.status === 'cancelled'
   }
 
+  private orphaned(job: Job): boolean {
+    const entry = this.running.get(job.id)
+    const cloud = this.deps.cloud
+    return entry?.engine === 'cloud' && entry.session !== null && job.cloud?.run === entry.session && !!cloud?.collected && !cloud.known(entry.session)
+  }
+
+  private orphan(job: Job): void {
+    const run = job.cloud!.run
+    const task = job.taskId ? store.get().tasks[job.taskId] : undefined
+    const bubble = store.get().messages[cloudBubbleId(job.id)]
+    const finished = job.kind === 'routine' || (job.kind === 'task' ? !task || task.status !== 'running' : !!bubble && !bubble.pending)
+    if (finished) this.cloudSettled(job.id, run, 'done')
+    else this.cloudLost(job.id, run)
+  }
+
   private jobForTask(taskId: string): Job | undefined {
     return Object.values(store.get().jobs)
       .filter((j) => j.taskId === taskId)
@@ -320,19 +405,26 @@ export class Runner {
   }
 
   private settle(job: Job, state: 'done' | 'failed', error?: string): void {
+    if (job.phase === 'verifying' && job.taskId) this.endCheck(job.taskId, job.id, false)
     if (job.target === 'pc' && job.origin !== store.get().deviceId) finishRelay(job.id)
     else patchJob(job.id, { state, error })
   }
 
-  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'createdAt'>>): Job {
+  private endCheck(taskId: string, jobId: string, ok: boolean): void {
+    const step = store.get().tasks[taskId]?.steps.find((a) => a.id === `check-${jobId}`)
+    if (step?.status !== 'running') return
+    patchTask(taskId, (t) => ({ steps: upsertActivity(t.steps, { ...step, label: ok ? this.deps.text('checked') : step.label, status: ok ? 'done' : 'error' }) }))
+  }
+
+  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'createdAt' | 'pin'>>, drive = true): Job {
     const now = this.now()
     const job: Job = { id: uid('j'), state: 'pending', waitUntil: null, attempts: 0, origin: store.get().deviceId, createdAt: now, updatedAt: now, ...input }
     upsertJob(job)
-    void this.drive(job.id)
+    if (drive) void this.drive(job.id)
     return job
   }
 
-  private context(only?: Engine, relay = true): PlanContext {
+  private context(job: Job): PlanContext {
     const s = store.get()
     const now = this.now()
     const recentRuns: Record<string, number> = {}
@@ -342,16 +434,22 @@ export class Runner {
       usage: s.usage,
       distribution: s.settings.distribution,
       now,
-      usable: (a) => usableHere(a, s.secrets, s.deviceId),
+      usable: (engine, a) => usableFor(engine, a, s.secrets, s.deviceId),
+      warm: (a) => this.deps.cloud?.warm(a.id) ?? false,
       recentRuns,
       engines: (['local', 'cloud'] as Engine[]).filter((e) => {
         const adapter = this.deps.engines[e]
-        return (!only || e === only) && adapter !== undefined && adapter.available?.() !== false && (e === 'local' || s.cloud !== null)
+        return adapter !== undefined && adapter.available?.() !== false
       }),
-      cloudAccountId: s.cloud?.accountId ?? null,
-      pcOnline: relay && !only && pcOnline(s.devices, now),
+      where: job.pin ?? s.settings.workWhere,
+      relayable: !job.holder,
+      pcOnline: pcOnline(s.devices, now),
       platform: this.deps.platform,
     }
+  }
+
+  private localRunning(): number {
+    return [...this.running.values()].filter((e) => e.engine === 'local').length
   }
 
   private async drive(jobId: string): Promise<void> {
@@ -359,20 +457,22 @@ export class Runner {
     if (!job || !OPEN.has(job.state) || this.running.has(jobId)) return
     const me = store.get().deviceId
     if (this.deps.claim && job.target === 'pc' && job.origin !== me && job.holder !== me) return this.claimRelay(job)
+    if (this.reattach.has(jobId)) {
+      const account = job.cloud && this.deps.engines.cloud?.available?.() !== false ? store.get().accounts.find((a) => a.id === job.cloud!.account) : undefined
+      if (account) return this.launch(job, 'cloud', account)
+      this.reattach.delete(jobId)
+    }
     if (this.abandoned(job)) return this.settle(job, 'done')
-    if (this.running.size >= (this.deps.maxParallel ?? 3)) return
     if (job.kind === 'task' && store.get().settings.pauseAll) return
     const into = job.kind !== 'routine' && this.sibling(job)
-    if (into) return this.merge(job, into)
-    const plan = planExecution(this.context(this.reattach.has(jobId) ? 'cloud' : undefined, !job.holder))
+    if (into) return job.kind === 'chat' && this.inCloud(into.id) ? undefined : this.merge(job, into)
+    const plan = planExecution(this.context(job))
     if ('relay' in plan) {
       patchJob(jobId, { target: 'pc', state: 'pending' })
       return
     }
-    if ('waitUntil' in plan) {
-      this.wait(job, plan.waitUntil, plan.reason)
-      return
-    }
+    if ('waitUntil' in plan) return this.wait(job, plan.waitUntil, plan.reason)
+    if (plan.engine === 'local' && this.localRunning() >= (this.deps.maxParallel ?? 3)) return
     await this.launch(job, plan.engine, plan.account)
   }
 
@@ -395,15 +495,19 @@ export class Runner {
 
   private conversation(job: Job, engine: Engine): { resume?: string; prompt: string } {
     const notes = job.notes ? `\n\n${job.notes}` : ''
-    if (job.engine === engine && job.sessionId) return { resume: job.sessionId, prompt: continuePrompt() + notes }
     const s = store.get()
+    const task = job.taskId ? s.tasks[job.taskId] : undefined
+    if (job.phase === 'verifying') {
+      if (job.engine === engine && job.sessionId) return { resume: job.sessionId, prompt: verifyPrompt() + notes }
+      return { prompt: `${task ? taskPrompt(task, job.prompt) : job.prompt}\n\n${verifyPrompt()}${notes}` }
+    }
+    if (job.engine === engine && job.sessionId) return { resume: job.sessionId, prompt: continuePrompt() + notes }
     if (job.kind === 'chat') {
       const session = s.threads[job.threadId]?.sessions[engine]
       const missed = this.threadMessages(job.threadId).filter((m) => m.createdAt < job.createdAt && (!session || m.createdAt > session.seenAt))
       const context = transcript(missed, !!session)
       return { resume: session?.sessionId, prompt: (context ? `${context}\n\n${job.prompt}` : job.prompt) + notes }
     }
-    const task = job.taskId ? s.tasks[job.taskId] : undefined
     if (task?.session?.engine === engine) return { resume: task.session.sessionId, prompt: (job.prompt || continuePrompt()) + notes }
     return { prompt: (task ? taskPrompt(task, job.prompt) : job.prompt) + notes }
   }
@@ -413,12 +517,23 @@ export class Runner {
     return Object.values(store.get().messages).find((m) => m.jobId === job.id && m.role === 'assistant' && m.pending)
   }
 
+  private title(job: Job): string {
+    const s = store.get()
+    if (job.taskId) return s.tasks[job.taskId]?.title ?? ''
+    if (job.routineId) return s.routines[job.routineId]?.title ?? ''
+    return ''
+  }
+
   private async launch(job: Job, engine: Engine, account: Account): Promise<void> {
     const adapter = this.deps.engines[engine]!
     const s = store.get()
     const { resume, prompt } = this.conversation(job, engine)
     const own = resume !== undefined && resume === job.sessionId
-    const bubble = this.bubble(job)
+    let bubble = this.bubble(job)
+    if (engine === 'cloud' && bubble && bubble.id !== cloudBubbleId(job.id)) {
+      this.closeBubble(bubble.id)
+      bubble = undefined
+    }
     const entry: Running = {
       run: null,
       engine,
@@ -428,8 +543,8 @@ export class Runner {
       sent: job.notes,
       steered: [],
       session: null,
-      messageId: bubble?.id ?? null,
-      text: bubble?.text ?? '',
+      messageId: engine === 'cloud' && job.kind === 'chat' ? cloudBubbleId(job.id) : (bubble?.id ?? null),
+      text: engine === 'cloud' ? '' : (bubble?.text ?? ''),
       refs: [],
       answered: new Set(),
       stopped: false,
@@ -439,10 +554,12 @@ export class Runner {
     patchJob(job.id, { state: 'running', engine, accountId: account.id, waitUntil: null, attempts: job.attempts + 1, ...(own ? {} : { sessionId: undefined, checkpoint: undefined }) })
     if (job.taskId) patchTask(job.taskId, { status: 'running', waitUntil: null })
     try {
-      const secret = await this.deps.secret(account.id)
+      const secret = engine === 'local' ? await this.deps.secret(account.id) : null
       entry.run = await adapter.start(
         {
           jobId: job.id,
+          kind: job.kind,
+          title: this.title(job),
           account,
           secret,
           prompt,
@@ -451,11 +568,14 @@ export class Runner {
           checkpoint: own ? job.checkpoint : undefined,
           budgetUsd: job.kind === 'routine' ? s.settings.routineBudgetUsd : s.settings.taskBudgetUsd,
           system: systemPrompt({ settings: s.settings, memory: this.deps.memory(), now: this.now(), where: engine === 'local' ? 'pc' : 'cloud', dirs: engine === 'local' ? this.deps.dirs : undefined }),
-          model: s.settings.model,
+          model: job.kind === 'task' ? s.settings.model : s.settings.chatModel,
           effort: s.settings.effort,
           permission: s.settings.permission,
           threadId: job.threadId,
           taskId: job.taskId,
+          routineId: job.routineId,
+          origin: s.deviceId,
+          createdAt: job.createdAt,
         },
         (e) => this.onEvent(job.id, e),
         (call) => this.onTool(job.id, call),
@@ -468,7 +588,8 @@ export class Runner {
         this.forget(job, engine, resume)
         return this.requeue(job.id)
       }
-      this.onEvent(job.id, { type: 'error', message: e instanceof Error ? e.message : String(e), account: isAuthError(e) ? 'authentication_failed' : undefined })
+      if (e instanceof Requeue) return this.requeue(job.id)
+      this.onEvent(job.id, { type: 'error', message: e instanceof Error ? e.message : String(e) })
     }
   }
 
@@ -511,9 +632,15 @@ export class Runner {
     const entry = this.running.get(jobId)
     const job = store.get().jobs[jobId]
     if (!entry || !job || job.kind !== 'chat') return null
+    if (entry.engine === 'cloud') return this.cloudBubble(job, entry.account.id).id
     if (entry.messageId) return entry.messageId
     entry.messageId = appendMessage({ threadId: job.threadId, role: 'assistant', text: '', pending: true, jobId, accountId: entry.account.id }).id
     return entry.messageId
+  }
+
+  private cloudBubble(job: Pick<CloudJob, 'id' | 'threadId' | 'createdAt'>, accountId?: string): Message {
+    const id = cloudBubbleId(job.id)
+    return store.get().messages[id] ?? appendMessage({ id, threadId: job.threadId, role: 'assistant', text: '', pending: true, jobId: job.id, accountId, createdAt: job.createdAt + 1 })
   }
 
   private onEvent(jobId: string, e: RunEvent): void {
@@ -523,7 +650,7 @@ export class Runner {
     const now = this.now()
     switch (e.type) {
       case 'session':
-        this.bindSession(job, entry, e.sessionId)
+        this.bindSession(job, entry, e.sessionId, e.url ?? null)
         break
       case 'checkpoint':
         patchJob(jobId, { checkpoint: e.checkpoint })
@@ -566,9 +693,12 @@ export class Runner {
         setUsage(entry.account.id, (u) => ({ ...u, blockedUntil: e.resetsAt ?? now + 15 * 60_000, checkedAt: now }), emptyUsage())
         this.requeue(jobId)
         break
-      case 'done':
-        this.finish(jobId, job.kind === 'task' ? e.text || entry.text : entry.text || e.text)
+      case 'done': {
+        const text = job.kind === 'task' ? e.text || entry.text : entry.text || e.text
+        if (this.verifies(job, entry)) this.check(jobId, text)
+        else this.finish(jobId, text)
         break
+      }
       case 'error':
         if (!e.account) {
           this.fail(jobId, e.message)
@@ -580,31 +710,42 @@ export class Runner {
     }
   }
 
-  private bindSession(job: Job, entry: Running, sessionId: string): void {
+  private verifies(job: Job, entry: Running): boolean {
+    const task = job.taskId ? store.get().tasks[job.taskId] : undefined
+    return job.kind === 'task' && entry.engine === 'local' && store.get().settings.verifyTasks && job.phase !== 'verifying' && !!task && !task.deletedAt && task.status === 'running'
+  }
+
+  private check(jobId: string, text: string): void {
+    const job = store.get().jobs[jobId]
+    this.release(jobId)
+    if (!job?.taskId) return
+    patchJob(jobId, { phase: 'verifying', state: 'pending', waitUntil: null })
+    patchTask(job.taskId, (t) => ({ summary: text || t.summary, steps: upsertActivity(t.steps, { id: `check-${jobId}`, label: this.deps.text('checking'), status: 'running', at: this.now() }) }))
+    void this.drive(jobId)
+  }
+
+  private bindSession(job: Job, entry: Running, sessionId: string, url: string | null): void {
     entry.session = sessionId
-    patchJob(job.id, { sessionId, notes: unsent(store.get().jobs[job.id]?.notes, entry.sent) })
+    const cloud = entry.engine === 'cloud' ? { run: sessionId, account: entry.account.id, url: url ?? (job.cloud?.run === sessionId ? job.cloud.url : undefined), redo: job.cloud?.redo } : job.cloud
+    patchJob(job.id, { sessionId, notes: unsent(store.get().jobs[job.id]?.notes, entry.sent), cloud })
     if (job.kind === 'chat') {
+      if (entry.engine === 'cloud') this.cloudBubble(job, entry.account.id)
       const prev = store.get().threads[job.threadId]?.sessions[entry.engine]
       const seenAt = prev && prev.sessionId === entry.resumed ? prev.seenAt : job.createdAt
       if (prev?.sessionId !== sessionId || prev.accountId !== entry.account.id || prev.seenAt !== seenAt) {
         setThreadSession(job.threadId, entry.engine, { sessionId, accountId: entry.account.id, seenAt })
       }
     }
-    if (job.taskId) patchTask(job.taskId, { session: { engine: entry.engine, sessionId, accountId: entry.account.id } })
+    if (job.taskId) patchTask(job.taskId, { session: { engine: entry.engine, sessionId, accountId: entry.account.id, ...(cloud?.url && entry.engine === 'cloud' ? { url: cloud.url } : {}) } })
     this.forward(job.id)
   }
 
   private recordActivity(jobId: string, job: Job, activity: Activity): void {
-    const upsert = (list: Activity[] = []) => {
-      const i = list.findIndex((a) => a.id === activity.id)
-      if (i === -1) return [...list, activity]
-      return list.map((a, k) => (k === i ? { ...a, status: activity.status, ...(activity.label ? { label: activity.label, detail: activity.detail } : {}) } : a))
-    }
     setLive(jobId, { activity: activity.status === 'running' ? activity.label : null })
-    if (job.taskId) patchTask(job.taskId, (t) => ({ steps: upsert(t.steps).slice(-200) }))
+    if (job.taskId) patchTask(job.taskId, (t) => ({ steps: upsertActivity(t.steps, activity).slice(-200) }))
     else {
       const id = this.ensureMessage(jobId)
-      if (id) patchMessage(id, (m) => ({ activity: upsert(m.activity).slice(-60) }))
+      if (id) patchMessage(id, (m) => ({ activity: upsertActivity(m.activity, activity).slice(-60) }))
     }
   }
 
@@ -651,13 +792,15 @@ export class Runner {
     const entry = this.release(jobId)
     if (!job || !entry) return
     const now = this.now()
+    if (job.phase === 'verifying' && job.taskId) this.endCheck(job.taskId, jobId, true)
     this.settle(job, 'done')
     if (job.kind === 'task' && job.taskId) {
       const task = store.get().tasks[job.taskId]
       if (task && task.status !== 'needs-you' && task.status !== 'cancelled' && !task.deletedAt) {
-        patchTask(job.taskId, { status: 'done', summary: text, finishedAt: now })
-        appendMessage({ threadId: job.threadId, role: 'assistant', kind: 'task-update', text: firstParagraph(text), taskRefs: [job.taskId], jobId })
-        this.deps.notify('done', this.deps.text('taskDone', { title: task.title }), firstParagraph(text))
+        const summary = text || task.summary || ''
+        patchTask(job.taskId, { status: 'done', summary, finishedAt: now })
+        appendMessage({ threadId: job.threadId, role: 'assistant', kind: 'task-update', text: firstParagraph(summary), taskRefs: [job.taskId], jobId })
+        this.deps.notify('done', this.deps.text('taskDone', { title: task.title }), firstParagraph(summary))
       }
       return
     }
@@ -717,6 +860,101 @@ export class Runner {
     if (entry?.messageId) patchMessage(entry.messageId, { pending: false })
     if (job.taskId) patchTask(job.taskId, { status: 'failed', summary: message, finishedAt: this.now() })
     appendMessage({ threadId: job.threadId, role: 'event', kind: 'error', text: message, jobId, taskRefs: job.taskId ? [job.taskId] : undefined })
+  }
+
+  cloudStep(job: CloudJob, step: RunStep, running: boolean): void {
+    const id = `cloud-${job.id}-${step.n}`
+    const activity: Activity = { id, label: step.text, status: running ? 'running' : 'done', at: step.at }
+    const prefix = `cloud-${job.id}-`
+    if (job.taskId) {
+      if (store.get().tasks[job.taskId]) patchTask(job.taskId, (t) => ({ steps: settleSteps(upsertActivity(t.steps, activity), prefix, id).slice(-200) }))
+    } else if (job.kind === 'chat') {
+      patchMessage(this.cloudBubble(job).id, (m) => ({ activity: settleSteps(upsertActivity(m.activity, activity), prefix, id).slice(-60) }))
+    }
+    if (this.running.has(job.id)) setLive(job.id, { activity: running ? step.text : null })
+  }
+
+  async cloudTool(job: CloudJob, tool: RunTool): Promise<void> {
+    await handleTool(
+      { name: tool.name, input: tool.input, threadId: job.threadId, taskId: job.taskId },
+      {
+        startTask: (id) => this.startTask(id),
+        notify: (title, body) => this.deps.notify('needs-you', title, body),
+        asked: (question) => this.deps.notify('needs-you', this.deps.text('needsYou'), question),
+        device: store.get().deviceId,
+        origin: job.origin,
+        onTaskCreated: job.kind === 'chat' ? (id) => patchMessage(this.cloudBubble(job).id, (m) => ({ taskRefs: [...(m.taskRefs ?? []), id] })) : undefined,
+      },
+    )
+  }
+
+  cloudOutput(job: CloudJob, file: { id: string; name: string; path: string }): void {
+    addOutput({ id: file.id, name: file.name, kind: fileKind(file.name), where: { type: 'repo', path: file.path }, taskId: job.taskId })
+  }
+
+  cloudResult(job: CloudJob, result: RunResult, info: RunInfo | null): void {
+    const s = store.get()
+    const now = this.now()
+    const prefix = `cloud-${job.id}-`
+    if (job.kind === 'probe') {
+      const account = info ? s.accounts.find((a) => a.id === info.account) : undefined
+      if (account?.cloud && result.status !== 'failed') upsertAccount({ ...account, cloud: { ...account.cloud, testedAt: result.at } })
+      return
+    }
+    const task = job.taskId ? s.tasks[job.taskId] : undefined
+    const open = !!task && !task.deletedAt && task.status !== 'cancelled'
+    if (task) patchTask(task.id, (t) => ({ steps: settleSteps(t.steps, prefix) }))
+    const refs = job.taskId ? [job.taskId] : undefined
+    if (result.status === 'failed') {
+      if (open) patchTask(task.id, { status: 'failed', summary: result.text, finishedAt: now })
+      if (job.kind === 'chat') patchMessage(this.cloudBubble(job).id, (m) => ({ pending: false, activity: settleSteps(m.activity, prefix) }))
+      appendMessage({ id: `err-cloud-${job.id}`, threadId: job.threadId, role: 'event', kind: 'error', text: result.text, jobId: job.id, taskRefs: refs })
+      return
+    }
+    if (job.kind === 'task') {
+      if (!open) return
+      if (result.status === 'ask') {
+        patchTask(task.id, { status: 'needs-you' })
+        appendMessage({ id: cloudBubbleId(job.id), threadId: job.threadId, role: 'assistant', kind: 'question', text: result.text, taskRefs: refs, jobId: job.id })
+        this.deps.notify('needs-you', this.deps.text('needsYou'), firstParagraph(result.text))
+        return
+      }
+      patchTask(task.id, { status: 'done', summary: result.text, finishedAt: now })
+      appendMessage({ id: cloudBubbleId(job.id), threadId: job.threadId, role: 'assistant', kind: 'task-update', text: firstParagraph(result.text), taskRefs: refs, jobId: job.id })
+      this.deps.notify('done', this.deps.text('taskDone', { title: task.title }), firstParagraph(result.text))
+      return
+    }
+    if (job.kind === 'routine') return this.deliverRoutine({ routineId: job.routineId, threadId: job.threadId, seed: `cloud-${job.id}`, jobId: job.id }, result.text)
+    patchMessage(this.cloudBubble(job).id, (m) => ({ text: result.text, pending: false, activity: settleSteps(m.activity, prefix) }))
+  }
+
+  cloudSettled(jobId: string, run: string, status: RunResult['status'], late: string[] = []): void {
+    const job = store.get().jobs[jobId]
+    this.reattach.delete(jobId)
+    if (!job || !OPEN.has(job.state) || job.cloud?.run !== run) return
+    const entry = this.release(jobId)
+    const notes = [...late, unsent(store.get().jobs[jobId]?.notes, entry?.sent)].filter(Boolean).join('\n\n')
+    this.settle(job, status === 'failed' ? 'failed' : 'done')
+    if (notes && job.taskId) this.startTask(job.taskId, notes)
+  }
+
+  cloudLost(jobId: string, run: string): boolean {
+    const job = store.get().jobs[jobId]
+    if (!job?.cloud || !OPEN.has(job.state) || job.cloud.run !== run) return true
+    const entry = this.release(jobId)
+    const redo = job.cloud.redo ?? 0
+    if (redo < 1) {
+      this.forget(job, 'cloud', run)
+      patchJob(jobId, { state: 'pending', engine: undefined, sessionId: undefined, checkpoint: undefined, cloud: { ...job.cloud, redo: redo + 1 }, notes: this.undelivered(jobId, entry) })
+      void this.drive(jobId)
+      return true
+    }
+    const message = this.deps.text('cloudLost', { url: job.cloud.url ?? '' })
+    this.settle(job, 'failed', message)
+    if (entry?.messageId) patchMessage(entry.messageId, { pending: false })
+    if (job.taskId) patchTask(job.taskId, { status: 'failed', summary: message, finishedAt: this.now() })
+    appendMessage({ threadId: job.threadId, role: 'event', kind: 'error', text: message, jobId, taskRefs: job.taskId ? [job.taskId] : undefined })
+    return true
   }
 
   private prune(now: number): void {

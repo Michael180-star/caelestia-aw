@@ -1,5 +1,5 @@
 import type { AccountUsage, LimitWindow, RateLimitInfo, Spend, UsageSnapshot, UsageWindowSnapshot } from './types'
-import { dayKey, monthKey } from './time'
+import { dayKey, monthKey, utcDay } from './time'
 
 export interface RawRateLimit {
   status: string
@@ -67,6 +67,18 @@ export function addSpend(u: AccountUsage, usd: number, now: number, device: stri
     monthUsd: (mine?.month === month ? mine.monthUsd : 0) + usd,
   }
   return { ...u, spend: { ...u.spend, [device]: next } }
+}
+
+export function addCloudStart(u: AccountUsage, now: number, device: string): AccountUsage {
+  const day = utcDay(now)
+  const mine = u.cloudStarts?.[device]
+  const count = (mine?.day === day ? mine.count : 0) + 1
+  return { ...u, cloudStarts: { ...u.cloudStarts, [device]: { day, count } }, cloudError: null, cloudCheckedAt: now }
+}
+
+export function cloudStartsToday(u: AccountUsage | undefined, now: number): number {
+  const day = utcDay(now)
+  return Object.values(u?.cloudStarts ?? {}).reduce((sum, s) => sum + (s.day === day ? s.count : 0), 0)
 }
 
 export function spentToday(u: AccountUsage | undefined, now: number): number {

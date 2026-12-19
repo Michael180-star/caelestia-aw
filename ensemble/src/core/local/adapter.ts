@@ -40,7 +40,7 @@ export class LocalEngine implements EngineAdapter {
     const started = await this.bridge
       .start({
         runId,
-        kind: req.account.kind,
+        kind: req.account.kind === 'api' ? 'api' : 'subscription',
         secret: req.account.existingLogin ? null : req.secret,
         prompt: req.prompt,
         resume: req.resume,

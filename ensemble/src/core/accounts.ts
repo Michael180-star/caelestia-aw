@@ -1,9 +1,13 @@
 import type { Account, AccountKind, AccountUsage, Availability, Distribution, Engine } from './types'
-import { nextMidnight, nextMonthStart } from './time'
-import { spentThisMonth, spentToday } from './limits'
+import { nextMidnight, nextMonthStart, nextUtcMidnight } from './time'
+import { cloudStartsToday, spentThisMonth, spentToday } from './limits'
 import { uid } from './ids'
 
 type Choice = { account: Account } | { waitUntil: number | null }
+
+export const GITHUB_SECRET = 'github'
+export const routineSecret = (accountId: string) => `routine:${accountId}`
+export const DEFAULT_CLOUD_STARTS = 5
 
 const blocked = (reason: Availability['reason'], until: number | null = null): Availability => ({ ok: false, reason, until })
 const OK: Availability = { ok: true, reason: null, until: null }
@@ -14,19 +18,30 @@ export function newAccount(kind: AccountKind, name: string, accounts: Account[])
 }
 
 export function needsSecret(a: Account): boolean {
-  return !(a.kind === 'subscription' && a.existingLogin)
+  return !(a.kind !== 'api' && a.existingLogin)
 }
 
 export function usableHere(a: Account, secrets: Record<string, boolean>, device: string): boolean {
   return needsSecret(a) ? secrets[a.id] === true : a.device === device
 }
 
-export function availability(a: Account, u: AccountUsage | undefined, engine: Engine, now: number, usable: boolean): Availability {
+export function cloudReady(a: Account, secrets: Record<string, boolean>): boolean {
+  return a.kind === 'subscription' && !a.deletedAt && !!a.cloud?.routineId && secrets[routineSecret(a.id)] === true
+}
+
+export const usableFor = (engine: Engine, a: Account, secrets: Record<string, boolean>, device: string) =>
+  engine === 'cloud' ? cloudReady(a, secrets) : usableHere(a, secrets, device)
+
+export function availability(a: Account, u: AccountUsage | undefined, engine: Engine, now: number, usable: boolean, warm = false): Availability {
   if (!a.enabled) return blocked('disabled')
-  if (engine === 'cloud' && a.kind === 'subscription') return blocked('engine')
-  if (!usable) return blocked(needsSecret(a) ? 'no-secret' : 'elsewhere')
+  if (a.kind === 'chatgpt' || (engine === 'cloud' && a.kind !== 'subscription')) return blocked('engine')
+  if (!usable) return blocked(engine === 'cloud' ? 'no-cloud' : needsSecret(a) ? 'no-secret' : 'elsewhere')
   if (!u) return OK
-  if (u.error) return blocked('account')
+  if (engine === 'cloud') {
+    if (u.cloudError) return blocked('no-cloud')
+    if (!warm && u.cloudBlockedUntil && u.cloudBlockedUntil > now) return blocked('limit', u.cloudBlockedUntil)
+    if (!warm && cloudStartsToday(u, now) >= (a.cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS)) return blocked('cloud-starts', nextUtcMidnight(now))
+  } else if (u.error) return blocked('account')
 
   if (a.kind === 'subscription') {
     const { weekly, fiveHour } = u
@@ -46,24 +61,34 @@ export interface PickOptions {
   distribution: Distribution
   usable: (a: Account) => boolean
   recentRuns: Record<string, number>
+  usage?: Record<string, AccountUsage>
+  warm?: (a: Account) => boolean
+}
+
+export function headroom(a: Account, u: AccountUsage | undefined, now: number): number {
+  const w = u?.weekly
+  const used = w && (w.resetsAt === null || w.resetsAt > now) ? w.utilization : 0
+  return 100 - a.weeklyReservePct - used
 }
 
 function rank(accounts: Account[], o: PickOptions): Account[] {
-  const byOrder = [...accounts].sort((a, b) => a.order - b.order)
-  if (o.distribution === 'ordered') return byOrder
+  const pool = accounts.filter((a) => a.kind !== 'chatgpt').sort((a, b) => a.order - b.order)
+  if (o.distribution === 'ordered') return pool
   if (o.distribution === 'subscriptions-first') {
-    return [...byOrder.filter((a) => a.kind === 'subscription'), ...byOrder.filter((a) => a.kind === 'api')]
+    const room = (a: Account) => Math.round(headroom(a, o.usage?.[a.id], o.now))
+    const subs = pool.filter((a) => a.kind === 'subscription').sort((a, b) => Number(o.warm?.(b) ?? 0) - Number(o.warm?.(a) ?? 0) || room(b) - room(a))
+    return [...subs, ...pool.filter((a) => a.kind === 'api')]
   }
-  const totalShare = accounts.reduce((s, a) => s + Math.max(a.share, 0), 0) || 1
-  const totalRuns = accounts.reduce((s, a) => s + (o.recentRuns[a.id] ?? 0), 0)
+  const totalShare = pool.reduce((s, a) => s + Math.max(a.share, 0), 0) || 1
+  const totalRuns = pool.reduce((s, a) => s + (o.recentRuns[a.id] ?? 0), 0)
   const deficit = (a: Account) => (o.recentRuns[a.id] ?? 0) - (totalRuns + 1) * (Math.max(a.share, 0) / totalShare)
-  return byOrder.filter((a) => a.share > 0).sort((a, b) => deficit(a) - deficit(b))
+  return pool.filter((a) => a.share > 0).sort((a, b) => deficit(a) - deficit(b))
 }
 
 export function pickAccount(accounts: Account[], usage: Record<string, AccountUsage>, o: PickOptions): Choice {
   let waitUntil: number | null = null
-  for (const account of rank(accounts, o)) {
-    const av = availability(account, usage[account.id], o.engine, o.now, o.usable(account))
+  for (const account of rank(accounts, { ...o, usage })) {
+    const av = availability(account, usage[account.id], o.engine, o.now, o.usable(account), o.warm?.(account) ?? false)
     if (av.ok) return { account }
     if (av.until !== null && (waitUntil === null || av.until < waitUntil)) waitUntil = av.until
   }

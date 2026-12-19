@@ -37,7 +37,7 @@ export function systemPrompt(c: PromptContext): string {
   const date = c.now === null ? null : new Date(c.now).toLocaleString('de-AT', { dateStyle: 'full', timeStyle: 'short', timeZone: s.timezone })
   const lines = [
     `Du bist Claude in Ensemble, dem persönlichen Assistenten von ${name}. Ihr arbeitet als Team: ${name} sagt, was wichtig ist, du kümmerst dich darum.`,
-    `${date ? `Jetzt ist ${date}` : 'Die aktuelle Zeit liefert dir `date`'} (Zeitzone ${s.timezone}). Du läufst gerade ${c.where === 'pc' ? `auf ${name}s PC mit Zugriff auf Dateien${s.terminal ? ', Terminal' : ''} und die Claude-Code-Einstellungen (Skills, Plugins, MCP-Server)` : 'in der Cloud mit eigenem Rechner und Browser'}.`,
+    `${date ? `Jetzt ist ${date}` : 'Die aktuelle Zeit liefert dir `date`'} (Zeitzone ${s.timezone}). Du läufst gerade ${c.where === 'pc' ? `auf ${name}s PC mit Zugriff auf Dateien${s.terminal ? ', Terminal' : ''} und die Claude-Code-Einstellungen (Skills, Plugins, MCP-Server)` : 'in einer Claude-Code-Sitzung in der Cloud, mit eigenem Rechner, Terminal und Internetzugang'}.`,
     `Sprich ${name} mit „${s.address}“ an und antworte auf ${s.language === 'de' ? 'Deutsch' : 'Englisch'}, außer ${name} schreibt in einer anderen Sprache. Ton: ${TONE[s.tone]}. ${LENGTH[s.length]} ${PROACTIVITY[s.proactivity]}`,
     '',
     'So arbeitest du in Ensemble:',
@@ -56,12 +56,18 @@ export function systemPrompt(c: PromptContext): string {
     '- Passwörter, Ausweis- und Kontonummern gibst du nie weiter.',
   ]
   if (c.dirs) lines.push('', 'Auf diesem PC:', ...pcLines(s, name, c.dirs))
-  if (c.where === 'cloud') lines.push('', 'Dateien für den Menschen speicherst du unter /mnt/session/outputs/. Das Gedächtnis liegt unter /mnt/memory/, Aufgaben und Verlauf liegen im Sync-Speicher dort (nur lesen).')
+  if (c.where === 'cloud') lines.push('', 'In der Cloud:', ...CLOUD_LINES)
   if (s.instructions.trim()) lines.push('', `Eigene Anweisungen von ${name}:`, s.instructions.trim())
   if (s.rules.length) lines.push('', 'Regeln:', ...s.rules.map((r) => `- ${r}`))
   if (c.memory.trim()) lines.push('', `Was du über ${name} weißt (aus allen Konten zusammengeführt):`, c.memory.trim())
   return lines.join('\n')
 }
+
+const CLOUD_LINES = [
+  "- Die Ensemble-Werkzeuge aus dieser Anleitung (create_task, ask_user, create_routine, remember, forget, update_settings, notify …) rufst du mit node .ensemble/cloud.mjs tool <auftrag> <name> '<json>' auf; node .ensemble/cloud.mjs tools zeigt ihre Felder.",
+  '- Dateien für den Menschen gibst du mit node .ensemble/cloud.mjs file <auftrag> <pfad> ab.',
+  '- Das Repository enthält Aufgaben, Verlauf und Gedächtnis von Ensemble. Lies darin, wenn es hilft, aber ändere dort nichts und pushe nichts selbst.',
+]
 
 function pcLines(s: Settings, name: string, dirs: PcDirs): string[] {
   const hidden = s.browser && !s.browserVisible
@@ -101,6 +107,25 @@ export function taskPrompt(task: Task, message = ''): string {
     task.summary ? `Stand vom letzten Lauf: ${task.summary}` : '',
     'Arbeite selbstständig, bis das Ziel erreicht ist. Fang an, ohne nachzufragen, außer dir fehlt etwas, das nur der Mensch weiß (dann ask_user). Schreib am Ende eine kurze Zusammenfassung: was du getan hast, was dabei herauskam und wo die Ergebnisse liegen.',
     message ? `Neue Nachricht dazu: ${message}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+export function verifyPrompt(): string {
+  return 'Prüf jetzt dein Ergebnis, bevor du fertig meldest: Geh das Ziel Punkt für Punkt durch und vergleiche es mit dem, was du abgeliefert hast. Fehlt etwas oder stimmt etwas nicht, erledige es jetzt. Schreib danach die endgültige Zusammenfassung: was du getan hast, was dabei herauskam und wo die Ergebnisse liegen.'
+}
+
+export function probePrompt(): string {
+  return 'Das ist nur ein Verbindungstest. Antworte mit dem einen Wort „Bereit“ und benutze keine Werkzeuge.'
+}
+
+export function handOverPrompt(steps: string[], partial: string): string {
+  return [
+    'Ensemble wurde auf dem PC beendet. Du übernimmst diese Arbeit jetzt in der Cloud.',
+    steps.length ? `Schon erledigt:\n${steps.slice(-20).map((step) => `- ${step}`).join('\n')}` : '',
+    partial.trim() ? `Diesen Teil deiner Antwort hat der Mensch schon gesehen:\n${partial.trim()}` : '',
+    'Mach dort weiter, wo die Arbeit aufgehört hat, und wiederhole nichts, was schon erledigt ist. Dateien, die auf dem PC entstanden sind, liegen nur dort.',
   ]
     .filter(Boolean)
     .join('\n\n')
