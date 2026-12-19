@@ -1,6 +1,14 @@
-import { store, type State } from '../store'
-import { applyDoc, buildDoc, isMemoryPath, MEMORY_PREFIX, paths } from './docs'
-import type { StoreBinding, SyncHost } from './engine'
+import { store, type State, type SyncedRef } from '../store'
+import { applyDoc, buildDoc } from './docs'
+
+export interface SyncHost {
+  synced(): Record<string, SyncedRef>
+  dirty(): string[]
+  build(key: string): string | null
+  apply(key: string, content: string): void
+  removed(key: string): void
+  markSynced(key: string, ref: SyncedRef | null, pushed?: string | null): void
+}
 
 export function storeHost(): SyncHost {
   return {
@@ -28,28 +36,3 @@ export function storeHost(): SyncHost {
       }),
   }
 }
-
-const CLAIMS = '/claims/'
-const CLAIM_KEEP_MS = 14 * 86_400_000
-
-export const claimPath = (runId: string, createdAt: number) => `${CLAIMS}${new Date(createdAt).toISOString().slice(0, 10)}/${runId}.json`
-
-function expiredClaim(path: string): boolean {
-  if (!path.startsWith(CLAIMS)) return false
-  const day = /^\/claims\/(\d{4}-\d{2}-\d{2})\//.exec(path)?.[1]
-  return !day || day < new Date(Date.now() - CLAIM_KEEP_MS).toISOString().slice(0, 10)
-}
-
-export const syncBinding = (storeId: string): StoreBinding => ({
-  storeId,
-  key: (path) => (path.startsWith(CLAIMS) ? null : path),
-  path: (key) => (isMemoryPath(key) ? null : key),
-  expired: expiredClaim,
-})
-
-export const memoryBinding = (storeId: string): StoreBinding => ({
-  storeId,
-  key: paths.memory,
-  path: (key) => (isMemoryPath(key) ? key.slice(MEMORY_PREFIX.length) : null),
-  keepBase: true,
-})
