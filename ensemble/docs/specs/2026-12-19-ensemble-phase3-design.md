@@ -277,6 +277,33 @@ Gespeicherter Prompt der Routine (einmal kopiert): „Du bist der Cloud-Arbeiter
   das Repo an den PC, der sie bereits weiterreicht.
 - Ergebnisdateien aus der Cloud lassen sich auf jedem Gerät öffnen (Download aus `files/`).
 
+### 9. Nachträge vom 19.12. (zweite Rückmeldung)
+
+- **Routinen eintragen wie bei Duet.** Neue Routine = ein großes Eingabefeld „Was soll Claude regelmäßig tun?“. Ein
+  Satz wie „Fass mir jeden Freitag um 15 Uhr die Woche zusammen“ wird lokal (ohne Tokens) in Titel und Zeitplan zerlegt
+  (täglich, werktags, Wochentage, „jeden Morgen“, „alle 2 Stunden“, „morgen um 9“, „am 24.12. um 18 Uhr“, Deutsch und
+  Englisch). Darunter eine Vorschau-Karte mit dem Zeitplan als Satz, Chips zum Anpassen (Täglich · Werktags ·
+  Wöchentlich · Alle … Stunden · Einmal, Uhrzeit, Wochentage) und „Nächster Lauf: Fr 15:00“. Dazu Vorlagen (Morgen-Brief,
+  Wochenrückblick, Erinnerung, Nachrichten-Überblick). Die Liste zeigt Routinen als Karten mit Zeitplan-Satz, nächstem
+  und letztem Lauf und Schalter. Wo sie laufen (PC oder Cloud), entscheidet Ensemble automatisch; eine Ausnahme pro
+  Routine steht unter „Mehr“.
+- **Aufgaben bis zum Ende, mit Prüfung.** Meldet der Agent eine Aufgabe als fertig, schickt Ensemble ihm in derselben
+  Sitzung einen Prüfauftrag: Ergebnis gegen das Ziel prüfen, Fehlendes nachholen, Falsches korrigieren, dann knapp
+  zusammenfassen. Erst danach gilt die Aufgabe als erledigt (Schritt „Geprüft“). Einstellung „Am Ende prüfen“
+  (Standard an). Mit ChatGPT als Ausführer prüft Claude die Arbeit von ChatGPT; in der Cloud steht der Prüfschritt in
+  `CLOUD.md` vor `done`.
+- **Mehrere Claude-Abos wirken wie ein Claude.** Die Kontenseite zeigt einen Eintrag „Claude“ mit den Abos darunter
+  (Prozent-Regler je Abo, Reihenfolge). Dass jedes Abo technisch einen eigenen Cloud-Zugang (Routine) braucht, sieht der
+  Nutzer nur als gemeinsamen Status „Cloud bereit · 2 von 2 Abos“. Die Arbeit verteilt sich nach den Prozenten.
+- **Einrichtung durch den lokalen Claude-Agenten.** `ensemble/EINRICHTUNG.md` beschreibt in einfachen, nummerierten
+  Schritten alles, was ein Claude-Code-Agent auf dem PC des Nutzers tun muss: Ensemble installieren (fertiges Paket oder
+  aus dem Quellcode bauen), Claude-Anmeldung prüfen, Repo anlegen (`gh repo create --private` oder Weblink), Token und
+  Cloud-Routinen im Browser anlegen (Schritt für Schritt, mit dem, was nur der Mensch tun darf: Anmeldungen), dann eine
+  Einrichtungsdatei schreiben. Ensemble liest sie mit `ensemble --setup <datei>` ein (Repo, GitHub-Token, pro Abo
+  Routine-ID und -Token, optional Abo-Tokens aus `claude setup-token`), speichert die Geheimnisse im Schlüsselbund und
+  löscht die Datei. In den Einstellungen zeigt „Einrichtung“ eine Checkliste mit dem Stand und einen Knopf
+  „Anleitung für Claude kopieren“.
+
 ## Einrichtung aus Sicht des Nutzers
 
 1. **PC:** Ensemble installieren, Claude-Abo hinzufügen (vorhandene Anmeldung oder `claude setup-token`).
