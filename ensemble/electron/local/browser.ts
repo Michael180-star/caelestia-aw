@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path'
 import type { McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { BrowserStatus } from '../../src/platform/types'
 import { readJson } from '../json'
-import { browserArgs, lockPid, SYSTEM_BROWSERS } from './browserArgs'
+import { browserArgs, lockPid } from './browserArgs'
 
 const modules = () => join(app.isPackaged ? join(process.resourcesPath, 'browser') : app.getAppPath(), 'node_modules')
 const cli = () => join(modules(), '@playwright', 'mcp', 'cli.js')
@@ -14,6 +14,16 @@ const profile = (slot: number) => join(home(), `profile-${slot}`)
 const downloads = () => join(home(), 'downloads')
 
 export const browserOutput = () => join(home(), 'output')
+
+const SYSTEM_BROWSERS = [
+  ['chromium', 'Chromium'],
+  ['chromium-browser', 'Chromium'],
+  ['google-chrome-stable', 'Google Chrome'],
+  ['brave', 'Brave'],
+  ['brave-browser', 'Brave'],
+  ['microsoft-edge-stable', 'Microsoft Edge'],
+  ['vivaldi-stable', 'Vivaldi'],
+]
 
 const runnable = (path: string) => access(path, constants.X_OK).then(() => true, () => false)
 
@@ -39,15 +49,15 @@ async function bundledReady() {
 }
 
 export async function findBrowser(): Promise<BrowserStatus> {
-  for (const path of chromePaths()) if (await runnable(path)) return { kind: 'chrome', path, ready: true }
-  if (process.platform === 'win32') return { kind: 'edge', path: null, ready: true }
+  for (const path of chromePaths()) if (await runnable(path)) return { kind: 'chrome', name: 'Google Chrome', path, ready: true }
+  if (process.platform === 'win32') return { kind: 'edge', name: 'Microsoft Edge', path: null, ready: true }
   if (process.platform === 'linux') {
-    for (const name of SYSTEM_BROWSERS) {
-      const path = await onPath(name)
-      if (path) return { kind: 'system', path, ready: true }
+    for (const [command, name] of SYSTEM_BROWSERS) {
+      const path = await onPath(command)
+      if (path) return { kind: 'system', name, path, ready: true }
     }
   }
-  return { kind: 'bundled', path: null, ready: await bundledReady() }
+  return { kind: 'bundled', name: 'Chromium', path: null, ready: await bundledReady() }
 }
 
 async function profileBusy(slot: number) {

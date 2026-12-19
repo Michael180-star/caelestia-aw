@@ -8,6 +8,11 @@ files:
   - dist-electron/**/*
   - package.json
   - "!node_modules/**/*"
+extraResources:
+  - from: node_modules/@playwright/mcp
+    to: browser/node_modules/@playwright/mcp
+  - from: node_modules/playwright-core
+    to: browser/node_modules/playwright-core
 publish: null
 linux:
   target: [AppImage, pacman, deb]

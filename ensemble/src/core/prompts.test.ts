@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { defaultSettings } from './defaults'
+import { systemPrompt } from './prompts'
+import type { Settings } from './types'
+
+const dirs = { output: '/home/alex/Dokumente/Ensemble', plugins: '/home/alex/.config/Ensemble/plugins' }
+const prompt = (where: 'pc' | 'cloud', patch: Partial<Settings> = {}) =>
+  systemPrompt({ settings: { ...defaultSettings('de'), name: 'Alex', ...patch }, memory: '', now: null, where, dirs: where === 'pc' ? dirs : undefined })
+
+describe('system prompt', () => {
+  it('offers the PC tools only on the PC', () => {
+    const pc = prompt('pc')
+    const cloud = prompt('cloud')
+    for (const part of ['see_screen', 'hand_over', 'reload_extensions', 'browser_*', `${dirs.plugins}/<name>/`, dirs.output]) {
+      expect(pc).toContain(part)
+      expect(cloud).not.toContain(part)
+    }
+    for (const tool of ['remember', 'forget', 'update_settings']) expect(cloud).toContain(tool)
+  })
+
+  it('follows the screen, browser and terminal switches', () => {
+    const off = prompt('pc', { screen: false, browser: false, terminal: false })
+    expect(off).not.toContain('see_screen')
+    expect(off).not.toContain('browser_*')
+    expect(off).not.toContain('Terminal')
+    expect(off).toContain('hand_over')
+    expect(prompt('pc', { browserVisible: false })).toContain('„Browser sichtbar“')
+    expect(prompt('pc', { browserVisible: true })).not.toContain('„Browser sichtbar“')
+  })
+})

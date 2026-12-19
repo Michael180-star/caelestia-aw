@@ -31,8 +31,14 @@ export interface LocalStatus {
 
 export interface BrowserStatus {
   kind: 'chrome' | 'edge' | 'system' | 'bundled'
+  name: string
   path: string | null
   ready: boolean
+}
+
+export interface OwnPlugin {
+  name: string
+  path: string
 }
 
 export interface LocalBridge {
@@ -50,6 +56,11 @@ export interface LocalBridge {
 
 interface PcBridge {
   outputDir(): Promise<string>
+  pluginsDir(): Promise<string>
+  ownPlugins(): Promise<OwnPlugin[]>
+  trashPlugin(path: string): Promise<void>
+  browser(): Promise<BrowserStatus>
+  installBrowser(): Promise<BrowserStatus>
   pickFolder(): Promise<string | null>
   openPath(path: string): Promise<void>
   claudeMemory(): Promise<string>

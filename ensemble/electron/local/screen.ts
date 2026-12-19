@@ -1,5 +1,8 @@
 import { desktopCapturer, nativeImage, screen, type NativeImage } from 'electron'
 import { execFile } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fitInside, focusedOutput } from './screenSource'
 
 const MAX_EDGE = 1568
@@ -28,8 +31,31 @@ async function withGrim(active: boolean) {
   try {
     return [encode(nativeImage.createFromBuffer(await run('grim', [...(output ? ['-o', output] : []), '-t', 'png', '-'])))]
   } catch (err) {
-    if (missing(err)) throw new Error('Unter Wayland braucht Ensemble für Bildschirmfotos das Programm grim (zum Beispiel: sudo pacman -S grim).')
+    if (missing(err)) throw new Error('Unter Hyprland und Sway braucht Ensemble für Bildschirmfotos das Programm grim. Installier es über die Paketverwaltung.')
     throw err
+  }
+}
+
+async function saved(file: string) {
+  for (let tries = 0; tries < 25; tries++) {
+    const image = nativeImage.createFromPath(file)
+    if (!image.isEmpty()) return image
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  throw new Error('Spectacle hat kein Bild gespeichert.')
+}
+
+async function withSpectacle(active: boolean) {
+  const dir = await mkdtemp(join(tmpdir(), 'ensemble-'))
+  const file = join(dir, 'screen.png')
+  try {
+    await run('spectacle', ['-b', '-n', active ? '-m' : '-f', '-o', file])
+    return [encode(await saved(file))]
+  } catch (err) {
+    if (missing(err)) throw new Error('Unter KDE Plasma braucht Ensemble für Bildschirmfotos Spectacle. Installier es über Discover oder die Paketverwaltung.')
+    throw err
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 }
 
@@ -44,8 +70,10 @@ async function withElectron(active: boolean) {
   return shots.map((s) => encode(s.thumbnail))
 }
 
+const kde = () => process.platform === 'linux' && (process.env.XDG_CURRENT_DESKTOP ?? '').split(':').includes('KDE')
 const wlroots = () => process.platform === 'linux' && !!(process.env.HYPRLAND_INSTANCE_SIGNATURE || process.env.SWAYSOCK)
 
 export function captureScreen(active: boolean): Promise<string[]> {
+  if (kde()) return withSpectacle(active)
   return wlroots() ? withGrim(active) : withElectron(active)
 }

@@ -1,7 +1,7 @@
 import type { DesktopApi, InvokeChannel } from '../../electron/channels'
 import type { ProxyResponse } from '../../electron/http'
 import type { Connector, RunEvent, ToolCall, UsageSnapshot } from '../core/types'
-import type { LocalStatus, Platform } from './types'
+import type { BrowserStatus, LocalStatus, OwnPlugin, Platform } from './types'
 import { uid } from '../core/ids'
 import { requestParts, toResponse } from './http'
 
@@ -54,6 +54,11 @@ export function desktopPlatform(api: DesktopApi): Platform {
     },
     pc: {
       outputDir: () => invoke<string>('pc:output-dir'),
+      pluginsDir: () => invoke<string>('pc:plugins-dir'),
+      ownPlugins: () => invoke<OwnPlugin[]>('pc:own-plugins'),
+      trashPlugin: (path) => invoke('pc:trash-plugin', path),
+      browser: () => invoke<BrowserStatus>('pc:browser'),
+      installBrowser: () => invoke<BrowserStatus>('pc:browser-install'),
       pickFolder: () => invoke<string | null>('pc:pick-folder'),
       openPath: (path) => invoke('pc:open-path', path),
       claudeMemory: () => invoke<string>('pc:claude-memory'),

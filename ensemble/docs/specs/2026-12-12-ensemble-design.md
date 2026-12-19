@@ -174,8 +174,8 @@ Import aus Claude Code/Desktop) · Gedächtnis (ansehen, bearbeiten, importieren
 
 **Phase 2 – Zusatzfunktionen:**
 
-- **Bildschirm sehen (nur PC):** Werkzeug, mit dem der Agent einen Screenshot macht (Hyprland/Wayland über `grim`,
-  sonst Electron-Bildschirmaufnahme). Im UI an- und abschaltbar.
+- **Bildschirm sehen (nur PC):** Werkzeug, mit dem der Agent einen Screenshot macht (KDE Plasma über Spectacle,
+  Hyprland und Sway über `grim`, sonst Electron-Bildschirmaufnahme). Im UI an- und abschaltbar.
 - **Playwright-MCP im Hintergrund (nur PC):** ein echter Browser als festes Werkzeug, unsichtbar, auf Wunsch sichtbar zum
   Zuschauen oder Übernehmen.
 - **Adaptiv:** sagt der Nutzer „merk dir …" oder „bau … um", ändert der Agent selbst Gedächtnis, Anweisungen, Regeln,

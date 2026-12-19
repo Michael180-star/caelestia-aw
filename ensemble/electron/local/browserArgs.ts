@@ -1,7 +1,5 @@
 import type { BrowserStatus } from '../../src/platform/types'
 
-export const SYSTEM_BROWSERS = ['chromium', 'chromium-browser', 'google-chrome-stable', 'brave', 'brave-browser', 'microsoft-edge-stable', 'vivaldi-stable']
-
 const OUTPUT_LIMIT = 200 * 1024 * 1024
 
 export function browserArgs(o: { cli: string; headless: boolean; profile: string; output: string; browser: Pick<BrowserStatus, 'kind' | 'path'> }): string[] {

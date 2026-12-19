@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { FolderPlus, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { patchSettings, removeConnector, upsertConnector } from '../../core/actions'
 import { uid } from '../../core/ids'
 import { useEnsemble } from '../../core/store'
 import type { Connector } from '../../core/types'
+import type { OwnPlugin } from '../../platform/types'
 import { useT } from '../../i18n'
 import { Field, Row, Section, Segmented, Toggle } from '../components/Form'
 import { Page } from '../components/Page'
@@ -20,12 +21,26 @@ export function Connections() {
   const connectors = useEnsemble((s) => s.connectors)
   const plugins = useEnsemble((s) => s.settings.plugins)
   const [adding, setAdding] = useState(false)
+  const [own, setOwn] = useState<OwnPlugin[]>([])
   const pc = app.platform.pc
+  const loadOwn = useCallback(() => void pc?.ownPlugins().then(setOwn, ui.fail), [pc])
+
+  useEffect(loadOwn, [loadOwn])
   const bySource = (source: Connector['source']) => connectors.filter((c) => c.source === source)
 
   const addPlugin = async () => {
     const folder = await pc?.pickFolder()
     if (folder && !plugins.includes(folder)) patchSettings({ plugins: [...plugins, folder] })
+  }
+
+  const trash = async (path: string) => {
+    try {
+      await pc?.trashPlugin(path)
+      ui.toast(t('connections.trashed'))
+      loadOwn()
+    } catch (e) {
+      ui.fail(e)
+    }
   }
 
   const list = (items: Connector[], removable: boolean) =>
@@ -69,6 +84,13 @@ export function Connections() {
       )}
       {pc && (
         <Section title={t('connections.plugins')} note={t('connections.pluginsNote')}>
+          {own.map((p) => (
+            <Row key={p.path} label={p.name} hint={t('connections.builtByClaude')}>
+              <button className="icon-btn" aria-label={t('common.delete')} onClick={() => void trash(p.path)}>
+                <Trash2 size={17} />
+              </button>
+            </Row>
+          ))}
           {plugins.map((p) => (
             <Row key={p} label={p.split(/[\\/]/).pop() ?? p} hint={p}>
               <button className="icon-btn" aria-label={t('common.delete')} onClick={() => patchSettings({ plugins: plugins.filter((x) => x !== p) })}>

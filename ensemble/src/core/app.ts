@@ -77,7 +77,7 @@ export class Ensemble {
       text: this.text,
       memory: () => renderForPrompt(store.get().memory),
       claim: (key, at) => this.claim(key, at),
-      outputDir: pc ? await pc.outputDir() : undefined,
+      dirs: pc ? { output: await pc.outputDir(), plugins: await pc.pluginsDir() } : undefined,
     })
     store.set({ ready: true })
     this.runner.recover()

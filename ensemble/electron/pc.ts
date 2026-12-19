@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Connector } from '../src/core/types'
+import type { OwnPlugin } from '../src/platform/types'
 import { readJson } from './json'
 
 type Servers = Record<string, McpServerConfig & { url?: string; command?: string; args?: string[] }>
@@ -31,9 +32,9 @@ export async function pluginsDir() {
   return dir
 }
 
-export async function ownPlugins(): Promise<{ name: string; path: string }[]> {
+export async function ownPlugins(): Promise<OwnPlugin[]> {
   const dir = await pluginsDir()
-  const found: { name: string; path: string }[] = []
+  const found: OwnPlugin[] = []
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
     const path = join(dir, entry.name)

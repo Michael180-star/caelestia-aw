@@ -14,7 +14,7 @@ In einem Fork muss Actions dafür einmal eingeschaltet werden.
 | System | Datei | Installation |
 | --- | --- | --- |
 | Android | `Ensemble.apk` | Auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. |
-| Arch / Hyprland | `Ensemble-*.pacman` | `sudo pacman -U Ensemble-*.pacman` |
+| Arch Linux | `Ensemble-*.pacman` | `sudo pacman -U Ensemble-*.pacman` |
 | Debian / Ubuntu | `Ensemble-*.deb` | `sudo apt install ./Ensemble-*.deb` |
 | Jede Linux-Distribution | `Ensemble-*.AppImage` | `chmod +x Ensemble-*.AppImage` und starten |
 | Windows | `Ensemble Setup *.exe` | Starten |
@@ -31,7 +31,7 @@ Ein Tag `ensemble-v*` hängt alle Pakete zusätzlich an ein Release.
 3. **Name und Morgen-Brief.** Der Brief kommt werktags zur gewählten Uhrzeit in den Hauptchat.
 
 Schlüssel bleiben auf dem Gerät, auf dem du sie eingibst: am PC verschlüsselt über den Schlüsselbund des Systems
-(unter Hyprland zum Beispiel `gnome-keyring`), auf Android im gesicherten Speicher. Auf jedem Gerät gibst du sie
+(unter KDE Plasma KWallet, sonst zum Beispiel `gnome-keyring`), auf Android im gesicherten Speicher. Auf jedem Gerät gibst du sie
 einmal selbst ein.
 
 ## Konten und Limits
@@ -47,13 +47,29 @@ Was Claude über dich weiß, liegt in vier Themen (Profil, Vorlieben, Arbeitswei
 Geräte. Mit Cloud wird es zwischen PC und Handy abgeglichen. Unter *Gedächtnis* kannst du alles lesen, ändern oder aus
 Claude Code und anderen Claude-Konten übernehmen.
 
-## Hyprland
+## Am PC
 
-```ini
-bind = SUPER, A, exec, ensemble --toggle
+- **Bildschirm sehen:** Claude macht bei Bedarf ein Bildschirmfoto, abschaltbar unter *Einstellungen*. Unter KDE Plasma
+  läuft das über Spectacle, unter Hyprland und Sway über `grim`, sonst über das System.
+- **Browser im Hintergrund:** Für Webseiten, Anmeldungen und Formulare hat Claude einen eigenen Browser mit eigenem
+  Profil, deine Browserdaten bleiben unberührt. Ensemble nimmt Chrome oder ein vorhandenes Chromium, sonst lädt es
+  Chromium unter *Dieser PC* nach (etwa 400 MB). Mit *Browser sichtbar* kannst du zuschauen oder selbst übernehmen.
+- **Du bist dran:** Muss etwas von dir selbst kommen (anmelden, Captcha), übergibt Claude und wartet, bis du auf
+  *Fertig* tippst.
+- **Selbst anpassen:** Auf Wunsch ändert Claude Aussehen, Ton und Regeln, vergisst Überholtes und baut sich neue
+  Fähigkeiten als Plugin. Was es gebaut hat, steht unter *Verbindungen* und lässt sich dort löschen. Konten, Budgets
+  und Berechtigungen stellst nur du ein.
+
+## Tastenkürzel
+
+In KDE Plasma unter *Systemeinstellungen → Tastatur → Kurzbefehle* einen neuen Befehl anlegen und eine Taste wählen:
+
+```sh
+ensemble --toggle
 ```
 
-`--toggle` zeigt oder versteckt das Fenster, `--hidden` startet Ensemble nur im Tray.
+Unter Hyprland: `bind = SUPER, A, exec, ensemble --toggle`. `--toggle` zeigt oder versteckt das Fenster, `--hidden`
+startet Ensemble nur im Tray.
 
 ## Entwickeln
 

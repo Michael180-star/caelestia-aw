@@ -5,9 +5,10 @@ import type { RunEvent, ToolCall } from '../src/core/types'
 import type { LocalRunRequest } from '../src/platform/types'
 import type { EventChannel, InvokeChannel } from './channels'
 import { abortFetch, proxyFetch, type ProxyRequest } from './http'
+import { findBrowser, installBrowser } from './local/browser'
 import { install, status, upgrade } from './local/claude'
 import { LocalRuns, probe } from './local/engine'
-import { claudeConnectors, claudeMemory, openSafely, outputDir, saveFile, setAutostart } from './pc'
+import { claudeConnectors, claudeMemory, openSafely, outputDir, ownPlugins, pluginsDir, saveFile, setAutostart, trashPlugin } from './pc'
 import { secrets } from './secrets'
 
 const DEV_URL = process.env.ENSEMBLE_DEV_URL
@@ -140,6 +141,11 @@ function registerIpc() {
   handle('app:tray', (on: boolean, labels: { open: string; quit: string }) => setTray(on, labels))
   handle('app:chrome', (color: string, symbolColor: string) => win?.setTitleBarOverlay({ color, symbolColor }))
   handle('pc:output-dir', outputDir)
+  handle('pc:plugins-dir', pluginsDir)
+  handle('pc:own-plugins', ownPlugins)
+  handle('pc:trash-plugin', trashPlugin)
+  handle('pc:browser', findBrowser)
+  handle('pc:browser-install', installBrowser)
   handle('pc:pick-folder', async () => {
     const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
     return result.canceled ? null : (result.filePaths[0] ?? null)

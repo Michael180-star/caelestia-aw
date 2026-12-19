@@ -19,7 +19,7 @@ import {
 } from './actions'
 import { store } from './store'
 import { uid } from './ids'
-import { briefPrompt, checkinPrompt, continuePrompt, systemPrompt, taskPrompt, transcript } from './prompts'
+import { briefPrompt, checkinPrompt, continuePrompt, systemPrompt, taskPrompt, transcript, type PcDirs } from './prompts'
 import { parseReply } from './brief'
 import { handleTool } from './tools'
 import { isAuthError } from './cloud/client'
@@ -68,7 +68,7 @@ export interface RunnerDeps {
   text(key: RunnerText, vars?: Record<string, string>): string
   memory(): string
   claim?(key: string, at: number): Promise<boolean>
-  outputDir?: string
+  dirs?: PcDirs
   now?: () => number
   maxParallel?: number
 }
@@ -450,7 +450,7 @@ export class Runner {
           attach,
           checkpoint: own ? job.checkpoint : undefined,
           budgetUsd: job.kind === 'routine' ? s.settings.routineBudgetUsd : s.settings.taskBudgetUsd,
-          system: systemPrompt({ settings: s.settings, memory: this.deps.memory(), now: this.now(), where: engine === 'local' ? 'pc' : 'cloud', outputDir: engine === 'local' ? this.deps.outputDir : undefined }),
+          system: systemPrompt({ settings: s.settings, memory: this.deps.memory(), now: this.now(), where: engine === 'local' ? 'pc' : 'cloud', dirs: engine === 'local' ? this.deps.dirs : undefined }),
           model: s.settings.model,
           effort: s.settings.effort,
           permission: s.settings.permission,

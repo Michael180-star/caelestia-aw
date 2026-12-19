@@ -13,13 +13,15 @@ Node, so nothing has to be installed besides a Chromium-type browser.
 
 ## Decisions
 
-- **Screen:** tool `see_screen` (`active` = screen with the focus, `all`). Wayland with `grim`: `grim -o <focused output> -`
-  (focused output from `hyprctl -j monitors` on Hyprland), otherwise Electron's `desktopCapturer`. Images are scaled to at
-  most 1568 px on the long edge and sent as JPEG. Setting `screen`, on by default, only on the PC.
+- **Screen:** tool `see_screen` (`active` = screen with the focus, `all`). KDE Plasma, the user's desktop:
+  `spectacle -b -n -m|-f -o <file>`. Hyprland and Sway: `grim -o <focused output> -` (focused output from
+  `hyprctl -j monitors` or `swaymsg -t get_outputs`). Elsewhere Electron's `desktopCapturer`. Images are scaled to at most
+  1568 px on the long edge and sent as JPEG. Setting `screen`, on by default, only on the PC.
 - **Browser:** `@playwright/mcp` (pinned) plus `playwright-core`, copied to `resources/browser` by electron-builder. MCP server
   name `browser`, so its tools are `mcp__browser__browser_*`. Browser choice: Google Chrome via Playwright's default
   channel; else the first Chromium-type browser on `PATH` (`chromium`, `google-chrome-stable`, `brave`, …) via
-  `--executable-path`; else Playwright's own Chromium (`--browser chromium`), which the PC screen can install. Profiles live
+  `--executable-path`; else Playwright's own Chromium (`--browser chromium`), which the PC screen installs into `<userData>/browser/downloads`
+  (own `PLAYWRIGHT_BROWSERS_PATH`, `install-browser --no-shell chromium`). Profiles live
   under `<userData>/browser/profile-<n>`; each running run holds its own slot, so parallel tasks never share a locked
   profile and logins stay in slot 1. Headless unless `browserVisible` is on. Settings `browser` (on) and `browserVisible`
   (off), device-local like other PC settings.
@@ -71,7 +73,7 @@ Node, so nothing has to be installed besides a Chromium-type browser.
 ## Review Focus
 
 - A second task starting while the first one has the browser open must not fail on a locked profile.
-- `grim` missing, `hyprctl` missing, or a non-Hyprland Wayland compositor: the screen tool still answers.
+- Spectacle or `grim` missing, `hyprctl` missing, or another Wayland compositor: the screen tool still answers.
 - No Chromium-type browser on the PC: the tool error says what to do, the PC screen offers the install.
 - `update_settings` must never widen what the agent may do (permissions, budgets, folders, model).
 - `forget` must reach other devices: the line has to disappear in the three-way merge, not come back.

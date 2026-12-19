@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Download, FolderOpen } from 'lucide-react'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
+import type { BrowserStatus } from '../../platform/types'
 import { Row, Section } from '../components/Form'
 import { Page } from '../components/Page'
 import { useApp } from '../context'
@@ -12,18 +13,36 @@ export function ThisPc() {
   const app = useApp()
   const status = useEnsemble((s) => s.localStatus)
   const free = useEnsemble((s) => s.devices[s.deviceId]?.freeSubscription ?? false)
+  const browserOn = useEnsemble((s) => s.settings.browser)
   const [outputDir, setOutputDir] = useState('')
+  const [browser, setBrowser] = useState<BrowserStatus | null>(null)
+  const [installing, setInstalling] = useState(false)
   const { local, pc } = app.platform
 
   useEffect(() => {
     void pc?.outputDir().then(setOutputDir)
   }, [pc])
 
+  useEffect(() => {
+    if (browserOn) void pc?.browser().then(setBrowser, ui.fail)
+  }, [pc, browserOn])
+
   const install = async () => {
     try {
       await local?.install()
     } catch (e) {
       ui.fail(e)
+    }
+  }
+
+  const installBrowser = async () => {
+    setInstalling(true)
+    try {
+      setBrowser((await pc?.installBrowser()) ?? null)
+    } catch (e) {
+      ui.fail(e)
+    } finally {
+      setInstalling(false)
     }
   }
 
@@ -48,6 +67,19 @@ export function ThisPc() {
         )}
         <Row label={t('pc.login')} hint={status?.loggedIn ? t('pc.loggedIn') : t('pc.notLoggedIn')} />
       </Section>
+      {browserOn && browser && (
+        <Section title={t('pc.browser')} note={t('pc.browserHint')}>
+          {browser.ready ? (
+            <Row label={browser.name} hint={browser.path ?? undefined} />
+          ) : (
+            <Row label={t('pc.browserMissing')} hint={installing ? t('pc.downloading') : t('pc.browserMissingHint')}>
+              <button className="btn btn--primary btn--small" disabled={installing} onClick={() => void installBrowser()}>
+                <Download size={16} /> {t('pc.install')}
+              </button>
+            </Row>
+          )}
+        </Section>
+      )}
       <Section title={t('pc.phone')} note={t('pc.phoneHint')}>
         <Row label={free ? t('pc.phoneUses') : t('pc.phoneIdle')} />
       </Section>
@@ -59,7 +91,7 @@ export function ThisPc() {
         </Section>
       )}
       <Section title={t('pc.shortcut')} note={t('pc.shortcutHint')}>
-        <pre className="code-line">bind = SUPER, A, exec, ensemble --toggle</pre>
+        <pre className="code-line">ensemble --toggle</pre>
       </Section>
     </Page>
   )
