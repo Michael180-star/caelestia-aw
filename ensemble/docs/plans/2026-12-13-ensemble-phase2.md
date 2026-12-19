@@ -24,16 +24,20 @@ Node, so nothing has to be installed besides a Chromium-type browser.
   (own `PLAYWRIGHT_BROWSERS_PATH`, `install-browser --no-shell chromium`). Profiles live
   under `<userData>/browser/profile-<n>`; each running run holds its own slot, so parallel tasks never share a locked
   profile and logins stay in slot 1. Headless unless `browserVisible` is on. Settings `browser` (on) and `browserVisible`
-  (off), device-local like other PC settings.
+  (off), device-local like other PC settings. On Linux, Playwright MCP switches Chromium's sandbox off for its own build;
+  Ensemble switches it back on (`PLAYWRIGHT_MCP_SANDBOX`) when one test launch per app start shows it works.
+  `browser_run_code_unsafe`, which runs code in the server process, is always disallowed.
 - **Hand-over:** tool `hand_over` (instruction text) shows a card "Du bist dran" with "Fertig" and "Abbrechen" and waits;
   it reuses the approval path (`approval` event, `respondApproval`), so it works with every permission level and shows up
   as "braucht dich".
 - **Adaptive:** in-app tools `update_settings` (appearance, tone, length, proactivity, address, language, quiet hours,
-  instructions, rules) and `forget` (memory lines containing a text). Permissions, terminal, folders, plugins, budgets,
-  model, accounts and the PC switches stay with the human. On the PC, skills go to `~/.claude/skills/<name>/SKILL.md`,
-  plugins to `<userData>/plugins/<name>/` (Claude Code plugin format); every plugin there is loaded on each run, and
-  `reload_extensions` loads new ones and re-reads skills inside the running session (`reloadSkills`, `reloadPlugins`).
-  The Connections screen lists these plugins and can move one to the trash.
+  adding rules) and `forget` (memory lines containing a text). Removing rules, instructions, permissions, terminal,
+  folders, plugins, budgets, model, accounts and the PC switches stay with the human. A chat relayed from another device
+  cannot change this device's look. On the PC, Claude builds plugins in `<userData>/plugins/<name>/` (Claude Code plugin
+  format). Those that hold only skills (no hooks, MCP servers, agents, commands or `allowed-tools`) load on each run, and
+  `reload_extensions` loads new ones and re-reads skills inside the running session (`reloadSkills`, `reloadPlugins`);
+  anything more waits until the human allows it in Connections, where these plugins can also be moved to the trash.
+  `forget` and `see_screen` go through the normal permission check, the other app tools are allowed up front.
 - **Claude Code sessions on the PC** (listing and resuming them) stay out of this phase.
 
 ## Tasks
@@ -78,24 +82,33 @@ Node, so nothing has to be installed besides a Chromium-type browser.
 - `update_settings` must never widen what the agent may do (permissions, budgets, folders, model).
 - `forget` must reach other devices: the line has to disappear in the three-way merge, not come back.
 
-## Status 2026-12-13 (paused)
+## Status 2026-12-19 (done)
 
-Paused on request to keep some usage limit. Everything below "Done" is in the WIP commit; tsc is clean and all 139 tests pass.
+All six tasks are done. The user's desktop is KDE Plasma, so screenshots go through Spectacle there; Hyprland and Sway keep
+`grim`, everything else uses Electron's `desktopCapturer`. The phone has no screen tool.
 
-Done:
-- Settings `screen`, `browser`, `browserVisible` with toggles; `LocalRunRequest.screen` and `.browser`.
-- Screen capture in `electron/local/screen.ts` and `screenSource.ts`: grim on Hyprland and Sway, desktopCapturer elsewhere; tests.
-- Browser in `electron/local/browser.ts` and `browserArgs.ts`: Chrome, Edge on Windows, Chromium-type browsers on PATH, else the bundled Chromium in `<userData>/browser/downloads` (`install-browser --no-shell chromium`, own `PLAYWRIGHT_BROWSERS_PATH`); profile slots; tests. Checked in the container: `--browser chromium --headless` with that cache starts and returns snapshots.
-- Native tools in `electron/local/native.ts` (`see_screen`, `hand_over`, `reload_extensions`), wired in `engine.ts`: browser MCP server per run with its own profile slot, browser output folder in `additionalDirectories`, a prompt note when no browser is installed, hand-over as an approval with id `handover-…`, reload as `reloadPlugins` (adds new own plugins) then `reloadSkills`. Reload checked with a dry run against the bundled Claude Code, without key or network.
-- Tools `update_settings` and `forget` with tests; `pluginsDir`, `ownPlugins`, `trashPlugin` in `electron/pc.ts`, not yet over IPC.
-- UI: hand-over card („Du bist dran“, Fertig/Abbrechen), task line, notification, activity labels for the browser and the new tools in de and en, test for the browser labels.
+Checked in the container: tsc; all tests; i18n and CSS checks; `dist:linux` and the APK; the packaged Playwright MCP CLI
+(`--version` 0.0.87) and a navigate plus snapshot with the packaged copy, run by Electron's own Node; `reloadPlugins` and
+`reloadSkills` against the bundled Claude Code without a key; the browser helpers against real processes (snap wrapper
+skipped, a stale profile lock whose PID was reused frees the slot, a live one does not, the sandbox only when the test
+launch works).
 
-Next, in this order:
-1. Prompts: replace `outputDir` in `PromptContext` and `RunnerDeps` with `dirs?: { output: string; plugins: string }`; `app.ts` fills both from the PC bridge. Section „Dich selbst anpassen“ (remember, forget, „arbeitsweise“, what `update_settings` may change and what only the human sets) replaces the two remember bullets. Section „Auf diesem PC“: output folder, `see_screen` when `screen`, the browser visible or hidden when `browser`, `hand_over` (with a hidden browser: ask with `ask_user` to switch on „Browser sichtbar“, it applies from the next message), plugins in `dirs.plugins/<name>/` with `.claude-plugin/plugin.json` and `skills/<skill>/SKILL.md`, then `reload_extensions`. New `src/core/prompts.test.ts`.
-2. IPC `pc:plugins-dir`, `pc:own-plugins`, `pc:trash-plugin`, `pc:browser`, `pc:browser-install` in `channels.ts`, `main.ts`, `desktop.ts` and `PcBridge` (`BrowserStatus` exists).
-3. UI: This PC gets a Browser section (name per kind, path; when nothing is found: Install, about 400 MB, „Wird installiert …“); Connections lists the plugins Claude built, with a trash button.
-4. `electron-builder.yml` `extraResources`: `node_modules/@playwright/mcp` and `node_modules/playwright-core` to `browser/node_modules/…`; check in `release/linux-unpacked/resources` and run the CLI there with `ELECTRON_RUN_AS_NODE=1 … --version`.
-5. README: grim for screenshots on Hyprland and Sway, the browser and its install, the plugins folder.
-6. tsc, vitest, i18n and CSS checks, builds; outside review agent on the phase 2 diff, then a line-by-line self-review; commit, push, `dist:linux` and APK, hand-over message.
+Not checkable here: the real Chromium download (cdn.playwright.dev is blocked in the container), Spectacle and KWallet on
+KDE, a sandboxed Chromium launch (the container runs as root), `desktopCapturer` on Windows and macOS, the APK on a phone.
 
-Notes for the hand-over message: several subscriptions in one app are at the user's own risk; the cloud needs an API key and costs money; web search costs $10 per 1000 searches; subscription tokens come from `claude setup-token`; secrets stay on each device; Actions must be enabled in the fork for the builds; the Hyprland bind for the shortcut; Android is untested on a real phone; no connectors in the cloud; Linux needs gnome-keyring or another Secret Service; the Android background key sits in SharedPreferences; there is no "always allow"; only safe file types open directly; a relay continues at the next PC start; PC engine errors are German only; several PCs can work in parallel; the limit query uses an experimental SDK function; approvals only work on the device running the job; no voice mode; Hanken Grotesk stands in for the original font; the Claude Code session list was not built; grim is needed on Hyprland and Sway; the browser profile is separate from the user's own browser; plugins and skills Claude builds live on that PC only.
+Review: an outside agent read the phase 2 diff without context, then a line-by-line self-review. Fixed from both:
+`browser_run_code_unsafe` disallowed; Claude-built plugins with more than skills wait for the human; `forget` and
+`see_screen` no longer allowed up front; `update_settings` no longer removes rules or rewrites instructions and leaves
+another device's look alone; typed browser text kept out of approval details; Ubuntu's snap wrapper skipped; profile locks
+checked against the owner's command line; the downloaded Chromium sandboxed where possible; credentials blanked for the
+browser process; a failed start no longer keeps a profile slot; an empty hand-over is refused.
+
+Notes for the hand-over message: several subscriptions in one app are at the user's own risk; the cloud needs an API key
+and costs money; web search costs $10 per 1000 searches; subscription tokens come from `claude setup-token`; secrets stay
+on each device; Actions must be enabled in the fork for the builds; the shortcut goes in KDE's System Settings; Android is
+untested on a real phone; no connectors in the cloud; KWallet on KDE, otherwise gnome-keyring or another Secret Service;
+the Android background key sits in SharedPreferences; there is no "always allow"; only safe file types open directly; a
+relay continues at the next PC start; PC engine errors are German only; several PCs can work in parallel; the limit query
+uses an experimental SDK function; approvals only work on the device running the job; no voice mode; Hanken Grotesk
+stands in for the original font; the Claude Code session list was not built; Spectacle is needed on KDE; the browser
+profile is separate from the user's own browser; plugins and skills Claude builds live on that PC only.

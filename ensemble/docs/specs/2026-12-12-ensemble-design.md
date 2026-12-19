@@ -178,8 +178,9 @@ Import aus Claude Code/Desktop) · Gedächtnis (ansehen, bearbeiten, importieren
   Hyprland und Sway über `grim`, sonst Electron-Bildschirmaufnahme). Im UI an- und abschaltbar.
 - **Playwright-MCP im Hintergrund (nur PC):** ein echter Browser als festes Werkzeug, unsichtbar, auf Wunsch sichtbar zum
   Zuschauen oder Übernehmen.
-- **Adaptiv:** sagt der Nutzer „merk dir …" oder „bau … um", ändert der Agent selbst Gedächtnis, Anweisungen, Regeln,
-  Routinen, Einstellungen und Aussehen, schreibt eigene Skills und Plugins (Claude-Code-Format) und lädt sie neu.
+- **Adaptiv:** sagt der Nutzer „merk dir …" oder „bau … um", ändert der Agent selbst Gedächtnis, Routinen, Einstellungen
+  und Aussehen, ergänzt Regeln und schreibt eigene Skills und Plugins (Claude-Code-Format), die er neu lädt. Regeln
+  entfernen und Anweisungen ändern bleibt beim Nutzer; Plugins mit mehr als Skills laden erst nach seiner Freigabe.
 - Claude-Code-Treffpunkt: Claude-Code-Sessions des PCs anzeigen und fortsetzen.
 
 ## Entscheidungen, die ich getroffen habe (zum Gegenlesen)

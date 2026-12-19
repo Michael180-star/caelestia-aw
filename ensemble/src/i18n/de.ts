@@ -213,6 +213,7 @@ export const de = {
   'connections.pluginsNote': 'Plugins, die Claude für dich gebaut hat, und zusätzliche Claude-Code-Plugins aus einem Ordner.',
   'connections.builtByClaude': 'Von Claude gebaut',
   'connections.trashed': 'Liegt jetzt im Papierkorb.',
+  'connections.waiting': 'Von Claude gebaut, bringt aber mehr als Skills mit. Wird erst geladen, wenn du es erlaubst.',
   'connections.addPlugin': 'Ordner hinzufügen',
   'connections.rescan': 'Neu einlesen',
   'connections.rescanned': 'Neu eingelesen',

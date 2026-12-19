@@ -36,6 +36,7 @@ export function Connections() {
   const trash = async (path: string) => {
     try {
       await pc?.trashPlugin(path)
+      if (plugins.includes(path)) patchSettings({ plugins: plugins.filter((x) => x !== path) })
       ui.toast(t('connections.trashed'))
       loadOwn()
     } catch (e) {
@@ -84,14 +85,22 @@ export function Connections() {
       )}
       {pc && (
         <Section title={t('connections.plugins')} note={t('connections.pluginsNote')}>
-          {own.map((p) => (
-            <Row key={p.path} label={p.name} hint={t('connections.builtByClaude')}>
-              <button className="icon-btn" aria-label={t('common.delete')} onClick={() => void trash(p.path)}>
-                <Trash2 size={17} />
-              </button>
-            </Row>
-          ))}
-          {plugins.map((p) => (
+          {own.map((p) => {
+            const allowed = p.skillsOnly || plugins.includes(p.path)
+            return (
+              <Row key={p.path} label={p.name} hint={t(allowed ? 'connections.builtByClaude' : 'connections.waiting')}>
+                {!allowed && (
+                  <button className="btn btn--ghost btn--small" onClick={() => patchSettings({ plugins: [...plugins, p.path] })}>
+                    {t('approval.allow')}
+                  </button>
+                )}
+                <button className="icon-btn" aria-label={t('common.delete')} onClick={() => void trash(p.path)}>
+                  <Trash2 size={17} />
+                </button>
+              </Row>
+            )
+          })}
+          {plugins.filter((p) => !own.some((o) => o.path === p)).map((p) => (
             <Row key={p} label={p.split(/[\\/]/).pop() ?? p} hint={p}>
               <button className="icon-btn" aria-label={t('common.delete')} onClick={() => patchSettings({ plugins: plugins.filter((x) => x !== p) })}>
                 <Trash2 size={17} />

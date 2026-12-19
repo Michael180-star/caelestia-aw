@@ -3,6 +3,7 @@ import { addOutput, appendMessage, createTask, patchSettings, patchTask, setMemo
 import { forget, remember, topicPath, TOPICS, type Topic } from './memory'
 import { ALL_DAYS, nextRun } from './schedule'
 import { store } from './store'
+import { sharedSetting } from './sync/docs'
 import { uid } from './ids'
 
 const OUTPUT_KINDS: OutputKind[] = ['document', 'sheet', 'deck', 'site', 'code', 'image', 'other']
@@ -96,9 +97,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       name: { type: 'string', description: 'Wie der Mensch genannt werden will', optional: true },
       quiet_from: { type: 'string', description: 'Beginn der Ruhezeit HH:MM', optional: true },
       quiet_to: { type: 'string', description: 'Ende der Ruhezeit HH:MM', optional: true },
-      instructions: { type: 'string', description: 'Eigene Anweisungen, ersetzt die bisherigen vollständig', optional: true },
-      add_rule: { type: 'string', description: 'Neue Regel, ein Satz', optional: true },
-      remove_rule: { type: 'string', description: 'Text einer Regel, die wegfallen soll', optional: true },
+      add_rule: { type: 'string', description: 'Neue Regel, ein Satz. Entfernen kann Regeln nur der Mensch.', optional: true },
     },
   },
   {
@@ -125,6 +124,7 @@ export interface ToolDeps {
   notify(title: string, body: string): void
   asked(question: string): void
   device: string
+  origin: string
   onTaskCreated?(id: string): void
 }
 
@@ -187,7 +187,7 @@ const FIELDS: Record<keyof typeof CHOICES, keyof Settings> = {
   language: 'language',
 }
 
-export function settingsPatch(i: Record<string, unknown>, s: Settings): { patch: Partial<Settings>; changed: string[]; errors: string[] } {
+export function settingsPatch(i: Record<string, unknown>, s: Settings, sameDevice = true): { patch: Partial<Settings>; changed: string[]; errors: string[] } {
   const patch: Record<string, unknown> = {}
   const errors: string[] = []
   for (const [key, allowed] of Object.entries(CHOICES) as [keyof typeof CHOICES, readonly string[]][]) {
@@ -213,18 +213,12 @@ export function settingsPatch(i: Record<string, unknown>, s: Settings): { patch:
     if (time) patch[field] = time
     else errors.push(`${key} muss eine Uhrzeit HH:MM sein`)
   }
-  if (typeof i.instructions === 'string') patch.instructions = i.instructions.trim()
-  let rules = s.rules
-  const removing = str(i.remove_rule).toLowerCase()
-  if (removing) {
-    const kept = rules.filter((r) => !r.toLowerCase().includes(removing))
-    if (kept.length === rules.length) errors.push('keine Regel enthält diesen Text')
-    rules = kept
-  }
-  const adding = str(i.add_rule).replace(/\s+/g, ' ')
-  if (adding && !rules.some((r) => r.toLowerCase() === adding.toLowerCase())) rules = [...rules, adding]
-  if (rules !== s.rules) patch.rules = rules
-  const changed = Object.keys(patch).filter((key) => JSON.stringify(patch[key]) !== JSON.stringify(s[key as keyof Settings]))
+  const rule = str(i.add_rule).replace(/\s+/g, ' ')
+  if (rule && !s.rules.some((r) => r.toLowerCase() === rule.toLowerCase())) patch.rules = [...s.rules, rule]
+  const differs = Object.keys(patch).filter((key) => JSON.stringify(patch[key]) !== JSON.stringify(s[key as keyof Settings]))
+  const away = sameDevice ? [] : differs.filter((key) => !sharedSetting(key))
+  if (away.length) errors.push(`${away.join(', ')} gilt nur auf dem Gerät, auf dem es eingestellt wird, und lässt sich dort unter Einstellungen ändern`)
+  const changed = differs.filter((key) => !away.includes(key))
   return { patch: Object.fromEntries(changed.map((key) => [key, patch[key]])) as Partial<Settings>, changed, errors }
 }
 
@@ -307,7 +301,7 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
       return `Gelöscht: ${removed.join(' | ')}`
     }
     case 'update_settings': {
-      const { patch, changed, errors } = settingsPatch(i, s.settings)
+      const { patch, changed, errors } = settingsPatch(i, s.settings, deps.origin === deps.device)
       if (changed.length) patchSettings(patch)
       const problems = errors.length ? ` Nicht übernommen: ${errors.join('; ')}.` : ''
       return changed.length ? `Geändert: ${changed.join(', ')}.${problems}` : `Nichts geändert.${problems}`

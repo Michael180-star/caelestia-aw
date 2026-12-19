@@ -52,6 +52,14 @@ export function describeTool(name: string, input: Record<string, unknown>): Pick
   return { label: 'tool', detail: name }
 }
 
+const TYPED = new Set(['text', 'value', 'values', 'promptText'])
+
+function withoutTyped(input: Record<string, unknown>): Record<string, unknown> {
+  const kept = Object.fromEntries(Object.entries(input).filter(([key]) => !TYPED.has(key)))
+  return Array.isArray(input.fields) ? { ...kept, fields: input.fields.map((field: { name?: unknown }) => field?.name) } : kept
+}
+
 export function approvalFor(id: string, name: string, input: Record<string, unknown>, action = describeTool(name, input)): Approval {
-  return { id, tool: name, label: action.label, target: action.detail ?? '', detail: JSON.stringify(input, null, 2).slice(0, 4000), state: 'pending' }
+  const shown = name.startsWith('mcp__browser__') ? withoutTyped(input) : input
+  return { id, tool: name, label: action.label, target: action.detail ?? '', detail: JSON.stringify(shown, null, 2).slice(0, 4000), state: 'pending' }
 }

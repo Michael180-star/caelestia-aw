@@ -6,6 +6,7 @@ import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Connector } from '../src/core/types'
 import type { OwnPlugin } from '../src/platform/types'
 import { readJson } from './json'
+import { skillsOnly } from './ownPlugin'
 
 type Servers = Record<string, McpServerConfig & { url?: string; command?: string; args?: string[] }>
 type ConfigFile = { mcpServers?: Servers } | null
@@ -39,7 +40,10 @@ export async function ownPlugins(): Promise<OwnPlugin[]> {
     if (!entry.isDirectory()) continue
     const path = join(dir, entry.name)
     const manifest = await readJson<{ name?: unknown }>(join(path, '.claude-plugin', 'plugin.json'))
-    if (manifest) found.push({ name: typeof manifest.name === 'string' && manifest.name ? manifest.name : entry.name, path })
+    if (!manifest) continue
+    const skills = await readdir(join(path, 'skills')).catch(() => [])
+    const texts = await Promise.all(skills.map((skill) => readFile(join(path, 'skills', skill, 'SKILL.md'), 'utf8').catch(() => '')))
+    found.push({ name: typeof manifest.name === 'string' && manifest.name ? manifest.name : entry.name, path, skillsOnly: skillsOnly(await readdir(path), manifest, texts) })
   }
   return found
 }

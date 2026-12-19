@@ -33,8 +33,8 @@ export function nativeTools(o: NativeOptions) {
   const handOver = tool(
     'hand_over',
     'Übergibt an den Menschen und wartet, bis er auf „Fertig“ tippt. Für Dinge, die nur er am PC tun kann: anmelden, ein Captcha lösen, etwas bestätigen.',
-    { instruction: z.string().describe('Was der Mensch tun soll, ein, zwei Sätze') },
-    async ({ instruction }) => text((await o.handOver(instruction.trim())) ? 'Der Mensch ist fertig. Mach weiter.' : 'Der Mensch hat abgebrochen.'),
+    { instruction: z.string().trim().min(1).describe('Was der Mensch tun soll, ein, zwei Sätze') },
+    async ({ instruction }) => text((await o.handOver(instruction)) ? 'Der Mensch ist fertig. Mach weiter.' : 'Der Mensch hat abgebrochen.'),
   )
   const reload = tool('reload_extensions', 'Lädt Skills und Plugins neu, nachdem du welche angelegt oder geändert hast.', {}, async () => {
     try {

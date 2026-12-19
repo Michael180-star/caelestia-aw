@@ -56,8 +56,9 @@ Claude Code und anderen Claude-Konten übernehmen.
   Chromium unter *Dieser PC* nach (etwa 400 MB). Mit *Browser sichtbar* kannst du zuschauen oder selbst übernehmen.
 - **Du bist dran:** Muss etwas von dir selbst kommen (anmelden, Captcha), übergibt Claude und wartet, bis du auf
   *Fertig* tippst.
-- **Selbst anpassen:** Auf Wunsch ändert Claude Aussehen, Ton und Regeln, vergisst Überholtes und baut sich neue
-  Fähigkeiten als Plugin. Was es gebaut hat, steht unter *Verbindungen* und lässt sich dort löschen. Konten, Budgets
+- **Selbst anpassen:** Auf Wunsch ändert Claude Aussehen und Ton, ergänzt Regeln, vergisst Überholtes und baut sich
+  neue Fähigkeiten als Plugin. Was es gebaut hat, steht unter *Verbindungen* und lässt sich dort löschen; bringt ein
+  Plugin mehr als Skills mit, lädt es erst, wenn du es dort erlaubst. Regeln entfernen, Anweisungen, Konten, Budgets
   und Berechtigungen stellst nur du ein.
 
 ## Tastenkürzel

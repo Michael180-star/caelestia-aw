@@ -39,6 +39,7 @@ export interface BrowserStatus {
 export interface OwnPlugin {
   name: string
   path: string
+  skillsOnly: boolean
 }
 
 export interface LocalBridge {

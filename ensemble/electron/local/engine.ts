@@ -76,6 +76,8 @@ async function connectorServers(list: Connector[]): Promise<Record<string, McpSe
   return Object.fromEntries(entries)
 }
 
+const ASK_FIRST = new Set(['forget', 'see_screen'])
+
 const alwaysAsk: Options['hooks'] = {
   PreToolUse: [
     {
@@ -91,14 +93,21 @@ const alwaysAsk: Options['hooks'] = {
 
 async function reload(run: Run) {
   if (!run.query) throw new Error('Die Sitzung startet noch.')
-  const fresh = (await ownPlugins()).map((p) => p.path).filter((path) => !run.plugins.has(path))
+  const own = (await ownPlugins()).filter((p) => !run.plugins.has(p.path))
+  const fresh = own.filter((p) => p.skillsOnly).map((p) => p.path)
+  const held = own.filter((p) => !p.skillsOnly).map((p) => p.name)
   const loaded = await run.query.reloadPlugins(fresh.length ? { addPlugins: fresh.map((path) => ({ type: 'local' as const, path })) } : undefined)
   const skills = await run.query.reloadSkills()
   for (const path of fresh) run.plugins.add(path)
   const ok = loaded.plugins.filter((p) => run.plugins.has(p.path))
   const failed = [...run.plugins].filter((path) => !ok.some((p) => p.path === path)).map((path) => basename(path))
-  const plugins = ok.map((p) => p.name).join(', ') || 'keine'
-  return `Neu geladen: ${skills.skills.length} Skills, Plugins: ${plugins}.${failed.length ? ` Nicht geladen: ${failed.join(', ')}, prüf .claude-plugin/plugin.json.` : ''}`
+  return [
+    `Neu geladen: ${skills.skills.length} Skills, Plugins: ${ok.map((p) => p.name).join(', ') || 'keine'}.`,
+    failed.length ? `Nicht geladen: ${failed.join(', ')}, prüf .claude-plugin/plugin.json.` : '',
+    held.length ? `Wartet auf Freigabe unter Verbindungen, weil mehr als Skills drin ist: ${held.join(', ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 function permissionOptions(level: PermissionLevel, ask: CanUseTool): Partial<Options> {
@@ -122,7 +131,7 @@ export class LocalRuns {
     const out = await this.outputDir()
     const [cwd = out, ...more] = req.folders
     if (req.resume && !(await getSessionInfo(req.resume, { dir: cwd }).catch(() => undefined))) return 'gone'
-    const run: Run = { inbox: new Inbox(), abort: new AbortController(), held: [], approvals: new Map(), plugins: new Set([...req.plugins, ...(await ownPlugins()).map((p) => p.path)]) }
+    const run: Run = { inbox: new Inbox(), abort: new AbortController(), held: [], approvals: new Map(), plugins: new Set([...req.plugins, ...(await ownPlugins()).filter((p) => p.skillsOnly).map((p) => p.path)]) }
     const ask: CanUseTool = (name, input, { toolUseID, signal }) =>
       new Promise((resolve) => {
         const answer = (allow: boolean) => {
@@ -152,8 +161,8 @@ export class LocalRuns {
       model: req.model,
       effort: req.effort as EffortLevel,
       ...permissionOptions(req.permission, ask),
-      allowedTools: ['mcp__ensemble'],
-      disallowedTools: req.terminal ? [] : ['Bash'],
+      allowedTools: [...req.tools, ...native].map((t) => t.name).filter((name) => !ASK_FIRST.has(name)).map((name) => `mcp__ensemble__${name}`),
+      disallowedTools: [...(req.terminal ? [] : ['Bash']), 'mcp__browser__browser_run_code_unsafe'],
       mcpServers: {
         ...connectors,
         ensemble: ensembleServer(req.tools, (name, input) => this.callTool(req.runId, { name, input }), native),

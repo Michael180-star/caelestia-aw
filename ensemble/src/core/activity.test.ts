@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { describeTool } from './activity'
+import { approvalFor, describeTool } from './activity'
 
 it('describes local and cloud tools the same way', () => {
   expect(describeTool('Bash', { command: 'ls -la' })).toEqual({ label: 'bash', detail: 'ls -la' })
@@ -16,4 +16,8 @@ it('shows where the browser is without what it types', () => {
   expect(describeTool('mcp__browser__browser_navigate', { url: 'https://shop.example.com/cart' })).toEqual({ label: 'browser', detail: 'shop.example.com' })
   expect(describeTool('mcp__browser__browser_type', { element: 'Passwort', ref: 'e12', text: 'geheim123' })).toEqual({ label: 'browser', detail: 'Passwort' })
   expect(describeTool('mcp__browser__browser_snapshot', {})).toEqual({ label: 'browser', detail: '' })
+  expect(approvalFor('a', 'mcp__browser__browser_type', { element: 'Passwort', ref: 'e12', text: 'geheim123' }).detail).not.toContain('geheim123')
+  const form = approvalFor('b', 'mcp__browser__browser_fill_form', { fields: [{ name: 'IBAN', type: 'textbox', ref: 'e3', value: 'AT611904300234573201' }] }).detail
+  expect(form).toContain('IBAN')
+  expect(form).not.toContain('AT61')
 })

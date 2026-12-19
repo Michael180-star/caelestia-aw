@@ -215,6 +215,7 @@ export const en: Record<Key, string> = {
   'connections.pluginsNote': 'Plugins Claude built for you, plus extra Claude Code plugins from a folder.',
   'connections.builtByClaude': 'Built by Claude',
   'connections.trashed': 'Moved to the trash.',
+  'connections.waiting': 'Built by Claude, but brings more than skills. Loads only once you allow it.',
   'connections.addPlugin': 'Add folder',
   'connections.rescan': 'Rescan',
   'connections.rescanned': 'Rescanned',

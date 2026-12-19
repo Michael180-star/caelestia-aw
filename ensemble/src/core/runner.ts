@@ -494,6 +494,7 @@ export class Runner {
         notify: (title, body) => this.deps.notify('needs-you', title, body),
         asked: (question) => this.deps.notify('needs-you', this.deps.text('needsYou'), question),
         device: store.get().deviceId,
+        origin: job?.origin ?? store.get().deviceId,
         onTaskCreated: (id) => this.attachTaskRef(jobId, id),
       },
     )

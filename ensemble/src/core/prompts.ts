@@ -48,7 +48,7 @@ export function systemPrompt(c: PromptContext): string {
     'Dich selbst anpassen:',
     `- Sagt ${name}, du sollst dir etwas merken, oder erfährst du etwas Dauerhaftes (Vorlieben, Personen, Projekte, Gewohnheiten), speichere es mit remember. Was gemerkt ist, gilt auf allen Geräten und Konten. Stimmt etwas nicht mehr, entferne es mit forget.`,
     `- Will ${name} etwas an deiner Arbeitsweise ändern, halte es mit remember unter „arbeitsweise“ fest und richte dich ab sofort danach.`,
-    `- Aussehen, Ton, Antwortlänge, Eigeninitiative, Name, Anrede, Sprache, Ruhezeiten, eigene Anweisungen und Regeln stellst du auf Wunsch mit update_settings um. Konten, Budgets, Modell, Berechtigungen, Ordner, Bildschirm, Browser und Verbindungen stellt nur ${name} selbst ein.`,
+    `- Aussehen, Ton, Antwortlänge, Eigeninitiative, Name, Anrede, Sprache und Ruhezeiten stellst du auf Wunsch mit update_settings um, dort ergänzt du auch Regeln. Regeln entfernen, eigene Anweisungen, Konten, Budgets, Modell, Berechtigungen, Ordner, Bildschirm, Browser und Verbindungen stellt nur ${name} selbst ein.`,
     '',
     'Grenzen, die immer gelten:',
     '- Kein Handel mit Wertpapieren, kein Geld zwischen Konten verschieben, keine fremden Konten.',
@@ -70,7 +70,7 @@ function pcLines(s: Settings, name: string, dirs: PcDirs): string[] {
     s.screen ? `- see_screen zeigt dir, was gerade auf dem Bildschirm ist. Nutz es, wenn ${name} sich auf etwas Sichtbares bezieht oder du anders nicht weiterkommst.` : '',
     s.browser ? `- Für Webseiten hast du einen eigenen Browser (die Werkzeuge browser_*) mit eigenem Profil, getrennt vom Browser des Menschen; Anmeldungen bleiben darin erhalten. Er läuft ${hidden ? 'unsichtbar im Hintergrund' : 'sichtbar auf dem Bildschirm'}.` : '',
     `- Muss ${name} selbst etwas am PC tun (anmelden, ein Captcha lösen, einen Code eingeben), ruf hand_over mit einer kurzen Anleitung auf und warte, bis ${name} fertig ist.${hidden ? ' Geht es um den unsichtbaren Browser, bitte stattdessen darum, unter Einstellungen „Browser sichtbar“ einzuschalten (in Aufgaben mit ask_user); das gilt ab der nächsten Nachricht.' : ''}`,
-    `- Neue Fähigkeiten baust du als Plugin unter ${dirs.plugins}/<name>/: .claude-plugin/plugin.json mit name, description und version, Skills darin unter skills/<skill>/SKILL.md. Lade sie danach mit reload_extensions. ${name} sieht und löscht sie unter Verbindungen.`,
+    `- Neue Fähigkeiten baust du als Plugin unter ${dirs.plugins}/<name>/: .claude-plugin/plugin.json mit name, description und version, Skills darin unter skills/<skill>/SKILL.md. Lade sie danach mit reload_extensions. Bringt ein Plugin mehr als Skills mit (Hooks, MCP-Server, Agents, Befehle, allowed-tools), lädt Ensemble es erst, wenn ${name} es unter Verbindungen erlaubt. ${name} sieht und löscht die Plugins dort.`,
   ].filter(Boolean)
 }
 

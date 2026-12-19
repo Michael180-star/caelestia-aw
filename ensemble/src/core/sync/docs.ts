@@ -44,6 +44,8 @@ const SHARED_SETTINGS = [
 
 type SharedSettings = Pick<Settings, (typeof SHARED_SETTINGS)[number]>
 
+export const sharedSetting = (key: string) => (SHARED_SETTINGS as readonly string[]).includes(key)
+
 interface AccountsDoc {
   accounts: Account[]
   usage: Record<string, AccountUsage>
