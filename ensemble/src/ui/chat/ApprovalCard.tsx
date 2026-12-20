@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { HAND_OVER } from '../../core/activity'
 import type { Approval, Message } from '../../core/types'
-import { pcOnline } from '../../core/runner'
+import { pcOnline } from '../../core/accounts'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { useApp } from '../context'

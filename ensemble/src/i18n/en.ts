@@ -591,6 +591,7 @@ export const en: Record<Key, string> = {
   'note.checking': 'Checking the result',
   'note.checked': 'Checked',
   'note.cloudLost': 'The cloud session stopped, also on the second try. {url}',
+  'note.reply': 'Claude replied',
 
   'pc.engine': 'Claude Code',
   'pc.engineHint': 'Ensemble uses Claude Code as its engine. It’s downloaded once and used only by Ensemble.',

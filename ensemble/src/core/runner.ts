@@ -2,7 +2,7 @@ import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Eng
 import type { CloudJob, RunInfo, RunResult, RunStep, RunTool } from './cloud/protocol'
 import { fileKind } from './cloud/protocol'
 import { HAND_OVER } from './activity'
-import { cloudReady, pickAccount, usableFor } from './accounts'
+import { cloudReady, pcOnline, pickAccount, usableFor } from './accounts'
 import { addSpend, applyRateLimit, emptyUsage } from './limits'
 import {
   addOutput,
@@ -23,7 +23,7 @@ import {
 import { store } from './store'
 import { uid } from './ids'
 import { briefPrompt, checkinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, type PcDirs } from './prompts'
-import { parseReply } from './brief'
+import { firstParagraph, parseReply } from './brief'
 import { handleTool } from './tools'
 
 export interface EngineStart {
@@ -107,7 +107,6 @@ export interface PlanContext {
   platform: Device['kind']
 }
 
-const PC_FRESH_MS = 5 * 60_000
 const RELAY_PATIENCE_MS = 2 * 60_000
 const RECENT_MS = 7 * 86_400_000
 const OPEN = new Set<JobState>(['pending', 'running', 'waiting'])
@@ -134,10 +133,6 @@ export function planExecution(ctx: PlanContext): Plan {
     if (pick.waitUntil !== null && (waitUntil === null || pick.waitUntil < waitUntil)) waitUntil = pick.waitUntil
   }
   return { waitUntil, reason: !anyEngine ? 'no-engine' : waitUntil === null ? 'accounts' : 'limits' }
-}
-
-export function pcOnline(devices: Record<string, Device>, now: number): boolean {
-  return Object.values(devices).some((d) => d.kind === 'desktop' && d.freeSubscription && now - d.seenAt < PC_FRESH_MS)
 }
 
 function unsent(notes: string | undefined, sent: string | undefined): string | undefined {
@@ -916,12 +911,12 @@ export class Runner {
       if (result.status === 'ask') {
         patchTask(task.id, { status: 'needs-you' })
         appendMessage({ id: cloudBubbleId(job.id), threadId: job.threadId, role: 'assistant', kind: 'question', text: result.text, taskRefs: refs, jobId: job.id })
-        this.deps.notify('needs-you', this.deps.text('needsYou'), firstParagraph(result.text))
+        this.deps.notify('needs-you', this.deps.text('needsYou'), firstParagraph(result.text), `cloud-${job.id}`)
         return
       }
       patchTask(task.id, { status: 'done', summary: result.text, finishedAt: now })
       appendMessage({ id: cloudBubbleId(job.id), threadId: job.threadId, role: 'assistant', kind: 'task-update', text: firstParagraph(result.text), taskRefs: refs, jobId: job.id })
-      this.deps.notify('done', this.deps.text('taskDone', { title: task.title }), firstParagraph(result.text))
+      this.deps.notify('done', this.deps.text('taskDone', { title: task.title }), firstParagraph(result.text), `cloud-${job.id}`)
       return
     }
     if (job.kind === 'routine') return this.deliverRoutine({ routineId: job.routineId, threadId: job.threadId, seed: `cloud-${job.id}`, jobId: job.id }, result.text)
@@ -967,9 +962,4 @@ export class Runner {
       return { jobs: next }
     })
   }
-}
-
-function firstParagraph(text: string, max = 280): string {
-  const p = text.trim().split(/\n\s*\n/)[0]?.replace(/^#+\s*/, '') ?? ''
-  return p.length > max ? `${p.slice(0, max - 1)}…` : p
 }

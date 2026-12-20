@@ -589,6 +589,7 @@ export const de = {
   'note.checking': 'Prüft das Ergebnis',
   'note.checked': 'Geprüft',
   'note.cloudLost': 'Die Cloud-Sitzung ist abgebrochen, auch beim zweiten Versuch. {url}',
+  'note.reply': 'Claude hat geantwortet',
 
   'pc.engine': 'Claude Code',
   'pc.engineHint': 'Ensemble nutzt Claude Code als Motor. Es wird einmal heruntergeladen und nur von Ensemble verwendet.',

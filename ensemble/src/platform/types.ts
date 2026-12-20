@@ -80,11 +80,19 @@ export interface SetupRequest {
 }
 
 export interface BackgroundConfig {
-  key: string
-  since: number
-  routines: Record<string, { title: string; notify: boolean }>
-  quietFrom: string
-  quietTo: string
+  repo: string
+  branch: string
+  github: string
+  device: string
+  routines: Record<string, string>
+  system: string
+  prompts: { brief: string; checkin: string }
+  texts: { taskDone: string; needsYou: string; reply: string }
+  seen: string[]
+}
+
+export interface BackgroundReport {
+  starts: { account: string; at: number }[]
 }
 
 export interface Platform {
@@ -101,7 +109,7 @@ export interface Platform {
   saveFile(name: string, data: Uint8Array): Promise<string | null>
   onResume(cb: () => void): () => void
   onQuit?(cb: () => Promise<void>): void
-  background?(config: BackgroundConfig | null): Promise<void>
+  background?(config: BackgroundConfig | null): Promise<BackgroundReport | null>
   scan?(instructions: string): Promise<string | null>
   local?: LocalBridge
   pc?: PcBridge

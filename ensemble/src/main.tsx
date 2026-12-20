@@ -30,6 +30,7 @@ const TEXT = {
   checking: 'note.checking',
   checked: 'note.checked',
   cloudLost: 'note.cloudLost',
+  reply: 'note.reply',
 } as const
 
 const say: Translate = (key, vars) => translate(store.get().settings.language, key, vars)

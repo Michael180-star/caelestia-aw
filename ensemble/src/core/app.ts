@@ -1,16 +1,16 @@
-import type { Platform } from '../platform/types'
-import { pcOnline, Runner, type RunnerText } from './runner'
-import { availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, newAccount, routineSecret, usableHere } from './accounts'
+import type { BackgroundConfig, BackgroundReport, Platform } from '../platform/types'
+import { Runner, type RunnerText } from './runner'
+import { availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, newAccount, pcOnline, routineSecret, usableHere } from './accounts'
 import { heartbeat, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
 import type { Account, Job, NotifyKind, Output } from './types'
 import { fingerprint, uid } from './ids'
-import { applyUsageSnapshot, emptyUsage } from './limits'
+import { addCloudStart, applyUsageSnapshot, emptyUsage } from './limits'
 import { importSections, renderForPrompt } from './memory'
 import { clearPersisted, loadPersisted, persistChanges, snapshot } from './persist'
-import { probePrompt } from './prompts'
+import { briefPrompt, checkinPrompt, probePrompt, systemPrompt } from './prompts'
 import { previousRun } from './schedule'
-import { store, type SyncProblem } from './store'
+import { store, type State, type SyncProblem } from './store'
 import { inQuietHours, utcDay } from './time'
 import { createGitHub, GitHubError } from './github/api'
 import { checkRepo, installCloudFiles } from './github/setup'
@@ -34,8 +34,9 @@ const BEAT_MS = 2 * 60_000
 const BACKOFF_MAX_MS = 5 * 60_000
 const PROBE_MS = 10 * 60_000
 const CATCH_UP_MS = 24 * 3_600_000
+const BACKGROUND_MS = 3_000
 
-export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | 'subscription' | RunnerText, vars?: Record<string, string>) => string
+export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | 'subscription' | 'reply' | RunnerText, vars?: Record<string, string>) => string
 
 export interface SetupResult {
   accounts: number
@@ -45,6 +46,7 @@ export interface SetupResult {
 
 const open = (j: Job) => j.state === 'pending' || j.state === 'running' || j.state === 'waiting'
 const urgent = (key: string) => key.startsWith('/relay/')
+const seenCount = (s: State) => Object.values(s.cloudSeen).reduce((n, x) => n + x.results.length, 0)
 
 export function syncProblem(e: unknown): SyncProblem {
   if (!(e instanceof GitHubError)) return 'network'
@@ -76,6 +78,9 @@ export class Ensemble {
   private pushedAt = 0
   private pushSoon = false
   private soonTimer: ReturnType<typeof setTimeout> | null = null
+  private backgroundTimer: ReturnType<typeof setTimeout> | null = null
+  private backgroundKey: string | null = null
+  private live = false
   private failures = 0
   private backoffUntil = 0
   private beatAt = 0
@@ -137,6 +142,7 @@ export class Ensemble {
     })
     store.set({ ready: true })
     this.runner.recover()
+    this.live = true
 
     this.every(TICK_MS, () => this.tick())
     this.every(CHECK_MS, () => {
@@ -145,13 +151,16 @@ export class Ensemble {
     if (local) this.every(PROBE_MS, () => void this.probeLimits())
     this.stopWatch = store.subscribe((next, prev) => {
       if (next.dirty !== prev.dirty && next.dirty.some(urgent)) this.soon()
+      const inputs = next.repo !== prev.repo || next.secrets !== prev.secrets || next.accounts !== prev.accounts || next.settings !== prev.settings || next.memory !== prev.memory
+      if (inputs || next.deviceId !== prev.deviceId || seenCount(next) !== seenCount(prev)) this.backgroundSoon()
     })
     this.platform.onResume(() => {
       this.tick()
       void this.sync()
+      void this.configureBackground(true)
     })
     this.platform.onQuit?.(() => this.quit())
-    void this.platform.background?.(null).catch(() => undefined)
+    void this.configureBackground(true)
     this.tick()
     void this.sync()
     void this.probeLimits()
@@ -159,10 +168,13 @@ export class Ensemble {
   }
 
   stop(): void {
+    this.live = false
     for (const t of this.timers) clearInterval(t)
     this.timers = []
     if (this.soonTimer) clearTimeout(this.soonTimer)
     this.soonTimer = null
+    if (this.backgroundTimer) clearTimeout(this.backgroundTimer)
+    this.backgroundTimer = null
     this.stopWatch?.()
     this.stopPersist?.()
     this.dropRepo()
@@ -347,16 +359,65 @@ export class Ensemble {
     await this.openRepo()
   }
 
-  async pairingCode(): Promise<string | null> {
+  private async routineTokens(): Promise<Record<string, string>> {
     const s = store.get()
-    const github = s.repo ? await this.platform.secrets.get(GITHUB_SECRET) : null
-    if (!s.repo || !github) return null
     const routines: Record<string, string> = {}
     for (const a of s.accounts) {
       const token = cloudReady(a, s.secrets) ? await this.platform.secrets.get(routineSecret(a.id)) : null
       if (token) routines[a.id] = token
     }
-    return pairingCode({ repo: s.repo.name, github, routines })
+    return routines
+  }
+
+  async pairingCode(): Promise<string | null> {
+    const s = store.get()
+    const github = s.repo ? await this.platform.secrets.get(GITHUB_SECRET) : null
+    if (!s.repo || !github) return null
+    return pairingCode({ repo: s.repo.name, github, routines: await this.routineTokens() })
+  }
+
+  private async backgroundConfig(): Promise<BackgroundConfig | null> {
+    const s = store.get()
+    const github = s.repo && s.settings.onboarded ? await this.platform.secrets.get(GITHUB_SECRET) : null
+    if (!s.repo || !github) return null
+    return {
+      repo: s.repo.name,
+      branch: s.repo.branch,
+      github,
+      device: s.deviceId,
+      routines: await this.routineTokens(),
+      system: systemPrompt({ settings: s.settings, memory: renderForPrompt(s.memory), now: null, where: 'cloud' }),
+      prompts: { brief: briefPrompt(s.settings.name), checkin: checkinPrompt() },
+      texts: { taskDone: this.text('taskDone', { title: '{title}' }), needsYou: this.text('needsYou'), reply: this.text('reply') },
+      seen: Object.values(s.cloudSeen).flatMap((x) => x.results),
+    }
+  }
+
+  private backgroundSoon() {
+    if (!this.platform.background || this.backgroundTimer) return
+    this.backgroundTimer = setTimeout(() => {
+      this.backgroundTimer = null
+      void this.configureBackground()
+    }, BACKGROUND_MS)
+  }
+
+  private async configureBackground(force = false): Promise<void> {
+    if (!this.platform.background) return
+    const config = await this.backgroundConfig().catch(() => null)
+    const key = JSON.stringify(config)
+    if (!this.live || (!force && key === this.backgroundKey)) return
+    const report = await this.platform.background(config).catch(() => undefined)
+    if (report === undefined) return
+    this.backgroundKey = key
+    this.applyReport(report)
+  }
+
+  private applyReport(report: BackgroundReport | null) {
+    const s = store.get()
+    const today = utcDay(Date.now())
+    for (const start of report?.starts ?? []) {
+      if (utcDay(start.at) === today && s.accounts.some((a) => a.id === start.account)) setUsage(start.account, (u) => addCloudStart(u, start.at, s.deviceId), emptyUsage())
+    }
   }
 
   async pair(p: Pairing): Promise<SyncProblem | null> {

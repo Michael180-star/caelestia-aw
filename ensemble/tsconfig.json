@@ -14,7 +14,8 @@
     "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
     "types": ["node", "vite/client"],
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": ["src", "electron", "scripts", "vite.config.ts", "capacitor.config.ts"]
 }

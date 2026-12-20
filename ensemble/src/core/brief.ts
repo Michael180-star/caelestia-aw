@@ -36,3 +36,8 @@ export function parseReply(text: string): ParsedReply {
   const body = text.replace(BLOCK, '').replaceAll(QUIET, '').trim()
   return { body, tasks, quiet: text.includes(QUIET) && !body }
 }
+
+export function firstParagraph(text: string, max = 280): string {
+  const p = text.trim().split(/\n\s*\n/)[0]?.replace(/^#+\s*/, '') ?? ''
+  return p.length > max ? `${p.slice(0, max - 1)}…` : p
+}

@@ -1,4 +1,4 @@
-import type { Account, AccountKind, AccountUsage, Availability, Distribution, Engine } from './types'
+import type { Account, AccountKind, AccountUsage, Availability, Device, Distribution, Engine } from './types'
 import { nextMidnight, nextMonthStart, nextUtcMidnight } from './time'
 import { cloudStartsToday, spentThisMonth, spentToday } from './limits'
 import { uid } from './ids'
@@ -8,6 +8,7 @@ type Choice = { account: Account } | { waitUntil: number | null }
 export const GITHUB_SECRET = 'github'
 export const routineSecret = (accountId: string) => `routine:${accountId}`
 export const DEFAULT_CLOUD_STARTS = 5
+const PC_FRESH_MS = 5 * 60_000
 
 const blocked = (reason: Availability['reason'], until: number | null = null): Availability => ({ ok: false, reason, until })
 const OK: Availability = { ok: true, reason: null, until: null }
@@ -93,4 +94,8 @@ export function pickAccount(accounts: Account[], usage: Record<string, AccountUs
     if (av.until !== null && (waitUntil === null || av.until < waitUntil)) waitUntil = av.until
   }
   return { waitUntil }
+}
+
+export function pcOnline(devices: Record<string, Device>, now: number): boolean {
+  return Object.values(devices).some((d) => d.kind === 'desktop' && d.freeSubscription && now - d.seenAt < PC_FRESH_MS)
 }

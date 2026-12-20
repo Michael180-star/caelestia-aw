@@ -9,10 +9,11 @@ import { FakeGitHub } from './github/fake'
 import { RepoRefused } from './github/setup'
 import { readPairing } from './pairing'
 import { readSetupFile, type SetupFile } from './setupFile'
-import type { Platform } from '../platform/types'
+import type { BackgroundConfig, BackgroundReport, Platform } from '../platform/types'
 import type { Routine, Task } from './types'
 import { account, spend, usage } from './testkit'
 import { spentToday } from './limits'
+import { briefPrompt, checkinPrompt } from './prompts'
 import { utcDay } from './time'
 
 const HOUR = 3_600_000
@@ -362,5 +363,57 @@ describe('pairing and setup', () => {
     await expect(app.importSetup(setup())).rejects.toEqual(new RepoRefused('public'))
     expect(store.get().accounts).toEqual([])
     expect(secrets).toEqual({})
+  })
+})
+
+describe('background check on the phone', () => {
+  const say: AppText = (key, vars) => (key === 'taskDone' ? `Fertig: ${vars?.title}` : text(key))
+
+  function phone(fake: FakeGitHub, secrets: Record<string, string>, reports: BackgroundReport[] = []) {
+    const configs: (BackgroundConfig | null)[] = []
+    const p: Platform = { ...platform({ fake, secrets }), kind: 'android', name: 'Handy', background: async (config) => (configs.push(config), reports.shift() ?? { starts: [] }) }
+    return { p, configs }
+  }
+
+  it('gets the repo, the cloud access and the replies already seen, and its starts count for today', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    store.set({
+      settings: { ...settings, name: 'Alex' },
+      accounts: [account({ id: 'pro', cloud: { routineId: 'trig_01ABC', startsPerDay: 5 } }), account({ id: 'api', kind: 'api' })],
+      cloudSeen: { r1: { steps: {}, tools: {}, files: [], results: ['job-1'] } },
+    })
+    const secrets = linked(fake, { 'routine:pro': 'sk-ant-oat01-routine', api: 'sk-ant-api03-x' })
+    const { p, configs } = phone(fake, secrets, [{ starts: [{ account: 'pro', at: now - HOUR }, { account: 'pro', at: now - 24 * HOUR }, { account: 'gone', at: now }] }])
+    app = new Ensemble(p, say)
+    await app.start()
+    await vi.waitFor(() => expect(store.get().usage.pro?.cloudStarts).toEqual({ [store.get().deviceId]: { day: utcDay(now), count: 1 } }))
+    expect(configs[0]).toMatchObject({
+      repo: fake.repo,
+      branch: 'main',
+      github: fake.token,
+      device: store.get().deviceId,
+      routines: { pro: 'sk-ant-oat01-routine' },
+      prompts: { brief: briefPrompt('Alex'), checkin: checkinPrompt() },
+      texts: { taskDone: 'Fertig: {title}', needsYou: 'needsYou', reply: 'reply' },
+      seen: ['job-1'],
+    })
+    expect(configs[0]!.system).toContain('Die aktuelle Zeit liefert dir `date`')
+    expect(store.get().usage.gone).toBeUndefined()
+  })
+
+  it('is told right away when the phone leaves the repo, and not again for nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now })
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const { p, configs } = phone(fake, linked(fake))
+    app = new Ensemble(p, say)
+    await app.start()
+    await vi.waitFor(() => expect(configs).toHaveLength(1))
+    expect(configs[0]).toMatchObject({ repo: fake.repo })
+    store.set((s) => ({ settings: { ...s.settings } }))
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(configs).toHaveLength(1)
+    await app.disconnectRepo()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(configs).toEqual([expect.objectContaining({ repo: fake.repo }), null])
   })
 })

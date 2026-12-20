@@ -4,7 +4,7 @@ import { BackgroundRunner } from '@capacitor/background-runner'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
-import type { Platform } from './types'
+import type { BackgroundReport, Platform } from './types'
 import { requestParts, toResponse } from './http'
 import { notificationId } from '../core/ids'
 
@@ -74,7 +74,7 @@ export function androidPlatform(): Platform {
     },
     async background(config) {
       if (config) await mayNotify()
-      await BackgroundRunner.dispatchEvent({ label: 'app.ensemble.agent.check', event: 'configure', details: config ?? {} })
+      return (await BackgroundRunner.dispatchEvent<BackgroundReport | null>({ label: 'app.ensemble.agent.check', event: 'configure', details: config ?? {} })) ?? null
     },
   }
 }
