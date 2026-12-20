@@ -13,6 +13,15 @@ export class RepoRefused extends Error {
   }
 }
 
+export const DEFAULT_REPO = 'ensemble-daten'
+export const newRepoUrl = () => `https://github.com/new?name=${DEFAULT_REPO}&visibility=private`
+
+export function tokenUrl(repo: string, now = Date.now()): string {
+  const params = new URLSearchParams({ name: `Ensemble ${new Date(now).toISOString().slice(0, 10)}`, description: `Ensemble: ${repo || DEFAULT_REPO}`, expires_in: '366', contents: 'write' })
+  if (REPO_NAME.test(repo)) params.set('target_name', repo.split('/')[0])
+  return `https://github.com/settings/personal-access-tokens/new?${params}`
+}
+
 const DIR = '.ensemble'
 const VERSION = `${DIR}/VERSION`
 const STAMP = `${PROTOCOL_VERSION} ${__APP_VERSION__}`

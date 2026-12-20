@@ -81,6 +81,7 @@ export const movedPath = (run: string, job: string) => `${inboxDir(run)}/${job}.
 export const runInfoPath = (run: string) => `cloud/runs/${run}.json`
 export const filePath = (job: string, name: string) => `files/${job}/${name}`
 export const firePayload = (run: string, branch: string) => `lauf=${run} zweig=${branch}`
+export const ROUTINE_PROMPT = 'Du bist der Cloud-Arbeiter von Ensemble. Lies zuerst .ensemble/CLOUD.md in diesem Repository und arbeite genau danach. Die Lauf-Kennung steht im Block <routine-fire-payload>.'
 
 const KIND_BY_EXT: Record<string, OutputKind> = {
   md: 'document', docx: 'document', pdf: 'document', txt: 'document', odt: 'document',

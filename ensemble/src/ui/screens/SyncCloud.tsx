@@ -1,0 +1,161 @@
+import { useState } from 'react'
+import { patchSettings } from '../../core/actions'
+import { newRepoUrl, RepoRefused, tokenUrl } from '../../core/github/setup'
+import { repoName, syncProblem } from '../../core/app'
+import { GitHubError } from '../../core/github/api'
+import { useEnsemble } from '../../core/store'
+import type { WorkWhere } from '../../core/types'
+import { useT } from '../../i18n'
+import { Field, Row, Section, Segmented, Slider } from '../components/Form'
+import { Page } from '../components/Page'
+import { Step, WebLink } from '../components/Steps'
+import { useApp } from '../context'
+import { relative } from '../format'
+import { useCloudCount, useNow } from '../hooks'
+import { ui } from '../state'
+
+export function SyncCloud() {
+  const t = useT()
+  const repo = useEnsemble((s) => s.repo)
+  const [editing, setEditing] = useState(false)
+  return (
+    <Page title={t('screen.sync')} onBack={() => ui.set({ screen: null })}>
+      <p className="page__intro">{t('sync.intro')}</p>
+      {repo && !editing ? (
+        <Connected name={repo.name} onChange={() => setEditing(true)} />
+      ) : (
+        <Connect initial={repo?.name ?? ''} onDone={() => setEditing(false)} onCancel={repo ? () => setEditing(false) : undefined} />
+      )}
+      {repo && <WorkPlace />}
+      <Devices />
+    </Page>
+  )
+}
+
+function Connect({ initial, onDone, onCancel }: { initial: string; onDone: () => void; onCancel?: () => void }) {
+  const t = useT()
+  const app = useApp()
+  const [name, setName] = useState(initial)
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const connect = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await app.connectRepo(name, token)
+      onDone()
+    } catch (e) {
+      if (e instanceof RepoRefused) setError(t(`refused.${e.reason}`))
+      else if (e instanceof GitHubError || e instanceof TypeError) setError(t(`problem.${syncProblem(e)}`))
+      else ui.fail(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="form-section">
+      <ol className="guide">
+        <Step n={1} title={t('sync.step1')}>
+          <p>{t('sync.step1Text')}</p>
+          <WebLink href={newRepoUrl()}>{t('sync.step1Link')}</WebLink>
+        </Step>
+        <Step n={2} title={t('sync.step2')}>
+          <p>{t('sync.step2Text')}</p>
+          <WebLink href={tokenUrl(repoName(name))}>{t('sync.step2Link')}</WebLink>
+        </Step>
+        <Step n={3} title={t('sync.step3')}>
+          <Field label={t('sync.repo')}>
+            <input className="field" value={name} placeholder={t('sync.repoPlaceholder')} autoCapitalize="off" spellCheck={false} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label={t('sync.token')}>
+            <input className="field field--mono" type="password" autoComplete="off" spellCheck={false} value={token} placeholder="github_pat_…" onChange={(e) => setToken(e.target.value)} />
+          </Field>
+          {error && <p className="guide-step__error">{error}</p>}
+          <span className="guide-step__actions">
+            {onCancel && (
+              <button className="btn btn--ghost" onClick={onCancel}>
+                {t('common.cancel')}
+              </button>
+            )}
+            <button className="btn btn--primary" disabled={busy || !name.trim() || !token.trim()} onClick={() => void connect()}>
+              {busy ? t('sync.connecting') : t('sync.connect')}
+            </button>
+          </span>
+        </Step>
+      </ol>
+    </section>
+  )
+}
+
+function Connected({ name, onChange }: { name: string; onChange: () => void }) {
+  const t = useT()
+  const app = useApp()
+  const status = useEnsemble((s) => s.syncStatus)
+  const problem = useEnsemble((s) => s.syncError)
+  const disconnect = async () => {
+    if (!(await ui.confirm(t('sync.disconnectConfirm'), t('sync.disconnect')))) return
+    await app.disconnectRepo().catch(ui.fail)
+  }
+  return (
+    <Section title={t('sync.repo')} note={problem ? <span className="danger-text">{t(`problem.${problem}`)}</span> : undefined}>
+      <Row label={name} hint={t(`sync.${status}`)}>
+        <button className="btn btn--ghost btn--small" disabled={status === 'syncing'} onClick={() => void app.sync()}>
+          {t('sync.now')}
+        </button>
+      </Row>
+      <Row label={t('sync.change')} onClick={onChange} />
+      <Row label={<span className="danger-text">{t('sync.disconnect')}</span>} onClick={() => void disconnect()} />
+    </Section>
+  )
+}
+
+function WorkPlace() {
+  const t = useT()
+  const where = useEnsemble((s) => s.settings.workWhere)
+  const awake = useEnsemble((s) => s.settings.cloudKeepAliveMin)
+  const { ready, total } = useCloudCount()
+  const accounts = total === 0 ? t('sync.noSubscription') : ready ? t('accounts.cloudLine', { n: ready, m: total }) : t('accounts.cloudLineNone')
+  return (
+    <>
+      <Section title={t('sync.where')} note={t(`sync.where.${where}`)}>
+        <div className="card__pad">
+          <Segmented<WorkWhere>
+            value={where}
+            onChange={(workWhere) => patchSettings({ workWhere })}
+            options={[
+              { value: 'auto', label: t('sync.whereAuto') },
+              { value: 'pc', label: t('sync.wherePc') },
+              { value: 'cloud', label: t('sync.whereCloud') },
+            ]}
+          />
+        </div>
+      </Section>
+      <Section title={t('sync.cloud')} note={t('sync.awakeHint')}>
+        <Row label={t('sync.cloudAccounts')} hint={accounts} onClick={() => ui.set({ screen: 'accounts' })} />
+        <Row label={t('sync.awake')}>
+          <Slider value={awake} min={0} max={30} step={5} onChange={(cloudKeepAliveMin) => patchSettings({ cloudKeepAliveMin })} format={(n) => t('sync.minutes', { n })} />
+        </Row>
+      </Section>
+    </>
+  )
+}
+
+function Devices() {
+  const t = useT()
+  const now = useNow()
+  const lang = useEnsemble((s) => s.settings.language)
+  const devices = useEnsemble((s) => s.devices)
+  const me = useEnsemble((s) => s.deviceId)
+  const synced = useEnsemble((s) => s.repo !== null)
+  const list = Object.values(devices).sort((a, b) => b.seenAt - a.seenAt)
+  return (
+    <Section title={t('settings.devices')} note={synced ? t('settings.devicesHint') : t('settings.noSync')}>
+      {list.map((d) => (
+        <Row key={d.id} label={d.id === me ? `${d.name} · ${t('settings.thisDevice')}` : d.name} hint={relative(d.seenAt, now, lang)} />
+      ))}
+    </Section>
+  )
+}

@@ -1,33 +1,46 @@
 import { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
-import { ChevronUp, Cloud, Plus, RefreshCw } from 'lucide-react'
-import { availability, cloudReady, usableHere } from '../../core/accounts'
+import { ChevronRight, ChevronUp, Cloud, Plus, RefreshCw } from 'lucide-react'
+import { availability, cloudReady, usableFor } from '../../core/accounts'
 import { spentThisMonth, spentToday } from '../../core/limits'
 import { patchSettings, upsertAccount } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
-import type { Account, AccountUsage, Availability, Distribution } from '../../core/types'
-import { useT, type Translate } from '../../i18n'
+import type { Account, AccountKind, AccountUsage, Availability, Distribution } from '../../core/types'
+import { useT, type Key, type Translate } from '../../i18n'
 import { Section, Segmented } from '../components/Form'
 import { Page } from '../components/Page'
 import { useApp } from '../context'
-import { stamp, usd } from '../format'
-import { useNow } from '../hooks'
+import { relative, stamp, usd } from '../format'
+import { useCloudCount, useNow } from '../hooks'
 import { ui } from '../state'
 import { AccountEditor } from './AccountEditor'
+
+const GROUPS: { kind: AccountKind; title: Key }[] = [
+  { kind: 'subscription', title: 'accounts.groupClaude' },
+  { kind: 'chatgpt', title: 'accounts.groupChatgpt' },
+  { kind: 'api', title: 'accounts.groupApi' },
+]
 
 export function Accounts() {
   const t = useT()
   const app = useApp()
   const accounts = useEnsemble((s) => s.accounts)
   const distribution = useEnsemble((s) => s.settings.distribution)
+  const executor = useEnsemble((s) => s.settings.executor && s.accounts.some((a) => a.kind === 'chatgpt' && a.enabled && !a.deletedAt))
   const [editing, setEditing] = useState<{ account: Account | null } | null>(null)
   const live = accounts.filter((a) => !a.deletedAt).sort((a, b) => a.order - b.order)
+  const role: Record<AccountKind, string> = {
+    subscription: executor ? t('accounts.roleThinks') : t('accounts.roleAll'),
+    chatgpt: t('accounts.roleExecutes'),
+    api: t('accounts.roleApi'),
+  }
 
-  const moveUp = (i: number) => {
-    const next = [...live.slice(0, i - 1), live[i], live[i - 1], ...live.slice(i + 1)]
-    next.forEach((a, order) => {
-      if (a.order !== order) upsertAccount({ ...a, order })
-    })
+  const swap = (a: Account, b: Account) => {
+    live
+      .map((x) => (x.id === a.id ? b : x.id === b.id ? a : x))
+      .forEach((x, order) => {
+        if (x.order !== order) upsertAccount({ ...x, order })
+      })
   }
 
   const probe = () => app.probeLimits().then(() => ui.toast(t('accounts.probed')), ui.fail)
@@ -45,14 +58,27 @@ export function Accounts() {
       }
     >
       <p className="page__intro">{t('accounts.intro')}</p>
-      <div className="account-list">
-        {live.map((a, i) => (
-          <AccountCard key={a.id} account={a} onOpen={() => setEditing({ account: a })} onUp={distribution === 'ordered' && i > 0 ? () => moveUp(i) : undefined} />
-        ))}
-        <button className="add-card" onClick={() => setEditing({ account: null })}>
-          <Plus size={18} /> {t('accounts.add')}
-        </button>
-      </div>
+      {GROUPS.map(({ kind, title }) => {
+        const list = live.filter((a) => a.kind === kind)
+        if (!list.length) return null
+        return (
+          <section key={kind} className="account-group">
+            <header className="account-group__head">
+              <h2>{t(title)}</h2>
+              <span>{role[kind]}</span>
+            </header>
+            {kind === 'subscription' && <CloudLine />}
+            <div className="account-list">
+              {list.map((a, i) => (
+                <AccountCard key={a.id} account={a} onOpen={() => setEditing({ account: a })} onUp={i > 0 ? () => swap(a, list[i - 1]) : undefined} />
+              ))}
+            </div>
+          </section>
+        )
+      })}
+      <button className="add-card" onClick={() => setEditing({ account: null })}>
+        <Plus size={18} /> {t('accounts.add')}
+      </button>
       <Section title={t('accounts.distribution')} note={t(`accounts.distribution.${distribution}`)}>
         <div className="card__pad">
           <Segmented<Distribution>
@@ -68,6 +94,26 @@ export function Accounts() {
       </Section>
       <AnimatePresence>{editing && <AccountEditor key={editing.account?.id ?? 'new'} account={editing.account} onClose={() => setEditing(null)} />}</AnimatePresence>
     </Page>
+  )
+}
+
+function CloudLine() {
+  const t = useT()
+  const synced = useEnsemble((s) => s.repo !== null)
+  const { ready, total } = useCloudCount()
+  if (!synced)
+    return (
+      <button className="cloud-line" onClick={() => ui.set({ screen: 'sync' })}>
+        <Cloud size={15} />
+        <span>{t('accounts.cloudLineNoRepo')}</span>
+        <ChevronRight size={15} />
+      </button>
+    )
+  return (
+    <div className={`cloud-line${ready ? ' is-ready' : ''}`}>
+      <Cloud size={15} />
+      <span>{ready ? t('accounts.cloudLine', { n: ready, m: total }) : t('accounts.cloudLineNone')}</span>
+    </div>
   )
 }
 
@@ -103,18 +149,19 @@ function statusText(t: Translate, av: Availability, account: Account, now: numbe
 
 function AccountCard({ account, onOpen, onUp }: { account: Account; onOpen: () => void; onUp?: () => void }) {
   const t = useT()
+  const app = useApp()
   const now = useNow()
   const lang = useEnsemble((s) => s.settings.language)
   const usage = useEnsemble((s) => s.usage[account.id])
-  const usable = useEnsemble((s) => usableHere(account, s.secrets, s.deviceId))
-  const cloud = useEnsemble((s) => cloudReady(account, s.secrets))
-  const av = availability(account, usage, 'local', now, usable)
+  const engine = app.platform.local ? 'local' : 'cloud'
+  const usable = useEnsemble((s) => usableFor(engine, account, s.secrets, s.deviceId))
+  const cloud = useEnsemble((s) => cloudReady(account, s.secrets) && !s.usage[account.id]?.cloudError)
+  const av = availability(account, usage, engine, now, usable)
   return (
     <div className={`account${av.ok ? '' : ' account--blocked'}`}>
       <button className="account__main" onClick={onOpen}>
         <span className="account__head">
           <span className="account__name">{account.name}</span>
-          <span className="badge">{account.kind === 'subscription' ? t('accounts.subscription') : t('accounts.api')}</span>
           {cloud && (
             <span className="badge badge--cloud">
               <Cloud size={12} /> {t('output.cloud')}
@@ -122,7 +169,8 @@ function AccountCard({ account, onOpen, onUp }: { account: Account; onOpen: () =
           )}
         </span>
         <span className={`account__status${av.ok ? ' is-ok' : ''}`}>{statusText(t, av, account, now, lang)}</span>
-        {account.kind === 'subscription' ? <SubscriptionMeters account={account} usage={usage} now={now} /> : <ApiMeters account={account} usage={usage} />}
+        {account.kind === 'api' ? <ApiMeters account={account} usage={usage} /> : <SubscriptionMeters account={account} usage={usage} now={now} />}
+        {account.kind !== 'api' && usage?.checkedAt && <span className="account__asof">{t('accounts.asOf', { when: relative(usage.checkedAt, now, lang) })}</span>}
       </button>
       {onUp && (
         <button className="icon-btn account__up" aria-label={t('accounts.moveUp')} onClick={onUp}>
@@ -180,4 +228,3 @@ function Meter({ label, value, sub, reserve }: { label: string; value: number; s
     </span>
   )
 }
-

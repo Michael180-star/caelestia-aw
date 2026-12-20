@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CreditCard, Sparkles } from 'lucide-react'
-import { newAccount } from '../../core/accounts'
+import { newAccount, routineSecret } from '../../core/accounts'
 import { removeAccount, upsertAccount } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
 import type { Account, AccountKind } from '../../core/types'
@@ -8,7 +8,9 @@ import { useT } from '../../i18n'
 import { Field, Row, Slider, Toggle } from '../components/Form'
 import { Sheet } from '../components/Sheet'
 import { useApp } from '../context'
+import { useNow } from '../hooks'
 import { ui } from '../state'
+import { CloudSetup, cloudHint } from './CloudSetup'
 
 const CONSOLE_URL = 'https://console.anthropic.com/settings/keys'
 
@@ -43,18 +45,26 @@ export function AccountEditor({ account, onClose }: { account: Account | null; o
 function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: boolean; onChange: (a: Account) => void; onClose: () => void }) {
   const t = useT()
   const app = useApp()
+  const now = useNow()
+  const lang = useEnsemble((s) => s.settings.language)
   const hasSecret = useEnsemble((s) => s.secrets[draft.id] === true)
   const localLogin = useEnsemble((s) => s.localStatus?.loggedIn ?? false)
   const distribution = useEnsemble((s) => s.settings.distribution)
+  const stored = useEnsemble((s) => s.accounts.find((a) => a.id === draft.id))
+  const usage = useEnsemble((s) => s.usage[draft.id])
+  const hasRoutineToken = useEnsemble((s) => s.secrets[routineSecret(draft.id)] === true)
   const [secret, setSecret] = useState('')
+  const [view, setView] = useState<'form' | 'cloud'>('form')
   const set = (patch: Partial<Account>) => onChange({ ...draft, ...patch })
   const sub = draft.kind === 'subscription'
-  const canUseLocalLogin = sub && !!app.platform.local
-  const needsSecret = !(sub && draft.existingLogin)
+  const here = !!app.platform.local
+  const canUseLocalLogin = sub && here
+  const needsSecret = here && !(sub && draft.existingLogin)
   const valid = draft.name.trim() && (!needsSecret || hasSecret || secret.trim())
 
   const persist = async () => {
-    upsertAccount({ ...draft, name: draft.name.trim() })
+    const { name, enabled, existingLogin, device, weeklyReservePct, dailyBudgetUsd, monthlyBudgetUsd, share } = draft
+    upsertAccount({ ...(stored ?? draft), name: name.trim(), enabled, existingLogin, device, weeklyReservePct, dailyBudgetUsd, monthlyBudgetUsd, share })
     if (needsSecret && secret.trim()) await app.saveSecret(draft.id, secret)
   }
 
@@ -67,6 +77,31 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
     }
   }
 
+  const openCloud = async () => {
+    if (!valid) return ui.toast(t('cloud.saveFirst'))
+    try {
+      await persist()
+      setView('cloud')
+    } catch (e) {
+      ui.fail(e)
+    }
+  }
+
+  if (view === 'cloud')
+    return (
+      <Sheet
+        title={t('cloud.title')}
+        onClose={onClose}
+        footer={
+          <button className="btn btn--ghost" onClick={() => setView('form')}>
+            {t('common.back')}
+          </button>
+        }
+      >
+        <CloudSetup accountId={draft.id} />
+      </Sheet>
+    )
+
   return (
     <Sheet
       title={isNew ? t('accounts.add') : draft.name}
@@ -78,6 +113,7 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
               className="btn btn--ghost btn--danger"
               onClick={async () => {
                 if (!(await ui.confirm(t('accounts.removeConfirm', { name: draft.name }), t('common.remove')))) return
+                if (stored?.cloud) await app.removeCloudAccess(draft.id).catch(() => undefined)
                 removeAccount(draft.id)
                 void app.platform.secrets.remove(draft.id)
                 onClose()
@@ -118,14 +154,15 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
           />
         </Field>
       )}
-      {!sub && (
+      {!sub && here && (
         <button className="link-btn" onClick={() => void app.platform.openExternal(CONSOLE_URL)}>
           {t('accounts.getKey')}
         </button>
       )}
+      {!here && <p className="form-note">{t('accounts.secretOnPc')}</p>}
       {sub ? (
-        <Field label={t('accounts.reserveLabel')} hint={t('accounts.reserveHint', { pct: draft.weeklyReservePct })}>
-          <Slider value={draft.weeklyReservePct} min={0} max={60} step={5} onChange={(weeklyReservePct) => set({ weeklyReservePct })} format={(v) => `${v} %`} />
+        <Field label={t('accounts.allowLabel')} hint={t('accounts.allowHint', { pct: 100 - draft.weeklyReservePct })}>
+          <Slider value={100 - draft.weeklyReservePct} min={10} max={100} step={5} onChange={(v) => set({ weeklyReservePct: 100 - v })} format={(pct) => t('accounts.allowValue', { pct })} />
         </Field>
       ) : (
         <div className="field-grid">
@@ -141,6 +178,11 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
         <Field label={t('accounts.share')} hint={t('accounts.shareHint')}>
           <Slider value={draft.share} min={0} max={100} step={5} onChange={(share) => set({ share })} />
         </Field>
+      )}
+      {sub && (
+        <div className="card">
+          <Row label={t('cloud.title')} hint={cloudHint(t, stored ?? draft, usage, hasRoutineToken, now, lang)} onClick={() => void openCloud()} />
+        </div>
       )}
     </Sheet>
   )

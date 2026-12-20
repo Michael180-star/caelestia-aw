@@ -177,7 +177,7 @@ describe('app', () => {
     await app.saveCloudAccess('pro', ' trig_01ABC ', ' sk-ant-oat-routine ')
     expect(store.get().accounts[0].cloud).toEqual({ routineId: 'trig_01ABC', startsPerDay: 5, testedAt: undefined })
     expect(secrets['routine:pro']).toBe('sk-ant-oat-routine')
-    await app.testCloud('pro')
+    expect(await app.testCloud('pro')).toBe('https://claude.ai/code/cse_1')
     expect(fired).toMatchObject([{ url: 'https://api.anthropic.com/v1/claude_code/routines/trig_01ABC/fire', auth: 'Bearer sk-ant-oat-routine' }])
     const run = /lauf=(\S+)/.exec(fired[0].text)![1]
     const jobs = Object.keys(fake.files()).filter((p) => p.startsWith(`cloud/inbox/${run}/`))

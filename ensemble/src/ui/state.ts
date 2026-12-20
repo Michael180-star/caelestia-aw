@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { MAIN_THREAD } from '../core/defaults'
 
 export type Tab = 'chat' | 'tasks' | 'make'
-export type Screen = 'channels' | 'routines' | 'connections' | 'memory' | 'accounts' | 'settings' | 'pc'
+export type Screen = 'channels' | 'routines' | 'connections' | 'memory' | 'accounts' | 'sync' | 'settings' | 'pc'
 
 interface Question {
   text: string

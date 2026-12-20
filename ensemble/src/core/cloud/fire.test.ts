@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FireError, fireRoutine } from './fire'
+import { FireError, fireRoutine, parseRoutineInput } from './fire'
 
 const now = Date.parse('2026-12-19T10:00:00Z')
 
@@ -40,5 +40,22 @@ describe('fireRoutine', () => {
     const s = server(200, {})
     expect((await fireRoutine(s.fetch, '../x', 't', 'x', now).catch((e) => e)).reason).toBe('routine')
     expect(s.calls).toHaveLength(0)
+  })
+})
+
+describe('parseRoutineInput', () => {
+  it('takes a bare id, the fire url or a whole curl command', () => {
+    expect(parseRoutineInput('  trig_01ABC ')).toEqual({ id: 'trig_01ABC', token: null })
+    expect(parseRoutineInput('https://api.anthropic.com/v1/claude_code/routines/trig_01ABC/fire')).toEqual({ id: 'trig_01ABC', token: null })
+    const curl = `curl -X POST https://api.anthropic.com/v1/claude_code/routines/trig_01ABC/fire \\
+  -H "Authorization: Bearer sk-ant-oat01-abc_DEF-123" \\
+  -H "anthropic-version: 2023-06-01"`
+    expect(parseRoutineInput(curl)).toEqual({ id: 'trig_01ABC', token: 'sk-ant-oat01-abc_DEF-123' })
+  })
+
+  it('returns no id for text that is not one', () => {
+    expect(parseRoutineInput('')).toEqual({ id: null, token: null })
+    expect(parseRoutineInput('meine routine')).toEqual({ id: null, token: null })
+    expect(parseRoutineInput('https://claude.ai/code/routines')).toEqual({ id: null, token: null })
   })
 })

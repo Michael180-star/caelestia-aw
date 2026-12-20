@@ -24,6 +24,14 @@ export const ROUTINE_ID = /^[A-Za-z0-9_-]{3,100}$/
 const LIMIT_FALLBACK_MS = 15 * 60_000
 
 export const fireUrl = (routineId: string) => `https://api.anthropic.com/v1/claude_code/routines/${encodeURIComponent(routineId)}/fire`
+export const ROUTINES_URL = 'https://claude.ai/code/routines'
+
+export function parseRoutineInput(text: string): { id: string | null; token: string | null } {
+  const token = text.match(/\bsk-ant-oat\d\d-[A-Za-z0-9_-]+/)?.[0] ?? null
+  const bare = text.trim()
+  const id = text.match(/\/routines\/([A-Za-z0-9_-]+)\/fire\b/)?.[1] ?? (ROUTINE_ID.test(bare) && !bare.startsWith('sk-ant-') ? bare : null)
+  return { id, token }
+}
 
 function detail(text: string): string {
   try {

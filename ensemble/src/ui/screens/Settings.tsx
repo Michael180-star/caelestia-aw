@@ -7,8 +7,6 @@ import { useT } from '../../i18n'
 import { Choice, Row, Section, Segmented, Select, Slider, Toggle } from '../components/Form'
 import { Page } from '../components/Page'
 import { useApp } from '../context'
-import { relative } from '../format'
-import { useNow } from '../hooks'
 import { ui } from '../state'
 
 const ACCENTS = ['#D97757', '#C96442', '#D4A27F', '#7A9E7E', '#6A9BCC', '#B08FD8']
@@ -161,6 +159,9 @@ export function Settings() {
             ]}
           />
         </Row>
+        <Row label={t('settings.verify')} hint={t('settings.verifyHint')}>
+          <Toggle on={s.verifyTasks} onChange={(verifyTasks) => set({ verifyTasks })} />
+        </Row>
         <div className="row-item row-item--stack">
           <span className="row-item__label">{t('settings.instructions')}</span>
           <LazyArea value={s.instructions} placeholder={t('settings.instructionsPlaceholder')} onSave={(instructions) => set({ instructions })} />
@@ -237,7 +238,7 @@ export function Settings() {
         ))}
       </Section>
 
-      <Devices />
+      <SyncRow />
       <DataSection />
     </Page>
   )
@@ -288,19 +289,13 @@ function FolderList({ folders, onChange }: { folders: string[]; onChange: (f: st
   )
 }
 
-function Devices() {
+function SyncRow() {
   const t = useT()
-  const now = useNow()
-  const lang = useEnsemble((s) => s.settings.language)
-  const devices = useEnsemble((s) => s.devices)
-  const me = useEnsemble((s) => s.deviceId)
-  const cloud = useEnsemble((s) => s.repo !== null)
-  const list = Object.values(devices).sort((a, b) => b.seenAt - a.seenAt)
+  const repo = useEnsemble((s) => s.repo)
+  const status = useEnsemble((s) => s.syncStatus)
   return (
-    <Section title={t('settings.devices')} note={cloud ? t('settings.devicesHint') : t('settings.noSync')}>
-      {list.map((d) => (
-        <Row key={d.id} label={d.id === me ? `${d.name} · ${t('settings.thisDevice')}` : d.name} hint={relative(d.seenAt, now, lang)} />
-      ))}
+    <Section title={t('screen.sync')}>
+      <Row label={repo?.name ?? t('settings.syncOff')} hint={repo ? t(`sync.${status}`) : t('settings.syncOffHint')} onClick={() => ui.set({ screen: 'sync' })} />
     </Section>
   )
 }

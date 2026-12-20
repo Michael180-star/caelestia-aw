@@ -38,7 +38,7 @@ export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | Run
 const open = (j: Job) => j.state === 'pending' || j.state === 'running' || j.state === 'waiting'
 const urgent = (key: string) => key.startsWith('/relay/')
 
-function problem(e: unknown): SyncProblem {
+export function syncProblem(e: unknown): SyncProblem {
   if (!(e instanceof GitHubError)) return 'network'
   if (e.retryAt !== null || e.status === 429) return 'limit'
   if (e.status === 401 || e.status === 403) return 'token'
@@ -230,6 +230,10 @@ export class Ensemble {
     return store.get().dirty.length > 0 && (this.pushSoon || now - this.pushedAt >= PUSH_MS)
   }
 
+  hurry(): void {
+    this.soon()
+  }
+
   private soon(): void {
     if (this.soonTimer || !this.repo) return
     this.soonTimer = setTimeout(() => {
@@ -281,7 +285,7 @@ export class Ensemble {
       this.failures = 0
       this.backoffUntil = 0
     }
-    store.set({ syncStatus: failure ? 'error' : 'idle', syncError: failure ? problem(failure) : null })
+    store.set({ syncStatus: failure ? 'error' : 'idle', syncError: failure ? syncProblem(failure) : null })
     this.runner.tick()
   }
 
@@ -339,13 +343,14 @@ export class Ensemble {
     if (account?.cloud) upsertAccount({ ...account, cloud: undefined })
   }
 
-  async testCloud(accountId: string): Promise<void> {
+  async testCloud(accountId: string): Promise<string | null> {
     const account = store.get().accounts.find((a) => a.id === accountId)
     if (!account?.cloud || !this.repo) throw new Error(this.text('noCloud'))
     const now = Date.now()
     const job = { id: uid('probe'), kind: 'probe' as const, title: 'Test', prompt: probePrompt(), system: '', threadId: MAIN_THREAD, origin: store.get().deviceId, createdAt: now }
-    await this.hub.dispatch({ job, account, keepAliveMin: 0, fresh: true })
+    const { url } = await this.hub.dispatch({ job, account, keepAliveMin: 0, fresh: true })
     void this.sync()
+    return url
   }
 
   private async dedupeAccounts() {

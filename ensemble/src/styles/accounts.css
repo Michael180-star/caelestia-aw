@@ -1,8 +1,63 @@
+.account-group {
+  margin-bottom: 22px;
+}
+
+.account-group__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px 4px;
+}
+
+.account-group__head h2 {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.account-group__head span {
+  font-size: 13px;
+  color: var(--faint);
+}
+
 .account-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-bottom: 26px;
+}
+
+.cloud-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 14px;
+  text-align: left;
+}
+
+.cloud-line span {
+  flex: 1;
+}
+
+.cloud-line.is-ready {
+  color: var(--running);
+  background: var(--running-bg);
+}
+
+button.cloud-line:hover {
+  color: var(--text);
+}
+
+.account__asof {
+  font-size: 12px;
+  color: var(--faint);
 }
 
 .account {
@@ -112,6 +167,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
+  width: 100%;
+  margin-bottom: 26px;
   padding: 14px;
   border-radius: 18px;
   border: 1.5px dashed var(--line-strong);
@@ -153,18 +210,169 @@
   font-size: 14px;
 }
 
-.cloud-offer {
+.account--blocked .account__name {
+  color: var(--muted);
+}
+
+.cloud-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cloud-setup__intro {
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+.cloud-setup__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cloud-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 14.5px;
+}
+
+.cloud-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex-shrink: 0;
+}
+
+.cloud-status__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cloud-status__text small {
+  color: var(--faint);
+  font-size: 12.5px;
+}
+
+.cloud-status--ok .cloud-status__dot {
+  background: var(--ok);
+}
+
+.cloud-status--wait .cloud-status__dot {
+  background: var(--running);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+.cloud-status--bad .cloud-status__dot {
+  background: var(--danger);
+}
+
+.cloud-status--bad .cloud-status__text {
+  color: var(--danger);
+}
+
+.cloud-needs {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
-  padding: 14px;
+  padding: 12px 14px;
   border-radius: 14px;
-  background: var(--surface);
-  color: var(--muted);
+  background: var(--needs-bg);
   font-size: 14px;
 }
 
-.account--blocked .account__name {
+.copy-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--deep);
+  border: 1px solid var(--line-strong);
+}
+
+.copy-box p {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-step {
+  display: flex;
+  gap: 12px;
+}
+
+.guide-step__n {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--chip);
   color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.guide-step__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.guide-step__title {
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.guide-step__body > p {
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+.guide-step__error {
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.guide-step__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.link-btn.danger-text {
+  color: var(--danger);
+}
+
+.web-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
 }

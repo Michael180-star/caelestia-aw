@@ -51,10 +51,10 @@ export function Nav() {
           </button>
         ))}
       </div>
-      <div className={`nav__sync nav__sync--${cloud ? sync : 'off'}`}>
+      <button className={`nav__sync nav__sync--${cloud ? sync : 'off'}`} onClick={() => ui.set({ screen: 'sync', menu: false })}>
         <span />
         {t(`sync.${cloud ? sync : 'off'}`)}
-      </div>
+      </button>
     </nav>
   )
 }
