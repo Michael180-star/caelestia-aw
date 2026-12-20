@@ -54,7 +54,7 @@ function platform(h: Harness = {}): Platform {
 }
 
 function routine(id: string, over: Partial<Routine>): Routine {
-  return { id, title: id, prompt: 'tu was', schedule: { type: 'daily', time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] }, runOn: 'pc', enabled: true, threadId: 'main', lastRunAt: null, createdAt: now - 2 * 24 * HOUR, updatedAt: now, ...over }
+  return { id, title: id, prompt: 'tu was', schedule: { type: 'daily', time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] }, runOn: 'pc', enabled: true, threadId: 'main', lastRunAt: null, createdAt: now - 2 * 24 * HOUR, updatedAt: now - 2 * 24 * HOUR, ...over }
 }
 
 function held(fake: FakeGitHub): { fetch: typeof fetch; release: () => void } {
@@ -98,6 +98,20 @@ describe('app', () => {
     await vi.waitFor(() => expect(Object.values(store.get().jobs).map((j) => j.routineId).sort()).toEqual(['daily', 'once']))
     expect(store.get().routines.once.enabled).toBe(false)
     expect(store.get().routines.stale.lastRunAt).toBeNull()
+  })
+
+  it('a routine changed after its slot waits for the next one', async () => {
+    store.set({
+      routines: {
+        retimed: routine('retimed', { schedule: { type: 'daily', time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] }, updatedAt: now - 10 * 60_000 }),
+        untouched: routine('untouched', {}),
+      },
+    })
+    app = new Ensemble(platform(), text)
+    await app.start()
+    app.tick()
+    await vi.waitFor(() => expect(Object.values(store.get().jobs).map((j) => j.routineId)).toEqual(['untouched']))
+    expect(store.get().routines.retimed.lastRunAt).toBeNull()
   })
 
   it('reads a repo name from a link or plain text', () => {

@@ -178,7 +178,7 @@ export class Ensemble {
     for (const r of Object.values(s.routines)) {
       if (!r.enabled || r.deletedAt || this.starting.has(r.id) || (!desktop && r.runOn === 'pc')) continue
       const due = previousRun(r.schedule, now)
-      if (due === null || due <= (r.lastRunAt ?? r.createdAt) || now - due > CATCH_UP_MS) continue
+      if (due === null || due <= Math.max(r.lastRunAt ?? 0, r.createdAt, r.updatedAt) || now - due > CATCH_UP_MS) continue
       this.starting.add(r.id)
       const mine = await this.claim(`routine-${r.id}-${due}`, due).catch(() => null)
       this.starting.delete(r.id)
