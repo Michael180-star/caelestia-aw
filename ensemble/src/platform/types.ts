@@ -69,6 +69,14 @@ interface PcBridge {
   setAutostart(on: boolean): Promise<void>
   setTray(on: boolean, labels: { open: string; quit: string }): Promise<void>
   setChrome(color: string, symbol: string): Promise<void>
+  takeSetup(): Promise<SetupRequest | null>
+  setupDone(path: string, ok: boolean): Promise<void>
+  onSetup(cb: () => void): () => void
+}
+
+export interface SetupRequest {
+  path: string
+  text: string | null
 }
 
 export interface BackgroundConfig {
@@ -94,6 +102,7 @@ export interface Platform {
   onResume(cb: () => void): () => void
   onQuit?(cb: () => Promise<void>): void
   background?(config: BackgroundConfig | null): Promise<void>
+  scan?(instructions: string): Promise<string | null>
   local?: LocalBridge
   pc?: PcBridge
 }

@@ -16,6 +16,7 @@ import { ui, useUi } from './state'
 import { NewTask } from './tasks/NewTask'
 import { TaskDetail } from './tasks/TaskDetail'
 import { Tasks } from './tasks/Tasks'
+import { useSetupFile } from './useSetupFile'
 import { useTheme } from './useTheme'
 
 const WIDE = '(min-width: 900px)'
@@ -36,6 +37,7 @@ export function App() {
   const ready = useEnsemble((s) => s.ready)
   const onboarded = useEnsemble((s) => s.settings.onboarded)
   const motionLevel = useEnsemble((s) => s.settings.motion)
+  useSetupFile(ready)
   return (
     <MotionConfig reducedMotion={motionLevel === 'full' ? 'user' : 'always'}>
       <div className="titlebar" />
@@ -46,7 +48,10 @@ export function App() {
       ) : onboarded ? (
         <Shell />
       ) : (
-        <Onboarding />
+        <>
+          <Onboarding />
+          <Toast low />
+        </>
       )}
     </MotionConfig>
   )
@@ -103,12 +108,12 @@ function Shell() {
   )
 }
 
-function Toast() {
+function Toast({ low }: { low?: boolean }) {
   const toast = useUi((s) => s.toast)
   return (
     <AnimatePresence>
       {toast && (
-        <motion.div key={toast.id} className="toast" role="status" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}>
+        <motion.div key={toast.id} className={`toast${low ? ' toast--low' : ''}`} role="status" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}>
           {toast.text}
         </motion.div>
       )}

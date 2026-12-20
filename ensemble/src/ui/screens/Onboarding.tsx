@@ -11,22 +11,27 @@ import { Orb } from '../components/Orb'
 import { useApp } from '../context'
 import { ui } from '../state'
 import { AccountEditor } from './AccountEditor'
+import { PairPhone } from './Pairing'
 
-type Step = 'welcome' | 'accounts' | 'you'
+type Step = 'welcome' | 'accounts' | 'pair' | 'you'
 
 export function Onboarding() {
+  const app = useApp()
   const [step, setStep] = useState<Step>('welcome')
+  const pc = !!app.platform.local
+  const steps: Step[] = pc ? ['welcome', 'accounts', 'you'] : step === 'you' ? ['welcome', 'pair', 'you'] : ['welcome', 'pair']
   return (
     <div className="onboarding">
       <AnimatePresence mode="wait">
         <motion.div key={step} className="onboarding__step" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.22 }}>
-          {step === 'welcome' && <Welcome onNext={() => setStep('accounts')} />}
+          {step === 'welcome' && <Welcome onNext={() => setStep(pc ? 'accounts' : 'pair')} />}
           {step === 'accounts' && <Accounts onNext={() => setStep('you')} />}
+          {step === 'pair' && <Pair onNext={() => setStep('you')} />}
           {step === 'you' && <You />}
         </motion.div>
       </AnimatePresence>
       <div className="onboarding__dots">
-        {(['welcome', 'accounts', 'you'] as Step[]).map((s) => (
+        {steps.map((s) => (
           <span key={s} className={s === step ? 'is-active' : ''} />
         ))}
       </div>
@@ -68,7 +73,7 @@ function Accounts({ onNext }: { onNext: () => void }) {
   return (
     <>
       <h1 className="onboarding__title">{t('onboarding.accountsTitle')}</h1>
-      <p className="onboarding__lead">{local ? t('onboarding.accountsLead') : t('onboarding.accountsLeadPhone')}</p>
+      <p className="onboarding__lead">{t('onboarding.accountsLead')}</p>
       <div className="onboarding__list">
         {accounts.map((a) => (
           <div key={a.id} className="onboarding__account">
@@ -94,6 +99,17 @@ function Accounts({ onNext }: { onNext: () => void }) {
         {t('common.next')}
       </button>
       <AnimatePresence>{adding && <AccountEditor account={null} onClose={() => setAdding(false)} />}</AnimatePresence>
+    </>
+  )
+}
+
+function Pair({ onNext }: { onNext: () => void }) {
+  const t = useT()
+  return (
+    <>
+      <h1 className="onboarding__title">{t('onboarding.pairTitle')}</h1>
+      <p className="onboarding__lead">{t('onboarding.pairLead')}</p>
+      <PairPhone onDone={() => !useEnsemble.getState().settings.onboarded && onNext()} />
     </>
   )
 }

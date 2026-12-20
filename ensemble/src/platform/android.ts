@@ -58,6 +58,11 @@ export function androidPlatform(): Platform {
       await LocalNotifications.schedule({ notifications: [{ id: n.tag ? notificationId(n.tag) : untagged++, title: n.title, body: n.body }] })
     },
     openExternal: async (url) => void window.open(url, '_blank'),
+    async scan(instructions) {
+      const { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } = await import('@capacitor/barcode-scanner')
+      const result = await CapacitorBarcodeScanner.scanBarcode({ hint: CapacitorBarcodeScannerTypeHint.QR_CODE, scanInstructions: instructions }).catch(() => null)
+      return result?.ScanResult || null
+    },
     async saveFile(name, data) {
       const path = `Ensemble/${name.replace(/[\\/]/g, '_')}`
       await Filesystem.writeFile({ path, data: bytesToBase64(data), directory: Directory.Documents, recursive: true })

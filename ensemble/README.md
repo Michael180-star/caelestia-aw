@@ -23,16 +23,22 @@ Ein Tag `ensemble-v*` hängt alle Pakete zusätzlich an ein Release.
 
 ## Erster Start
 
-1. **Konten verbinden.** Am PC übernimmt Ensemble auf Wunsch die Claude-Code-Anmeldung dieses Rechners und lädt dafür
-   Claude Code (etwa 300 MB). Weitere Abos fügst du mit einem Abo-Token hinzu, den `claude setup-token` ausgibt.
-   API-Schlüssel (Bezahlung nach Verbrauch) gibt es unter console.anthropic.com.
-2. **Cloud einschalten**, wenn Ensemble auch arbeiten soll, während der PC aus ist. Die Cloud läuft über einen
-   API-Schlüssel und kostet Guthaben. Abos arbeiten nur am PC.
-3. **Name und Morgen-Brief.** Der Brief kommt werktags zur gewählten Uhrzeit in den Hauptchat.
+1. **PC:** Claude-Abo verbinden. Ensemble übernimmt die Claude-Code-Anmeldung dieses Rechners und lädt dafür Claude Code
+   (etwa 300 MB). Weitere Abos fügst du mit dem Token aus `claude setup-token` hinzu.
+2. **Abgleich & Cloud:** ein privates Repo `ensemble-daten` anlegen, ein Token nur für dieses Repo erstellen und beides
+   einfügen. Ensemble führt mit vorbefüllten Links durch.
+3. **Pro Abo „In der Cloud arbeiten“:** in claude.ai eine Routine anlegen, ID und Token einfügen und testen. Dann
+   arbeitet Ensemble weiter, wenn der PC aus ist.
+4. **Handy:** „Mit PC verbinden“ antippen und den Code scannen, den der PC unter *Abgleich & Cloud* zeigt.
 
-Schlüssel bleiben auf dem Gerät, auf dem du sie eingibst: am PC verschlüsselt über den Schlüsselbund des Systems
-(unter KDE Plasma KWallet, sonst zum Beispiel `gnome-keyring`), auf Android im gesicherten Speicher. Auf jedem Gerät gibst du sie
-einmal selbst ein.
+Schneller geht es mit Claude Code: unter *Einstellungen → Einrichtung* „Anleitung für Claude kopieren“ und in Claude
+Code einfügen (oder [`EINRICHTUNG.md`](EINRICHTUNG.md) direkt nehmen). Claude erledigt, was im Terminal geht, sagt dir,
+wo du selbst klicken musst, und schreibt eine Einrichtungsdatei, die `ensemble --setup <datei>` einliest und danach
+löscht.
+
+Schlüssel bleiben verschlüsselt auf deinen Geräten: am PC im Schlüsselbund des Systems (unter KDE Plasma KWallet, sonst
+zum Beispiel `gnome-keyring`), auf Android im gesicherten Speicher. Das Handy bekommt Repo-Token und Cloud-Zugänge über
+den Code vom PC. Abo-Anmeldungen bleiben am PC.
 
 ## Konten und Limits
 

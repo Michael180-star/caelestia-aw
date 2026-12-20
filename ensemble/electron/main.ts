@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, shell, Tray } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { readFile, rm, stat } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import type { RunEvent, ToolCall } from '../src/core/types'
-import type { LocalRunRequest } from '../src/platform/types'
+import type { LocalRunRequest, SetupRequest } from '../src/platform/types'
 import type { EventChannel, InvokeChannel } from './channels'
 import { abortFetch, proxyFetch, type ProxyRequest } from './http'
 import { findBrowser, installBrowser } from './local/browser'
@@ -14,6 +15,7 @@ import { secrets } from './secrets'
 const DEV_URL = process.env.ENSEMBLE_DEV_URL
 const TOOL_TIMEOUT = 5 * 60_000
 const QUIT_WAIT_MS = 15_000
+const SETUP_MAX_BYTES = 100_000
 const dist = () => join(app.getAppPath(), 'dist')
 const icon = () => nativeImage.createFromPath(join(dist(), 'icon.png'))
 
@@ -23,6 +25,7 @@ let keepInTray = true
 let quitting = false
 let handingOver = false
 let quitReady: (() => void) | null = null
+let setup: SetupRequest | null = null
 
 function send(channel: EventChannel, ...args: unknown[]) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
@@ -38,6 +41,24 @@ function show() {
 function toggle() {
   if (win?.isVisible() && win.isFocused()) win.hide()
   else show()
+}
+
+function setupArg(argv: string[]): string | null {
+  const i = argv.findIndex((a) => a === '--setup' || a.startsWith('--setup='))
+  if (i < 0) return null
+  return argv[i] === '--setup' ? (argv[i + 1] ?? null) : argv[i].slice('--setup='.length)
+}
+
+async function readSetup(path: string) {
+  const text = await stat(path).then((f) => (f.isFile() && f.size <= SETUP_MAX_BYTES ? readFile(path, 'utf8') : null)).catch(() => null)
+  setup = { path, text }
+  send('app:setup')
+}
+
+async function setupDone(path: string, ok: boolean) {
+  if (setup?.path !== path) return
+  setup = null
+  if (ok) await rm(path, { force: true })
 }
 
 function openExternal(url: string) {
@@ -145,6 +166,8 @@ function registerIpc() {
   handle('app:tray', (on: boolean, labels: { open: string; quit: string }) => setTray(on, labels))
   handle('app:chrome', (color: string, symbolColor: string) => win?.setTitleBarOverlay({ color, symbolColor }))
   handle('app:quit-ready', () => quitReady?.())
+  handle('setup:take', () => setup)
+  handle('setup:done', setupDone)
   handle('pc:output-dir', outputDir)
   handle('pc:plugins-dir', pluginsDir)
   handle('pc:own-plugins', ownPlugins)
@@ -174,10 +197,18 @@ function registerIpc() {
   handle('local:tool-result', (id: string, text: string) => pendingTools.get(id)?.(text))
 }
 
-if (!app.requestSingleInstanceLock()) app.quit()
+const startSetup = setupArg(process.argv)
+const setupFile = startSetup ? resolve(startSetup) : null
+
+if (!app.requestSingleInstanceLock({ setupFile })) app.quit()
 else {
   app.setAppUserModelId('app.ensemble.agent')
-  app.on('second-instance', (_e, argv) => (argv.includes('--toggle') ? toggle() : show()))
+  app.on('second-instance', (_e, argv, _cwd, data) => {
+    const file = (data as { setupFile?: string | null } | null)?.setupFile
+    if (argv.includes('--toggle') && !file) return toggle()
+    show()
+    if (file) void readSetup(file)
+  })
   app.on('before-quit', (e) => {
     quitting = true
     if (handingOver || !win || win.isDestroyed()) return
@@ -197,7 +228,8 @@ else {
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
     registerIpc()
-    createWindow(!process.argv.includes('--hidden'))
+    createWindow(!!setupFile || !process.argv.includes('--hidden'))
+    if (setupFile) void readSetup(setupFile)
     powerMonitor.on('resume', () => send('app:resume'))
     app.on('activate', show)
     void upgrade((s) => send('local:status', s))

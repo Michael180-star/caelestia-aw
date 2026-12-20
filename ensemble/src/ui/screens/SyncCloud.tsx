@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { patchSettings } from '../../core/actions'
-import { newRepoUrl, RepoRefused, tokenUrl } from '../../core/github/setup'
-import { repoName, syncProblem } from '../../core/app'
-import { GitHubError } from '../../core/github/api'
+import { newRepoUrl, tokenUrl } from '../../core/github/setup'
+import { repoName } from '../../core/app'
 import { useEnsemble } from '../../core/store'
 import type { WorkWhere } from '../../core/types'
 import { useT } from '../../i18n'
@@ -10,25 +9,52 @@ import { Field, Row, Section, Segmented, Slider } from '../components/Form'
 import { Page } from '../components/Page'
 import { Step, WebLink } from '../components/Steps'
 import { useApp } from '../context'
+import { connectError } from '../errors'
 import { relative } from '../format'
 import { useCloudCount, useNow } from '../hooks'
 import { ui } from '../state'
+import { PairPhone, ShowPairing, usePhoneCloudGap } from './Pairing'
 
 export function SyncCloud() {
   const t = useT()
+  const app = useApp()
   const repo = useEnsemble((s) => s.repo)
   const [editing, setEditing] = useState(false)
+  const phone = app.platform.kind !== 'desktop'
   return (
     <Page title={t('screen.sync')} onBack={() => ui.set({ screen: null })}>
-      <p className="page__intro">{t('sync.intro')}</p>
+      <p className="page__intro">{t(phone ? 'sync.introPhone' : 'sync.intro')}</p>
+      {phone && !repo && <PairSection connected={false} />}
       {repo && !editing ? (
         <Connected name={repo.name} onChange={() => setEditing(true)} />
+      ) : phone && !editing ? (
+        <Section>
+          <Row label={t('pair.manual')} hint={t('pair.manualHint')} onClick={() => setEditing(true)} />
+        </Section>
       ) : (
-        <Connect initial={repo?.name ?? ''} onDone={() => setEditing(false)} onCancel={repo ? () => setEditing(false) : undefined} />
+        <Connect initial={repo?.name ?? ''} onDone={() => setEditing(false)} onCancel={repo || phone ? () => setEditing(false) : undefined} />
       )}
       {repo && <WorkPlace />}
+      {repo && (phone ? <PairSection connected /> : <ShowPairing />)}
       <Devices />
     </Page>
+  )
+}
+
+function PairSection({ connected }: { connected: boolean }) {
+  const t = useT()
+  const gap = usePhoneCloudGap()
+  const [open, setOpen] = useState(!connected)
+  return (
+    <Section title={t('pair.phoneTitle')} note={connected && gap ? t('pair.gap', { n: gap }) : t('pair.phoneNote')}>
+      {open ? (
+        <div className="card__pad">
+          <PairPhone onDone={connected ? () => setOpen(false) : undefined} />
+        </div>
+      ) : (
+        <Row label={t('pair.repair')} hint={t('pair.repairHint')} onClick={() => setOpen(true)} />
+      )}
+    </Section>
   )
 }
 
@@ -47,9 +73,7 @@ function Connect({ initial, onDone, onCancel }: { initial: string; onDone: () =>
       await app.connectRepo(name, token)
       onDone()
     } catch (e) {
-      if (e instanceof RepoRefused) setError(t(`refused.${e.reason}`))
-      else if (e instanceof GitHubError || e instanceof TypeError) setError(t(`problem.${syncProblem(e)}`))
-      else ui.fail(e)
+      setError(connectError(t, e))
     } finally {
       setBusy(false)
     }

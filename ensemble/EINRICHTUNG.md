@@ -1,0 +1,132 @@
+# Ensemble einrichten: Anleitung für Claude Code
+
+Diese Anleitung ist für Claude Code auf dem PC, auf dem Ensemble laufen soll. Du (Claude) erledigst, was im Terminal
+geht. Anmeldungen und Klicks im Browser macht der Mensch: Sag ihm dann genau, was er tun soll, und warte auf ihn.
+
+Ensemble nutzt die Claude-Abos des Menschen gemeinsam, am PC und auf dem Handy. Ein privates GitHub-Repo verbindet die
+Geräte. Pro Claude-Abo arbeitet eine Claude-Code-Routine in der Cloud weiter, wenn der PC aus ist.
+
+## Regeln
+
+- Tokens nie im Chat wiederholen, nie in Shell-Befehle schreiben (sie landen in der History) und nie committen. Sie
+  kommen nur in die Einrichtungsdatei aus Schritt 6.
+- Nichts kaufen, keine API-Schlüssel anlegen, keine Abos abschließen. Ensemble arbeitet mit den vorhandenen Abos.
+- Das Daten-Repo muss privat sein.
+- Steht am Ende ein „Stand in Ensemble“, überspringe, was dort schon abgehakt ist.
+
+## 1. Ensemble installieren
+
+Prüfe mit `command -v ensemble`, ob Ensemble schon da ist. Sonst:
+
+- **Fertiges Paket** (frag den Menschen, wo die Datei liegt):
+  - Arch Linux: `sudo pacman -U Ensemble-*.pacman`
+  - Debian und Ubuntu: `sudo apt install ./Ensemble-*.deb`
+  - Andere: `chmod +x Ensemble-*.AppImage`. Statt `ensemble` rufst du dann diese Datei auf.
+- **Aus dem Quellcode:** Braucht Node 24 (`node --version`). Im Ordner `ensemble` des Quellcodes `npm ci` und
+  `npm run dist:linux` ausführen. Die Pakete liegen danach in `release/`.
+
+Befehle mit `sudo` führt der Mensch selbst aus.
+
+## 2. Claude-Abos klären
+
+Frag, wie viele Claude-Abos Ensemble nutzen soll und welchen Namen jedes in Ensemble tragen soll.
+
+- **Das Abo dieses PCs:** Ist Claude Code hier mit einem Abo (Pro oder Max) angemeldet, übernimmt Ensemble diese
+  Anmeldung. Frag den Menschen, ob das so ist. Ein API-Schlüssel zählt nicht.
+- **Jedes weitere Abo:** Der Mensch führt im Terminal `claude setup-token` aus, meldet sich im Browser mit diesem Abo an
+  und gibt dir den Token (`sk-ant-oat01-…`).
+
+## 3. Privates Repo anlegen
+
+- Mit der GitHub-CLI, wenn `gh auth status` eine Anmeldung zeigt: `gh repo create ensemble-daten --private`
+- Sonst öffnet der Mensch <https://github.com/new?name=ensemble-daten&visibility=private> und klickt
+  „Create repository“.
+
+Merk dir den vollen Namen, zum Beispiel `DEIN-NAME/ensemble-daten`.
+
+## 4. GitHub-Token (Mensch)
+
+Öffne für den Menschen diesen Link (`xdg-open "…"`):
+
+<https://github.com/settings/personal-access-tokens/new?name=Ensemble&description=Ensemble&expires_in=366&contents=write>
+
+Bei „Repository access“ wählt er „Only select repositories“ und nur `ensemble-daten`. „Contents: Read and write“ ist
+schon eingetragen. Nach „Generate token“ gibt er dir den Token (`github_pat_…`).
+
+## 5. Cloud-Routine pro Abo (Mensch, etwa drei Minuten je Abo)
+
+Für jedes Abo, das in der Cloud arbeiten soll, meldet sich der Mensch auf claude.ai mit genau diesem Abo an:
+
+1. <https://claude.ai/code> öffnen, GitHub verbinden und Claude Zugriff auf `ensemble-daten` geben.
+2. Unter <https://claude.ai/code/routines> eine neue Routine anlegen: Name „Ensemble“, Repository `ensemble-daten`,
+   Netzwerk „Voll“, Modell Sonnet. Als Anweisung genau diesen Text:
+
+   ```text
+   Du bist der Cloud-Arbeiter von Ensemble. Lies zuerst .ensemble/CLOUD.md in diesem Repository und arbeite genau danach. Die Lauf-Kennung steht im Block <routine-fire-payload>.
+   ```
+
+3. Den Auslöser „API“ hinzufügen und ein Token erzeugen. Es wird nur einmal angezeigt.
+4. Routine-ID und Token an dich geben. Die ID steht in der Aufruf-Adresse `…/routines/<ID>/fire`. Gibt er dir den
+   ganzen `curl`-Befehl, nimm beides daraus.
+
+## 6. Einrichtungsdatei schreiben
+
+Schreib mit deinem Datei-Werkzeug `~/ensemble-einrichtung.json` und setz danach `chmod 600` darauf. Beispiel mit zwei
+Abos:
+
+```json
+{
+  "ensemble": 1,
+  "github": { "repo": "DEIN-NAME/ensemble-daten", "token": "github_pat_…" },
+  "claude": [
+    {
+      "name": "Claude Pro",
+      "existingLogin": true,
+      "routine": { "id": "…", "token": "sk-ant-oat01-…" }
+    },
+    {
+      "name": "Zweites Abo",
+      "setupToken": "sk-ant-oat01-…",
+      "allowPct": 80,
+      "routine": { "id": "…", "token": "sk-ant-oat01-…" }
+    }
+  ]
+}
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `ensemble` | Immer `1`. |
+| `github` | Repo und Token aus Schritt 3 und 4. Weglassen, wenn Ensemble schon mit dem Repo verbunden ist. |
+| `claude` | Ein Eintrag pro Abo. |
+| `name` | Name in Ensemble. Ohne Namen heißt es „Claude-Abo“. |
+| `existingLogin` | `true` für das Abo, mit dem Claude Code auf diesem PC angemeldet ist. |
+| `setupToken` | Token aus `claude setup-token` für jedes weitere Abo. Nie zusammen mit `existingLogin`. |
+| `allowPct` | Wie viel Prozent des Wochenlimits Ensemble nutzen darf, 10 bis 100. Ohne Angabe 90. |
+| `share` | Anteil an der Arbeit im Verhältnis zu den anderen Abos, 0 bis 100. Ohne Angabe 50. |
+| `routine` | Cloud-Zugang aus Schritt 5: `id` und `token`, optional `startsPerDay` (Starts pro Tag, ohne Angabe 5). |
+
+Ein Abo braucht `existingLogin`, `setupToken` oder `routine`. Unbekannte Felder lehnt Ensemble ab.
+
+## 7. Einlesen
+
+```sh
+ensemble --setup ~/ensemble-einrichtung.json
+```
+
+Das klappt auch, wenn Ensemble schon läuft. Ensemble verbindet das Repo, legt die Abos an, speichert alle Geheimnisse
+im Schlüsselbund des Systems und löscht die Datei.
+
+- Ist die Datei danach weg, hat alles geklappt.
+- Liegt sie noch da, stimmte etwas nicht. Ensemble zeigt dazu eine Meldung: Frag den Menschen danach, korrigier die
+  Datei und lies sie noch einmal ein. Brichst du ab, lösch die Datei.
+
+Beim allerersten Start fragt Ensemble danach noch nach Name und Morgen-Brief. Das beantwortet der Mensch.
+
+## 8. Prüfen und Handy (Mensch)
+
+1. In Ensemble unter Einstellungen → Einrichtung haben alle Punkte außer „Handy“ einen Haken.
+2. Pro Abo unter Konten & Limits → Abo → „In der Cloud arbeiten“ auf „Testen“ tippen. Nach ein bis zwei Minuten steht
+   dort „Bereit · getestet“.
+3. Handy: Ensemble installieren, öffnen und „Mit PC verbinden“ → „Code scannen“ wählen. Am PC zeigt Einstellungen →
+   Abgleich & Cloud → „Code fürs Handy anzeigen“ den Code.

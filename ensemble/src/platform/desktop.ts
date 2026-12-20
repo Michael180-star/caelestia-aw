@@ -1,7 +1,7 @@
 import type { DesktopApi, InvokeChannel } from '../../electron/channels'
 import type { ProxyResponse } from '../../electron/http'
 import type { Connector, RunEvent, ToolCall, UsageSnapshot } from '../core/types'
-import type { BrowserStatus, LocalStatus, OwnPlugin, Platform } from './types'
+import type { BrowserStatus, LocalStatus, OwnPlugin, Platform, SetupRequest } from './types'
 import { uid } from '../core/ids'
 import { requestParts, toResponse } from './http'
 
@@ -67,6 +67,9 @@ export function desktopPlatform(api: DesktopApi): Platform {
       setAutostart: (on) => invoke('pc:autostart', on),
       setTray: (on, labels) => invoke('app:tray', on, labels),
       setChrome: (color, symbol) => invoke('app:chrome', color, symbol),
+      takeSetup: () => invoke<SetupRequest | null>('setup:take'),
+      setupDone: (path, ok) => invoke('setup:done', path, ok),
+      onSetup: (cb) => api.on('app:setup', cb),
     },
   }
 }

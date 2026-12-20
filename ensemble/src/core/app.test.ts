@@ -3,9 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clear, createStore } from 'idb-keyval'
 import { Ensemble, repoName, type AppText } from './app'
 import { initialState, store } from './store'
+import { paths } from './sync/docs'
 import { builtinRoutines, defaultSettings } from './defaults'
 import { FakeGitHub } from './github/fake'
 import { RepoRefused } from './github/setup'
+import { readPairing } from './pairing'
+import { readSetupFile, type SetupFile } from './setupFile'
 import type { Platform } from '../platform/types'
 import type { Routine, Task } from './types'
 import { account, spend, usage } from './testkit'
@@ -269,5 +272,95 @@ describe('app', () => {
     expect(routines.checkin.enabled).toBe(false)
     expect(routines.own.runOn).toBe('cloud')
     expect(migrations).toEqual(['repo-routines'])
+  })
+})
+
+describe('pairing and setup', () => {
+  const routineToken = 'sk-ant-oat01-routine'
+
+  it('a phone paired with the code from the PC gets the repo, the settings, the accounts and the cloud access', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    store.set({ settings: { ...settings, name: 'Alex' }, accounts: [account({ id: 'pro', cloud: { routineId: 'trig_01ABC', startsPerDay: 5 } }), account({ id: 'api', kind: 'api' })] })
+    app = new Ensemble(platform({ fake, secrets: { 'routine:pro': routineToken, api: 'sk-ant-api03-x' } }), text)
+    await app.start()
+    await app.connectRepo(fake.repo, fake.token)
+    const code = await app.pairingCode()
+    app.stop()
+    expect(readPairing(code!)).toEqual({ repo: fake.repo, github: fake.token, routines: { pro: routineToken } })
+    const pushed = fake.files()[paths.settings]
+
+    await clear(createStore('ensemble', 'kv'))
+    store.set(initialState(), true)
+    const phoneSecrets: Record<string, string> = {}
+    app = new Ensemble({ ...platform({ fake, secrets: phoneSecrets }), kind: 'android', name: 'Handy' }, text)
+    await app.start()
+    expect(store.get().settings.onboarded).toBe(false)
+    expect(await app.pair(readPairing(code!)!)).toBeNull()
+    expect(store.get().settings).toMatchObject({ onboarded: true, name: 'Alex' })
+    expect(store.get().accounts.map((a) => a.id).sort()).toEqual(['api', 'pro'])
+    expect(phoneSecrets).toEqual({ github: fake.token, 'routine:pro': routineToken })
+    expect(store.get().secrets).toMatchObject({ github: true, 'routine:pro': true })
+    await app.sync()
+    expect(fake.files()[paths.settings]).toBe(pushed)
+  })
+
+  it('a PC without a connected repo has no code to show', async () => {
+    app = new Ensemble(platform(), text)
+    await app.start()
+    expect(await app.pairingCode()).toBeNull()
+  })
+
+  const setup = (over: Partial<SetupFile> = {}): SetupFile => {
+    const read = readSetupFile(
+      JSON.stringify({
+        ensemble: 1,
+        github: { repo: 'alex/ensemble-daten', token: 'test-token' },
+        claude: [
+          { existingLogin: true, allowPct: 80, share: 60, routine: { id: 'trig_01ABC', token: routineToken } },
+          { name: 'Zweitabo', setupToken: 'sk-ant-oat01-second', routine: { id: 'trig_02DEF', token: 'sk-ant-oat01-routine2', startsPerDay: 3 } },
+        ],
+        ...over,
+      }),
+    )
+    if ('error' in read) throw new Error(read.error)
+    return read.file
+  }
+
+  it('a setup file connects the repo, adds both subscriptions with their cloud access, and a second run changes nothing', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const secrets: Record<string, string> = {}
+    app = new Ensemble(platform({ fake, secrets }), text)
+    await app.start()
+    expect(await app.importSetup(setup())).toEqual({ accounts: 2, cloud: 2, problem: null })
+    const [login, second] = store.get().accounts
+    expect(store.get().repo).toEqual({ name: 'alex/ensemble-daten', branch: 'main' })
+    expect(login).toMatchObject({ kind: 'subscription', name: 'subscription', existingLogin: true, device: store.get().deviceId, share: 60, weeklyReservePct: 20, cloud: { routineId: 'trig_01ABC', startsPerDay: 5 } })
+    expect(second).toMatchObject({ name: 'Zweitabo', existingLogin: false, cloud: { routineId: 'trig_02DEF', startsPerDay: 3 } })
+    expect(second.fingerprint).toBeTruthy()
+    expect(secrets).toEqual({ github: 'test-token', [second.id]: 'sk-ant-oat01-second', [`routine:${login.id}`]: routineToken, [`routine:${second.id}`]: 'sk-ant-oat01-routine2' })
+    await app.importSetup(setup())
+    expect(store.get().accounts.map((a) => a.id)).toEqual([login.id, second.id])
+  })
+
+  it('a secret that cannot be stored leaves no half account behind', async () => {
+    const p = platform()
+    p.secrets.set = async () => {
+      throw new Error('Encryption is not available.')
+    }
+    app = new Ensemble(p, text)
+    await app.start()
+    await expect(app.importSetup(setup({ github: undefined }))).rejects.toThrow('Encryption')
+    expect(store.get().accounts).toEqual([])
+  })
+
+  it('a refused repo stops the setup before anything is saved', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    fake.isPrivate = false
+    const secrets: Record<string, string> = {}
+    app = new Ensemble(platform({ fake, secrets }), text)
+    await app.start()
+    await expect(app.importSetup(setup())).rejects.toEqual(new RepoRefused('public'))
+    expect(store.get().accounts).toEqual([])
+    expect(secrets).toEqual({})
   })
 })

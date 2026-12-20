@@ -46,10 +46,10 @@ export const ui = {
   compose(draft: string) {
     useUi.setState((s) => ({ tab: 'chat', screen: null, menu: false, draft, focus: s.focus + 1 }))
   },
-  toast(text: string) {
+  toast(text: string, ms = 3600) {
     clearTimeout(toastTimer)
     useUi.setState({ toast: { id: Date.now(), text } })
-    toastTimer = setTimeout(() => useUi.setState({ toast: null }), 3600)
+    toastTimer = setTimeout(() => useUi.setState({ toast: null }), ms)
   },
   fail(e: unknown) {
     ui.toast(e instanceof Error ? e.message : String(e))

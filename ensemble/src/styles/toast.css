@@ -12,3 +12,7 @@
   font-size: 14px;
   box-shadow: var(--shadow);
 }
+
+.toast--low {
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+}

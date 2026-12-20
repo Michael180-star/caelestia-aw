@@ -8,6 +8,7 @@ import { Choice, Row, Section, Segmented, Select, Slider, Toggle } from '../comp
 import { Page } from '../components/Page'
 import { useApp } from '../context'
 import { ui } from '../state'
+import { SetupChecklist } from './SetupChecklist'
 
 const ACCENTS = ['#D97757', '#C96442', '#D4A27F', '#7A9E7E', '#6A9BCC', '#B08FD8']
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -27,6 +28,7 @@ export function Settings() {
 
   return (
     <Page title={t('screen.settings')} onBack={() => ui.set({ screen: null })}>
+      {desktop && <SetupChecklist />}
       <Section title={t('settings.general')}>
         <Row label={t('settings.name')}>
           <input className="field field--inline" value={s.name} placeholder={t('settings.namePlaceholder')} onChange={(e) => set({ name: e.target.value })} />

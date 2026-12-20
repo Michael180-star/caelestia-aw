@@ -18,6 +18,7 @@ const TEXT = {
   brief: 'routine.brief',
   checkin: 'routine.checkin',
   noCloud: 'error.noCloud',
+  subscription: 'accounts.defaultSubName',
   paused: 'note.paused',
   pausedBody: 'note.pausedBody',
   approval: 'note.approval',

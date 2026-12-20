@@ -1,6 +1,6 @@
 import type { Platform } from '../platform/types'
 import { pcOnline, Runner, type RunnerText } from './runner'
-import { availability, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, routineSecret, usableHere } from './accounts'
+import { availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, newAccount, routineSecret, usableHere } from './accounts'
 import { heartbeat, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
 import type { Account, Job, NotifyKind, Output } from './types'
@@ -21,6 +21,8 @@ import { CloudEngine } from './cloud/engine'
 import { ROUTINE_ID } from './cloud/fire'
 import { CloudHub } from './cloud/hub'
 import { LocalEngine } from './local/adapter'
+import { pairingCode, type Pairing } from './pairing'
+import type { ClaudeSetup, SetupFile } from './setupFile'
 
 const TICK_MS = 30_000
 const CHECK_MS = 5_000
@@ -33,7 +35,13 @@ const BACKOFF_MAX_MS = 5 * 60_000
 const PROBE_MS = 10 * 60_000
 const CATCH_UP_MS = 24 * 3_600_000
 
-export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | RunnerText, vars?: Record<string, string>) => string
+export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | 'subscription' | RunnerText, vars?: Record<string, string>) => string
+
+export interface SetupResult {
+  accounts: number
+  cloud: number
+  problem: SyncProblem | null
+}
 
 const open = (j: Job) => j.state === 'pending' || j.state === 'running' || j.state === 'waiting'
 const urgent = (key: string) => key.startsWith('/relay/')
@@ -337,6 +345,56 @@ export class Ensemble {
     await this.platform.secrets.remove(GITHUB_SECRET)
     store.set((s) => ({ repo: null, secrets: { ...s.secrets, [GITHUB_SECRET]: false } }))
     await this.openRepo()
+  }
+
+  async pairingCode(): Promise<string | null> {
+    const s = store.get()
+    const github = s.repo ? await this.platform.secrets.get(GITHUB_SECRET) : null
+    if (!s.repo || !github) return null
+    const routines: Record<string, string> = {}
+    for (const a of s.accounts) {
+      const token = cloudReady(a, s.secrets) ? await this.platform.secrets.get(routineSecret(a.id)) : null
+      if (token) routines[a.id] = token
+    }
+    return pairingCode({ repo: s.repo.name, github, routines })
+  }
+
+  async pair(p: Pairing): Promise<SyncProblem | null> {
+    const problem = await this.connectRepo(p.repo, p.github)
+    for (const [id, token] of Object.entries(p.routines)) await this.platform.secrets.set(routineSecret(id), token)
+    store.set((s) => ({ secrets: { ...s.secrets, ...Object.fromEntries(Object.keys(p.routines).map((id) => [routineSecret(id), true])) } }))
+    return problem
+  }
+
+  async importSetup(file: SetupFile): Promise<SetupResult> {
+    const problem = file.github ? await this.connectRepo(file.github.repo, file.github.token) : null
+    for (const c of file.claude) await this.importClaude(c)
+    if (file.claude.some((c) => c.existingLogin) && store.get().localStatus?.state === 'missing') void this.platform.local?.install().catch(() => undefined)
+    return { accounts: file.claude.length, cloud: file.claude.filter((c) => c.routine).length, problem }
+  }
+
+  private async importClaude(c: ClaudeSetup): Promise<void> {
+    const s = store.get()
+    const print = c.setupToken ? await fingerprint(c.setupToken) : null
+    const live = s.accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt)
+    const same = live.find((a) => (c.existingLogin && a.existingLogin && a.device === s.deviceId) || (print !== null && a.fingerprint === print) || (!!c.routine && a.cloud?.routineId === c.routine.id))
+    const taken = new Set(live.map((a) => a.name))
+    const base = c.name ?? this.text('subscription')
+    let name = base
+    for (let n = 2; !same && taken.has(name); n++) name = `${base} ${n}`
+    const account = same ?? newAccount('subscription', name, s.accounts)
+    if (c.setupToken) await this.platform.secrets.set(account.id, c.setupToken)
+    if (c.routine) await this.platform.secrets.set(routineSecret(account.id), c.routine.token)
+    upsertAccount({
+      ...account,
+      name: same && !c.name ? account.name : name,
+      existingLogin: c.existingLogin || (account.existingLogin && !c.setupToken),
+      device: c.existingLogin ? s.deviceId : account.device,
+      share: c.share ?? account.share,
+      weeklyReservePct: c.allowPct === undefined ? account.weeklyReservePct : 100 - c.allowPct,
+    })
+    if (c.setupToken) await this.saveSecret(account.id, c.setupToken)
+    if (c.routine) await this.saveCloudAccess(account.id, c.routine.id, c.routine.token, c.routine.startsPerDay)
   }
 
   async saveCloudAccess(accountId: string, routineId: string, token: string, startsPerDay?: number): Promise<void> {
