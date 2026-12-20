@@ -1,4 +1,5 @@
 import type { Platform } from './types'
+import { browserVoice } from './voice/browser'
 
 const PREFIX = 'ensemble-secret:'
 
@@ -25,6 +26,7 @@ export function webPlatform(): Platform {
       setTimeout(() => URL.revokeObjectURL(url), 10_000)
       return null
     },
+    voice: browserVoice(true),
     onResume(cb) {
       const listener = () => {
         if (document.visibilityState === 'visible') cb()

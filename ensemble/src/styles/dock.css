@@ -57,6 +57,10 @@
   height: 36px;
 }
 
+.composer .icon-btn.is-listening {
+  color: var(--accent);
+}
+
 .composer__send {
   width: 36px;
   height: 36px;

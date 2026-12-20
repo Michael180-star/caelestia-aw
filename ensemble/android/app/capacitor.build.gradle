@@ -9,6 +9,7 @@ android {
 
 dependencies {
     implementation project(':capacitor-community-speech-recognition')
+    implementation project(':capacitor-community-text-to-speech')
     implementation project(':capacitor-app')
     implementation project(':capacitor-background-runner')
     implementation project(':capacitor-barcode-scanner')

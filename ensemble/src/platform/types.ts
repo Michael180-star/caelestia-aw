@@ -95,6 +95,48 @@ export interface BackgroundReport {
   starts: { account: string; at: number }[]
 }
 
+export interface VoiceInfo {
+  id: string
+  name: string
+  lang: string
+}
+
+export interface VoiceDownload {
+  state: 'missing' | 'downloading' | 'ready' | 'error'
+  progress: number
+  error: string | null
+  size: number
+}
+
+export interface VoiceStatus {
+  listen: boolean
+  speak: boolean
+  voices: VoiceInfo[]
+  download?: VoiceDownload
+}
+
+export interface ListenOptions {
+  language: string
+  fast: boolean
+  onPartial(text: string): void
+}
+
+export interface SpeakOptions {
+  language: string
+  rate: number
+  voice: string
+}
+
+export interface VoiceBridge {
+  status(): Promise<VoiceStatus>
+  prepare(): Promise<VoiceStatus>
+  listen(opts: ListenOptions): Promise<string>
+  stopListening(): void
+  speak(text: string, opts: SpeakOptions): Promise<void>
+  stopSpeaking(): void
+  onStatus?(cb: (s: VoiceStatus) => void): () => void
+}
+
 export interface Platform {
   kind: Device['kind']
   name: string
@@ -113,4 +155,5 @@ export interface Platform {
   scan?(instructions: string): Promise<string | null>
   local?: LocalBridge
   pc?: PcBridge
+  voice?: VoiceBridge
 }

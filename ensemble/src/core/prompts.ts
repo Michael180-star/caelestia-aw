@@ -131,6 +131,10 @@ export function handOverPrompt(steps: string[], partial: string): string {
     .join('\n\n')
 }
 
+export function voicePrompt(): string {
+  return 'Diese Nachricht wurde gesprochen und deine Antwort wird vorgelesen. Antworte kurz und natürlich wie im Gespräch, in ganzen Sätzen, ohne Markdown, Listen, Tabellen, Links oder Code.'
+}
+
 export function continuePrompt(): string {
   return 'Mach dort weiter, wo du aufgehört hast. Die Unterbrechung kam von Ensemble (Limit, Budget oder ein Fehler), nicht von mir.'
 }

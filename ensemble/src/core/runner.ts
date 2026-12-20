@@ -22,7 +22,7 @@ import {
 } from './actions'
 import { store } from './store'
 import { uid } from './ids'
-import { briefPrompt, checkinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, type PcDirs } from './prompts'
+import { briefPrompt, checkinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
 import { firstParagraph, parseReply } from './brief'
 import { handleTool } from './tools'
 
@@ -181,12 +181,19 @@ export class Runner {
     return this.running.has(jobId)
   }
 
-  send(threadId: string, text: string): void {
+  send(threadId: string, text: string, voice = false): string {
     const now = this.now()
-    appendMessage({ threadId, role: 'user', text, createdAt: now })
+    appendMessage({ threadId, role: 'user', text, createdAt: now, voice: voice || undefined })
     const active = Object.values(store.get().jobs).find((j) => j.threadId === threadId && j.kind === 'chat' && OPEN.has(j.state) && this.ownsJob(j))
-    if (active && !this.inCloud(active.id)) return this.addNote(active, text)
-    this.enqueue({ kind: 'chat', threadId, prompt: text, createdAt: now })
+    if (active && !this.inCloud(active.id)) {
+      if (!voice || active.voice) this.addNote(active, text)
+      else {
+        patchJob(active.id, { voice: true })
+        this.addNote(active, `${text}\n\n${voicePrompt()}`)
+      }
+      return active.id
+    }
+    return this.enqueue({ kind: 'chat', threadId, prompt: text, createdAt: now, voice: voice || undefined }).id
   }
 
   private inCloud(jobId: string): boolean {
@@ -287,7 +294,7 @@ export class Runner {
       let id = jobId
       if (job.target === 'pc' && job.origin !== s.deviceId) {
         finishRelay(jobId)
-        id = this.enqueue({ kind: job.kind, threadId: job.threadId, taskId: job.taskId, routineId: job.routineId, prompt: job.prompt, createdAt: job.createdAt }, false).id
+        id = this.enqueue({ kind: job.kind, threadId: job.threadId, taskId: job.taskId, routineId: job.routineId, prompt: job.prompt, createdAt: job.createdAt, voice: job.voice }, false).id
       }
       patchJob(id, { state: 'pending', pin: 'cloud', handedOver: true, engine: undefined, sessionId: undefined, checkpoint: undefined, notes })
       drives.push(this.drive(id))
@@ -411,7 +418,7 @@ export class Runner {
     patchTask(taskId, (t) => ({ steps: upsertActivity(t.steps, { ...step, label: ok ? this.deps.text('checked') : step.label, status: ok ? 'done' : 'error' }) }))
   }
 
-  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'createdAt' | 'pin'>>, drive = true): Job {
+  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'createdAt' | 'pin' | 'voice'>>, drive = true): Job {
     const now = this.now()
     const job: Job = { id: uid('j'), state: 'pending', waitUntil: null, attempts: 0, origin: store.get().deviceId, createdAt: now, updatedAt: now, ...input }
     upsertJob(job)
@@ -489,6 +496,11 @@ export class Runner {
   }
 
   private conversation(job: Job, engine: Engine): { resume?: string; prompt: string } {
+    const turn = this.turn(job, engine)
+    return job.voice ? { ...turn, prompt: `${turn.prompt}\n\n${voicePrompt()}` } : turn
+  }
+
+  private turn(job: Job, engine: Engine): { resume?: string; prompt: string } {
     const notes = job.notes ? `\n\n${job.notes}` : ''
     const s = store.get()
     const task = job.taskId ? s.tasks[job.taskId] : undefined

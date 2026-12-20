@@ -3,7 +3,7 @@ import { inQuietHours } from '../../core/time'
 import { useT } from '../../i18n'
 import { useNow } from '../hooks'
 
-type OrbState = 'idle' | 'working' | 'listening' | 'needs' | 'paused' | 'sleeping'
+export type OrbState = 'idle' | 'working' | 'listening' | 'needs' | 'paused' | 'sleeping' | 'speaking' | 'cloud'
 
 export function useOrbState(listening = false): OrbState {
   const now = useNow(60_000)
@@ -20,10 +20,11 @@ export function useOrbState(listening = false): OrbState {
 
 const WAVE = 'M-24 32q4-5 8 0t8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0 8 0'
 
-export function Orb({ state, onClick, size = 76 }: { state: OrbState; onClick?: () => void; size?: number }) {
+export function Orb({ state, onClick, size = 76, label }: { state: OrbState; onClick?: () => void; size?: number; label?: string }) {
   const t = useT()
+  const name = label ?? t(`orb.${state}`)
   return (
-    <button className={`orb orb--${state}`} style={{ width: size, height: size }} onClick={onClick} aria-label={t(`orb.${state}`)} title={t(`orb.${state}`)}>
+    <button className={`orb orb--${state}`} style={{ width: size, height: size }} onClick={onClick} aria-label={name} title={name}>
       <svg viewBox="0 0 64 64" width={size} height={size}>
         <defs>
           <linearGradient id="orb-fade">

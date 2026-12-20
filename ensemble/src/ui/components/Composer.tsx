@@ -7,8 +7,8 @@ import { useT } from '../../i18n'
 import { useApp } from '../context'
 import { titleFrom } from '../format'
 import { VoiceIcon } from '../icons'
-import { dictate, speechSupported } from '../speech'
 import { ui, useUi } from '../state'
+import { useVoiceStatus } from '../voice/useVoiceStatus'
 
 export function Composer() {
   const t = useT()
@@ -18,10 +18,15 @@ export function Composer() {
   const threadId = useUi((s) => s.threadId)
   const listening = useUi((s) => s.listening)
   const language = useEnsemble((s) => s.settings.language)
+  const fast = useEnsemble((s) => s.settings.voiceFast)
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
-  const stopDictation = useRef<(() => void) | null>(null)
+  const dictation = useRef(0)
   const [menu, setMenu] = useState(false)
+  const voice = app.platform.voice
+  const [status] = useVoiceStatus(voice)
+  const canDictate = !!status?.listen
+  const canTalk = !!status && (status.listen || !!status.download)
   const text = draft.trim()
 
   useEffect(() => {
@@ -53,6 +58,11 @@ export function Composer() {
 
   const send = () => {
     if (!text) return
+    if (listening) {
+      dictation.current++
+      voice?.stopListening()
+      ui.set({ listening: false })
+    }
     app.runner.send(threadId, text)
     ui.set({ draft: '' })
   }
@@ -71,15 +81,23 @@ export function Composer() {
   }
 
   const listen = async () => {
-    if (listening) return stopDictation.current?.()
+    if (!voice) return
+    if (listening) return voice.stopListening()
+    const id = ++dictation.current
     const before = draft ? `${draft} ` : ''
+    const mine = () => id === dictation.current
     ui.set({ listening: true })
     try {
-      stopDictation.current = await dictate(language, (heard) => ui.set({ draft: before + heard }), () => ui.set({ listening: false }))
-    } catch {
-      ui.set({ listening: false })
+      const heard = await voice.listen({ language, fast, onPartial: (part) => mine() && ui.set({ draft: before + part }) })
+      if (heard && mine()) ui.set({ draft: before + heard })
+    } catch (e) {
+      if (e instanceof Error && e.message === 'denied') ui.toast(t('voice.denied'))
+    } finally {
+      if (mine()) ui.set({ listening: false })
     }
   }
+
+  const round = text ? send : listening ? () => voice?.stopListening() : canTalk ? () => ui.set({ voice: true }) : () => input.current?.focus()
 
   return (
     <div className="composer" ref={root}>
@@ -100,17 +118,13 @@ export function Composer() {
           }
         }}
       />
-      {speechSupported && text && (
-        <button className="icon-btn" onClick={() => void listen()} aria-label={t('composer.dictate')}>
+      {canDictate && (
+        <button className={`icon-btn${listening ? ' is-listening' : ''}`} onClick={() => void listen()} aria-label={t('composer.dictate')} aria-pressed={listening}>
           <Mic size={21} strokeWidth={1.6} />
         </button>
       )}
-      <button
-        className={`composer__send${listening ? ' is-listening' : ''}`}
-        onClick={text ? send : speechSupported ? () => void listen() : () => input.current?.focus()}
-        aria-label={text ? t('composer.send') : t('composer.dictate')}
-      >
-        {text || !speechSupported ? <ArrowUp size={18} strokeWidth={2} /> : <VoiceIcon size={20} />}
+      <button className={`composer__send${listening ? ' is-listening' : ''}`} onClick={round} aria-label={text ? t('composer.send') : listening ? t('composer.dictate') : canTalk ? t('composer.voice') : t('composer.send')}>
+        {text || listening || !canTalk ? <ArrowUp size={18} strokeWidth={2} /> : <VoiceIcon size={20} />}
       </button>
       <AnimatePresence>
         {menu && (

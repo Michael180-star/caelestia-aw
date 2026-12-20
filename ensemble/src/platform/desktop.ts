@@ -4,6 +4,7 @@ import type { Connector, RunEvent, ToolCall, UsageSnapshot } from '../core/types
 import type { BrowserStatus, LocalStatus, OwnPlugin, Platform, SetupRequest } from './types'
 import { uid } from '../core/ids'
 import { requestParts, toResponse } from './http'
+import { browserVoice } from './voice/browser'
 
 const NAMES: Record<string, string> = { linux: 'Linux-PC', win32: 'Windows-PC', darwin: 'Mac' }
 
@@ -37,6 +38,7 @@ export function desktopPlatform(api: DesktopApi): Platform {
     saveFile: (name, data) => invoke<string>('pc:save-file', name, data),
     onResume: (cb) => api.on('app:resume', cb),
     onQuit: (cb) => void api.on('app:quit', () => void cb().catch(() => undefined).then(() => invoke('app:quit-ready'))),
+    voice: browserVoice(false),
     local: {
       status: () => invoke<LocalStatus>('local:status'),
       install: () => invoke<LocalStatus>('local:install'),

@@ -20,6 +20,7 @@ interface UiState {
   draft: string
   focus: number
   listening: boolean
+  voice: boolean
   toast: { id: number; text: string } | null
   ask: Question | null
 }
@@ -34,6 +35,7 @@ export const useUi = create<UiState>(() => ({
   draft: '',
   focus: 0,
   listening: false,
+  voice: false,
   toast: null,
   ask: null,
 }))

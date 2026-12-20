@@ -5,7 +5,7 @@ import { account, usage } from './testkit'
 import { approvalFor } from './activity'
 import { createTask, patchMessage, patchSettings, patchTask, upsertJob, upsertRoutine, upsertThread } from './actions'
 import { mainThread } from './defaults'
-import { continuePrompt, handOverPrompt, verifyPrompt } from './prompts'
+import { continuePrompt, handOverPrompt, verifyPrompt, voicePrompt } from './prompts'
 import type { CloudJob, RunResult } from './cloud/protocol'
 import type { Device, RunEvent, Routine, WorkWhere } from './types'
 
@@ -158,6 +158,32 @@ describe('runner', () => {
     runner.send('main', 'Und noch was')
     expect(local.starts).toHaveLength(1)
     expect(local.steered).toEqual(['Und noch was'])
+  })
+
+  it('a spoken message asks for a spoken answer and later ones steer the same run', async () => {
+    const { runner, local } = setup()
+    const id = runner.send('main', 'Wie wird das Wetter?', true)
+    await flush()
+    expect(store.get().jobs[id].voice).toBe(true)
+    expect(Object.values(store.get().messages).find((m) => m.role === 'user')).toMatchObject({ text: 'Wie wird das Wetter?', voice: true })
+    expect(local.starts[0].prompt.endsWith(`Wie wird das Wetter?\n\n${voicePrompt()}`)).toBe(true)
+    expect(runner.send('main', 'Und morgen?', true)).toBe(id)
+    expect(local.steered).toEqual(['Und morgen?'])
+  })
+
+  it('a spoken message steered into a typed chat asks for a spoken answer from then on', async () => {
+    const { runner, local } = setup()
+    const id = runner.send('main', 'Hallo')
+    await flush()
+    expect(local.starts[0].prompt).not.toContain(voicePrompt())
+    expect(store.get().jobs[id].voice).toBeUndefined()
+    expect(runner.send('main', 'Erzähl weiter', true)).toBe(id)
+    expect(local.steered).toEqual([`Erzähl weiter\n\n${voicePrompt()}`])
+    expect(store.get().jobs[id].voice).toBe(true)
+    local.emit({ type: 'session', sessionId: 's' })
+    local.emit({ type: 'limit-hit', resetsAt: clock + HOUR })
+    await flush()
+    expect(local.starts[1].prompt.endsWith(voicePrompt())).toBe(true)
   })
 
   it('messages sent while a run waits for a limit join that run', async () => {

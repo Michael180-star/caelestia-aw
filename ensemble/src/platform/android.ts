@@ -7,6 +7,7 @@ import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import type { BackgroundReport, Platform } from './types'
 import { requestParts, toResponse } from './http'
 import { notificationId } from '../core/ids'
+import { androidVoice } from './voice/android'
 
 const decoder = new TextDecoder()
 
@@ -72,6 +73,7 @@ export function androidPlatform(): Platform {
       const handle = App.addListener('resume', cb)
       return () => void handle.then((h) => h.remove())
     },
+    voice: androidVoice(),
     async background(config) {
       if (config) await mayNotify()
       return (await BackgroundRunner.dispatchEvent<BackgroundReport | null>({ label: 'app.ensemble.agent.check', event: 'configure', details: config ?? {} })) ?? null

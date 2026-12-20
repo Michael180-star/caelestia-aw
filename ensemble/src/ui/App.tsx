@@ -18,6 +18,9 @@ import { TaskDetail } from './tasks/TaskDetail'
 import { Tasks } from './tasks/Tasks'
 import { useSetupFile } from './useSetupFile'
 import { useTheme } from './useTheme'
+import { useApp } from './context'
+import { useReadAloud } from './voice/useReadAloud'
+import { VoiceMode } from './voice/VoiceMode'
 
 const WIDE = '(min-width: 900px)'
 
@@ -58,11 +61,15 @@ export function App() {
 }
 
 function Shell() {
+  const app = useApp()
   const wide = useWide()
   const tab = useUi((s) => s.tab)
   const menu = useUi((s) => s.menu)
   const taskId = useUi((s) => s.taskId)
   const newTask = useUi((s) => s.newTask)
+  const talking = useUi((s) => s.voice)
+  const voice = app.platform.voice
+  useReadAloud()
   return (
     <div className={`app${wide ? ' app--wide' : ''}`}>
       {wide && (
@@ -101,6 +108,7 @@ function Shell() {
       <AnimatePresence>
         {taskId && <TaskDetail key={taskId} id={taskId} />}
         {newTask !== null && <NewTask key="new-task" template={newTask} />}
+        {talking && voice && <VoiceMode key="voice" voice={voice} />}
       </AnimatePresence>
       <Ask />
       <Toast />

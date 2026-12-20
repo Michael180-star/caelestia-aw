@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Mic } from 'lucide-react'
 import { MAIN_THREAD } from '../../core/defaults'
 import type { Message } from '../../core/types'
 import { useEnsemble } from '../../core/store'
@@ -114,10 +114,14 @@ function MessageRow({ message, when }: { message: Message; when: string | null }
 }
 
 function MessageBody({ message }: { message: Message }) {
+  const t = useT()
   if (message.role === 'user') {
     return (
       <div className="msg msg--user">
-        <div className="bubble">{message.text}</div>
+        <div className="bubble">
+          {message.voice && <Mic size={14} strokeWidth={1.8} className="bubble__voice" aria-label={t('chat.spoken')} />}
+          {message.text}
+        </div>
       </div>
     )
   }

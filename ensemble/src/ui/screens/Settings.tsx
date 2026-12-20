@@ -8,6 +8,8 @@ import { Choice, Row, Section, Segmented, Select, Slider, Toggle } from '../comp
 import { Page } from '../components/Page'
 import { useApp } from '../context'
 import { ui } from '../state'
+import { megabytes } from '../voice/VoiceMode'
+import { useVoiceStatus } from '../voice/useVoiceStatus'
 import { SetupChecklist } from './SetupChecklist'
 
 const ACCENTS = ['#D97757', '#C96442', '#D4A27F', '#7A9E7E', '#6A9BCC', '#B08FD8']
@@ -240,9 +242,54 @@ export function Settings() {
         ))}
       </Section>
 
+      <VoiceSection />
       <SyncRow />
       <DataSection />
     </Page>
+  )
+}
+
+function VoiceSection() {
+  const t = useT()
+  const app = useApp()
+  const s = useEnsemble((st) => st.settings)
+  const voice = app.platform.voice
+  const [status, setStatus] = useVoiceStatus(voice)
+  if (!voice || !status) return null
+  const set = (patch: Partial<SettingsT>) => patchSettings(patch)
+  const voices = status.voices.filter((v) => v.lang.toLowerCase().startsWith(s.language))
+  const pack = status.download
+  const percent = pack ? Math.round(pack.progress * 100) : 0
+  return (
+    <Section title={t('settings.voice')}>
+      <Row label={t('settings.voiceHandsFree')} hint={t('settings.voiceHandsFreeHint')}>
+        <Toggle on={s.voiceHandsFree} onChange={(voiceHandsFree) => set({ voiceHandsFree })} />
+      </Row>
+      <Row label={t('settings.voiceRead')}>
+        <Toggle on={s.voiceReadReplies} onChange={(voiceReadReplies) => set({ voiceReadReplies })} />
+      </Row>
+      {voices.length > 0 && (
+        <Row label={t('settings.voiceName')}>
+          <Select value={voices.some((v) => v.id === s.voiceName) ? s.voiceName : ''} onChange={(voiceName) => set({ voiceName })} options={[{ value: '', label: t('settings.voiceDefault') }, ...voices.map((v) => ({ value: v.id, label: v.name }))]} />
+        </Row>
+      )}
+      <Row label={t('settings.voiceRate')}>
+        <Slider value={s.voiceRate} min={0.6} max={1.6} step={0.1} onChange={(voiceRate) => set({ voiceRate })} format={(v) => `${v.toFixed(1)}×`} />
+      </Row>
+      {pack && (
+        <>
+          <Row label={t('settings.voiceRecognition')}>
+            <Segmented value={s.voiceFast ? 'fast' : 'accurate'} onChange={(v) => set({ voiceFast: v === 'fast' })} options={[{ value: 'fast', label: t('settings.voiceFast') }, { value: 'accurate', label: t('settings.voiceAccurate') }]} />
+          </Row>
+          <Row
+            label={t('settings.voicePack')}
+            hint={pack.state === 'ready' ? t('settings.voicePackReady') : pack.state === 'downloading' ? t('voice.downloading', { percent }) : pack.state === 'error' ? t('voice.downloadFailed', { error: pack.error ?? '' }) : t('settings.voicePackMissing', { size: megabytes(pack.size) })}
+            onClick={pack.state === 'missing' || pack.state === 'error' ? () => void voice.prepare().then(setStatus, () => undefined) : undefined}
+          />
+        </>
+      )}
+      {status.speak && <Row label={t('settings.voiceTest')} onClick={() => void voice.speak(t('settings.voiceSample'), { language: s.language, rate: s.voiceRate, voice: s.voiceName }).catch(() => undefined)} />}
+    </Section>
   )
 }
 
