@@ -24,7 +24,7 @@ export function VoiceMode({ voice }: { voice: VoiceBridge }) {
   const threadId = useUi((s) => s.threadId)
   const handsFree = useEnsemble((s) => s.settings.voiceHandsFree)
   const [state, dispatch] = useReducer(voiceReducer, handsFree, initVoice)
-  const [status, setStatus] = useVoiceStatus(voice)
+  const [status, prepare] = useVoiceStatus(voice)
   const conversation = useMemo(() => {
     const say = (key: 'voice.replyFailed' | 'voice.waiting') => translate(store.get().settings.language, key)
     return new Conversation(voice, dispatch, () => ({ failed: say('voice.replyFailed'), waiting: say('voice.waiting') }))
@@ -84,7 +84,7 @@ export function VoiceMode({ voice }: { voice: VoiceBridge }) {
     <motion.div className="voice" role="dialog" aria-label={t('composer.voice')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
       <div className="voice__stage">
         {setup ? (
-          <VoiceSetup download={setup} onStart={() => void voice.prepare().then(setStatus, () => undefined)} />
+          <VoiceSetup download={setup} onStart={prepare} />
         ) : (
           <>
             <Orb state={phase === 'idle' && state.muted ? 'paused' : ORB[phase]} size={152} onClick={tap} label={label} />

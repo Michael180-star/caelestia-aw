@@ -53,6 +53,17 @@ Was Claude über dich weiß, liegt in vier Themen (Profil, Vorlieben, Arbeitswei
 Geräte. Mit Cloud wird es zwischen PC und Handy abgeglichen. Unter *Gedächtnis* kannst du alles lesen, ändern oder aus
 Claude Code und anderen Claude-Konten übernehmen.
 
+## Sprachmodus
+
+Der runde Knopf im Eingabefeld öffnet den Sprachmodus: Du sprichst, Claude antwortet laut, danach hört Ensemble wieder
+zu. Antippen unterbricht, das Mikrofon lässt sich stummschalten. Gesprochene Nachrichten stehen mit Mikrofon-Symbol im
+Chat.
+
+- **Handy:** Spracherkennung und Stimme kommen von Android.
+- **PC:** Beim ersten Öffnen lädt Ensemble einmalig Whisper (Erkennung) und Piper (Stimme), etwa 600 MB bei *Genau*
+  oder 230 MB bei *Schnell*. Danach läuft beides offline auf deinem PC.
+- **Einstellungen → Sprache & Stimme:** freihändig, Antworten im Chat vorlesen, Stimme, Tempo, Erkennung.
+
 ## Am PC
 
 - **Bildschirm sehen:** Claude macht bei Bedarf ein Bildschirmfoto, abschaltbar unter *Einstellungen*. Unter KDE Plasma

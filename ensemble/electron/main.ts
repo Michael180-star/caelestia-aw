@@ -1,9 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, shell, Tray, utilityProcess } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { RunEvent, ToolCall } from '../src/core/types'
-import type { LocalRunRequest, SetupRequest } from '../src/platform/types'
+import type { LocalRunRequest, SetupRequest, VoiceWant } from '../src/platform/types'
 import type { EventChannel, InvokeChannel } from './channels'
 import { abortFetch, proxyFetch, type ProxyRequest } from './http'
 import { findBrowser, installBrowser } from './local/browser'
@@ -11,6 +11,7 @@ import { install, status, upgrade } from './local/claude'
 import { LocalRuns, probe } from './local/engine'
 import { claudeConnectors, claudeMemory, openSafely, outputDir, ownPlugins, pluginsDir, saveFile, setAutostart, trashPlugin } from './pc'
 import { secrets } from './secrets'
+import { VoiceHost, type SpeakRequest } from './voice/host'
 
 const DEV_URL = process.env.ENSEMBLE_DEV_URL
 const TOOL_TIMEOUT = 5 * 60_000
@@ -83,6 +84,7 @@ function createWindow(visible: boolean) {
       sandbox: true,
       spellcheck: false,
       backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
     },
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -151,6 +153,16 @@ function callTool(runId: string, call: Omit<ToolCall, 'threadId'>) {
 
 const runs = new LocalRuns((runId: string, e: RunEvent) => send('local:event', runId, e), callTool, outputDir)
 
+const voice = new VoiceHost({
+  dir: join(app.getPath('userData'), 'voice'),
+  tmp: app.getPath('temp'),
+  platform: process.platform,
+  arch: process.arch,
+  fetch: (url) => net.fetch(url),
+  fork: () => utilityProcess.fork(join(import.meta.dirname, 'voice-worker.mjs'), [], { serviceName: 'Ensemble Sprache' }),
+  emit: (s) => send('voice:status', s),
+})
+
 function handle(channel: InvokeChannel, fn: (...args: never[]) => unknown) {
   ipcMain.handle(channel, (_e, ...args) => (fn as (...a: unknown[]) => unknown)(...args))
 }
@@ -195,10 +207,16 @@ function registerIpc() {
   handle('local:approve', (runId: string, id: string, allow: boolean) => runs.approve(runId, id, allow))
   handle('local:probe', (kind: LocalRunRequest['kind'], secret: string | null) => probe(kind, secret))
   handle('local:tool-result', (id: string, text: string) => pendingTools.get(id)?.(text))
+  handle('voice:status', (want: VoiceWant) => voice.status(want))
+  handle('voice:prepare', (want: VoiceWant) => voice.prepare(want))
+  handle('voice:transcribe', (audio: Float32Array, want: VoiceWant) => voice.transcribe(audio, want))
+  handle('voice:speak', (text: string, req: SpeakRequest) => voice.speak(text, req))
 }
 
 const startSetup = setupArg(process.argv)
 const setupFile = startSetup ? resolve(startSetup) : null
+
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-speech-dispatcher')
 
 if (!app.requestSingleInstanceLock({ setupFile })) app.quit()
 else {
@@ -225,6 +243,7 @@ else {
   app.on('window-all-closed', () => {
     if (!keepInTray) app.quit()
   })
+  app.on('will-quit', () => voice.dispose())
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
     registerIpc()

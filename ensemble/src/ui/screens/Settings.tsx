@@ -254,7 +254,7 @@ function VoiceSection() {
   const app = useApp()
   const s = useEnsemble((st) => st.settings)
   const voice = app.platform.voice
-  const [status, setStatus] = useVoiceStatus(voice)
+  const [status, prepare] = useVoiceStatus(voice)
   if (!voice || !status) return null
   const set = (patch: Partial<SettingsT>) => patchSettings(patch)
   const voices = status.voices.filter((v) => v.lang.toLowerCase().startsWith(s.language))
@@ -284,7 +284,7 @@ function VoiceSection() {
           <Row
             label={t('settings.voicePack')}
             hint={pack.state === 'ready' ? t('settings.voicePackReady') : pack.state === 'downloading' ? t('voice.downloading', { percent }) : pack.state === 'error' ? t('voice.downloadFailed', { error: pack.error ?? '' }) : t('settings.voicePackMissing', { size: megabytes(pack.size) })}
-            onClick={pack.state === 'missing' || pack.state === 'error' ? () => void voice.prepare().then(setStatus, () => undefined) : undefined}
+            onClick={pack.state === 'missing' || pack.state === 'error' ? prepare : undefined}
           />
         </>
       )}

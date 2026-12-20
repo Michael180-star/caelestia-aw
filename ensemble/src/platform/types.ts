@@ -115,6 +115,12 @@ export interface VoiceStatus {
   download?: VoiceDownload
 }
 
+export interface VoiceWant {
+  language: string
+  voice: string
+  fast: boolean
+}
+
 export interface ListenOptions {
   language: string
   fast: boolean
@@ -128,8 +134,8 @@ export interface SpeakOptions {
 }
 
 export interface VoiceBridge {
-  status(): Promise<VoiceStatus>
-  prepare(): Promise<VoiceStatus>
+  status(want: VoiceWant): Promise<VoiceStatus>
+  prepare(want: VoiceWant): Promise<VoiceStatus>
   listen(opts: ListenOptions): Promise<string>
   stopListening(): void
   speak(text: string, opts: SpeakOptions): Promise<void>
