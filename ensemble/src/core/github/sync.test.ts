@@ -3,9 +3,9 @@ import type { SyncedRef } from '../store'
 import type { SyncHost } from '../sync/host'
 import { createGitHub } from './api'
 import { FakeGitHub } from './fake'
-import { RepoSync } from './sync'
+import { RepoClosed, RepoSync } from './sync'
 
-function device(fake: FakeGitHub, local: Record<string, string[] | null>) {
+function device(fake: FakeGitHub, local: Record<string, string[] | null>, fetch: typeof globalThis.fetch = fake.fetch) {
   const state = { synced: {} as Record<string, SyncedRef>, dirty: Object.keys(local), removed: [] as string[] }
   const host: SyncHost = {
     synced: () => state.synced,
@@ -23,7 +23,7 @@ function device(fake: FakeGitHub, local: Record<string, string[] | null>) {
     local[k] = items
     if (!state.dirty.includes(k)) state.dirty.push(k)
   }
-  const sync = new RepoSync(createGitHub({ repo: fake.repo, token: fake.token, fetch: fake.fetch }), host, 'main')
+  const sync = new RepoSync(createGitHub({ repo: fake.repo, token: fake.token, fetch }), host, 'main')
   return { sync, state, local, edit }
 }
 
@@ -44,6 +44,30 @@ describe('repo sync', () => {
     fake.calls = []
     await a.sync.pull()
     expect(fake.calls.map((c) => `${c.method} ${c.status}`)).toEqual(['GET 304'])
+  })
+
+  it('a sync closed while pushing marks nothing as pushed and leaves the branch alone', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Ensemble' })
+    const a = device(fake, { '/threads.json': ['main'] })
+    await a.sync.pull()
+    fake.beforeWrite = () => a.sync.close()
+    await expect(a.sync.push()).rejects.toThrow(RepoClosed)
+    expect(a.state).toMatchObject({ synced: {}, dirty: ['/threads.json'] })
+    expect(fake.history()).toEqual(['test'])
+    await expect(a.sync.pull()).rejects.toThrow(RepoClosed)
+  })
+
+  it('a sync closed while pulling applies nothing', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Ensemble', 'state/a.json': '["1"]', 'state/b.json': '["2"]' })
+    const a = device(fake, {}, async (input, init) => {
+      const res = await fake.fetch(input, init)
+      if (String(input).includes('/git/blobs/')) a.sync.close()
+      return res
+    })
+    await expect(a.sync.pull()).rejects.toThrow(RepoClosed)
+    expect(a.local).toEqual({})
+    expect(a.state.synced).toEqual({})
+    expect(fake.calls.filter((c) => c.path.includes('/git/blobs/'))).toHaveLength(1)
   })
 
   it('merges when two devices push the same doc', async () => {

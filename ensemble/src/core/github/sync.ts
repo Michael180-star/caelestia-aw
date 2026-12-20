@@ -26,20 +26,40 @@ interface Head {
   etag: string | null
 }
 
+export class RepoClosed extends Error {}
+
 export class RepoSync {
   private head: Head | null = null
   private trees = new Map<string, TreeEntry[]>()
   private lists = new Map<string, { sha: string; files: Map<string, string> }>()
   private queue: Promise<unknown> = Promise.resolve()
+  private closed = false
+  private host: SyncHost
 
   constructor(
     readonly gh: GitHub,
-    private host: SyncHost,
+    host: SyncHost,
     readonly branch: string,
-  ) {}
+  ) {
+    this.host = {
+      ...host,
+      apply: (key, content) => (this.live(), host.apply(key, content)),
+      removed: (key) => (this.live(), host.removed(key)),
+      markSynced: (key, ref, pushed) => (this.live(), host.markSynced(key, ref, pushed)),
+    }
+  }
+
+  close(): void {
+    this.closed = true
+  }
+
+  private live(): void {
+    if (this.closed) throw new RepoClosed('repository closed')
+  }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(fn, fn)
+    const step = () => (this.live(), fn())
+    const run = this.queue.then(step, step)
     this.queue = run.catch(() => undefined)
     return run
   }
@@ -155,6 +175,7 @@ export class RepoSync {
     await this.walk(tree, '', remote, seen, [STATE, MEMORY])
     const errors: unknown[] = []
     for (const [path, sha] of remote) {
+      this.live()
       const key = docKey(path)
       if (key === null || this.host.synced()[key]?.sha === sha) continue
       try {
@@ -214,6 +235,7 @@ export class RepoSync {
       if (!list.length) return this.head.sha
       const tree = await this.gh.createTree(this.head.tree, list)
       const sha = await this.gh.createCommit(message, tree, [this.head.sha])
+      this.live()
       if (await this.gh.updateRef(this.branch, sha)) {
         this.head = { sha, tree, etag: null }
         return sha

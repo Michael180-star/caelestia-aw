@@ -57,11 +57,12 @@ export class Ensemble {
   runner!: Runner
   hub!: CloudHub
   private repo: RepoSync | null = null
-  private repoKey = ''
+  private repoKey: string | null = null
   private timers: ReturnType<typeof setInterval>[] = []
   private stopPersist: (() => void) | null = null
   private stopWatch: (() => void) | null = null
   private syncing: Promise<void> | null = null
+  private syncingRepo: RepoSync | null = null
   private starting = new Set<string>()
   private pulledAt = 0
   private pushedAt = 0
@@ -156,6 +157,7 @@ export class Ensemble {
     this.soonTimer = null
     this.stopWatch?.()
     this.stopPersist?.()
+    this.dropRepo()
   }
 
   private every(ms: number, fn: () => void) {
@@ -244,8 +246,14 @@ export class Ensemble {
   }
 
   sync(): Promise<void> {
-    this.syncing ??= this.syncOnce().finally(() => (this.syncing = null))
-    return this.syncing
+    if (this.syncing && this.syncingRepo === this.repo) return this.syncing
+    const next = () => this.syncOnce()
+    const run: Promise<void> = (this.syncing ?? Promise.resolve()).then(next, next).finally(() => {
+      if (this.syncing === run) this.syncing = null
+    })
+    this.syncing = run
+    this.syncingRepo = this.repo
+    return run
   }
 
   private async syncOnce() {
@@ -256,7 +264,7 @@ export class Ensemble {
     let failure: unknown = null
     const attempt = async (step: () => Promise<unknown>) => {
       try {
-        await step()
+        if (repo === this.repo) await step()
       } catch (e) {
         failure ??= e
       }
@@ -294,6 +302,7 @@ export class Ensemble {
     const token = config ? await this.platform.secrets.get(GITHUB_SECRET).catch(() => null) : null
     const key = config && token ? `${config.name}\n${config.branch}\n${token}` : ''
     if (key === this.repoKey) return
+    this.repo?.close()
     this.repoKey = key
     this.repo = config && token ? new RepoSync(createGitHub({ repo: config.name, token, fetch: this.platform.fetch }), storeHost(), config.branch) : null
     this.installed = false
@@ -302,11 +311,18 @@ export class Ensemble {
     store.set({ syncStatus: this.repo ? 'idle' : 'off', syncError: null })
   }
 
+  private dropRepo(): void {
+    this.repo?.close()
+    this.repo = null
+    this.repoKey = null
+  }
+
   async connectRepo(name: string, token: string): Promise<SyncProblem | null> {
     const repo = repoName(name)
     const secret = token.trim()
     const info = await checkRepo(createGitHub({ repo, token: secret, fetch: this.platform.fetch }))
     await this.platform.secrets.set(GITHUB_SECRET, secret)
+    this.dropRepo()
     store.set((s) => ({
       repo: { name: repo, branch: info.defaultBranch },
       secrets: { ...s.secrets, [GITHUB_SECRET]: true },

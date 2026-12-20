@@ -20,6 +20,7 @@ const settings = { ...defaultSettings('de'), onboarded: true, notify: { 'needs-y
 
 interface Harness {
   fake?: FakeGitHub
+  github?: typeof fetch
   secrets?: Record<string, string>
   fired?: { url: string; text: string; auth: string }[]
   saved?: [string, string][]
@@ -35,8 +36,9 @@ function platform(h: Harness = {}): Platform {
       h.fired?.push({ url, text: (JSON.parse(String(init?.body)) as { text: string }).text, auth: headers.get('authorization') ?? '' })
       return new Response(JSON.stringify({ claude_code_session_id: 'cse_1', claude_code_session_url: 'https://claude.ai/code/cse_1' }), { status: 200 })
     }
-    if (!h.fake) throw new Error('offline')
-    return h.fake.fetch(input, init)
+    const github = h.github ?? h.fake?.fetch
+    if (!github) throw new Error('offline')
+    return github(input, init)
   }
   return {
     kind: 'desktop',
@@ -53,6 +55,12 @@ function platform(h: Harness = {}): Platform {
 
 function routine(id: string, over: Partial<Routine>): Routine {
   return { id, title: id, prompt: 'tu was', schedule: { type: 'daily', time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] }, runOn: 'pc', enabled: true, threadId: 'main', lastRunAt: null, createdAt: now - 2 * 24 * HOUR, updatedAt: now, ...over }
+}
+
+function held(fake: FakeGitHub): { fetch: typeof fetch; release: () => void } {
+  let release = () => undefined as void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  return { fetch: async (input, init) => (await gate, fake.fetch(input, init)), release }
 }
 
 function linked(fake: FakeGitHub, secrets: Record<string, string> = {}): Record<string, string> {
@@ -204,6 +212,34 @@ describe('app', () => {
     await quit!()
     const id = store.get().deviceId
     expect(JSON.parse(fake.files()[`state/devices/${id}.json`])).toMatchObject({ id, freeSubscription: false, seenAt: now })
+  })
+
+  it('a stopped app leaves the state alone while its last sync finishes', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const gate = held(fake)
+    app = new Ensemble(platform({ github: gate.fetch, secrets: linked(fake) }), text)
+    await app.start()
+    app.stop()
+    const { dirty, synced } = store.get()
+    gate.release()
+    await app.sync()
+    expect(store.get()).toMatchObject({ dirty, synced })
+    expect(Object.keys(fake.files())).toEqual(['README.md'])
+  })
+
+  it('connecting another repo while a sync still runs puts everything into the new one', async () => {
+    const old = new FakeGitHub({ 'README.md': 'Alt' }, 'alex/alt')
+    const fresh = new FakeGitHub({ 'README.md': 'Daten' })
+    const gate = held(old)
+    const github: typeof fetch = (input, init) => (String(input).includes(`/repos/${old.repo}/`) ? gate.fetch(input, init) : fresh.fetch(input, init))
+    app = new Ensemble(platform({ github, secrets: linked(old) }), text)
+    await app.start()
+    const unwatch = store.subscribe((s) => s.repo?.name === fresh.repo && gate.release())
+    expect(await app.connectRepo(fresh.repo, fresh.token)).toBeNull()
+    unwatch()
+    const id = store.get().deviceId
+    expect(Object.keys(fresh.files())).toContain(`state/devices/${id}.json`)
+    expect(Object.keys(old.files()).filter((p) => p.startsWith('state/'))).toEqual([])
   })
 
   it('migrates old routines once: no deployment fields, builtins run anywhere, an untouched check-in goes quiet', async () => {
