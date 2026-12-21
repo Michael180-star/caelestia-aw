@@ -30,6 +30,7 @@ const TEXT = {
   checking: 'note.checking',
   checked: 'note.checked',
   cloudLost: 'note.cloudLost',
+  cloudLostChat: 'note.cloudLostChat',
   reply: 'note.reply',
 } as const
 

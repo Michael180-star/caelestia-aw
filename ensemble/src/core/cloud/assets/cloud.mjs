@@ -3,12 +3,14 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const STATE = join(tmpdir(), 'ensemble-cloud.json')
 const POLL_MS = Number(process.env.ENSEMBLE_POLL_MS) || 10_000
 const BEAT_MS = Number(process.env.ENSEMBLE_BEAT_MS) || 120_000
 const WAIT_MS = Number(process.env.ENSEMBLE_WAIT_MS) || 540_000
+const STALE_MS = 6 * 3_600_000
 const MAX_FILE = 50 * 1024 * 1024
 const ID = /^[A-Za-z0-9_-]+$/
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 'Ensemble', GIT_AUTHOR_EMAIL: 'ensemble@localhost', GIT_COMMITTER_NAME: 'Ensemble', GIT_COMMITTER_EMAIL: 'ensemble@localhost' }
@@ -28,12 +30,12 @@ function git(args, { input, env = ENV, allowFail = false } = {}) {
   return res.status === 0 ? res.stdout.replace(/\n$/, '') : null
 }
 
-function retry(fn) {
+function retry(fn, tries = 5) {
   for (let i = 0; ; i++) {
     try {
       return fn()
     } catch (e) {
-      if (i >= 4) throw e
+      if (i >= tries - 1 || /\[rejected\]/.test(e.message)) throw e
       sleepSync(1000 * 2 ** i)
     }
   }
@@ -92,7 +94,7 @@ function bump(state, key) {
   return state.n[key]
 }
 
-function push(state) {
+function push(state, tries) {
   setFile(state, 'alive.json', json({ run: state.run, at: Date.now(), until: state.until, current: state.current, done: state.done, ended: !!state.ended }))
   const env = { ...ENV, GIT_INDEX_FILE: join(tmpdir(), `ensemble-${state.run}.index`) }
   git(['read-tree', '--empty'], { env })
@@ -100,7 +102,7 @@ function push(state) {
   git(['update-index', '--index-info'], { env, input: lines.join('\n') + '\n' })
   const tree = git(['write-tree'], { env })
   const commit = git(['commit-tree', tree, ...(state.parent ? ['-p', state.parent] : []), '-m', 'ensemble: cloud'])
-  retry(() => git(['push', '-q', 'origin', `${commit}:refs/heads/${state.branch}`]))
+  retry(() => git(['push', '-q', 'origin', `${commit}:refs/heads/${state.branch}`]), tries)
   state.parent = commit
   state.beat = Date.now()
   save(state)
@@ -308,6 +310,15 @@ const commands = {
     push(state)
     process.stdout.write(text ? 'Schritt gemeldet.\n' : 'OK.\n')
     report(state, id)
+  },
+  beat() {
+    try {
+      const state = load(false)
+      const quiet = Date.now() - (state?.beat ?? 0)
+      if (!state?.current || state.ended || quiet < BEAT_MS || quiet > STALE_MS) return
+      process.chdir(resolve(dirname(fileURLToPath(import.meta.url)), '..'))
+      push(state, 1)
+    } catch {}
   },
   tools() {
     const state = load()

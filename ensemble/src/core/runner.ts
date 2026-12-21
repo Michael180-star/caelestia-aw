@@ -68,7 +68,7 @@ export class SessionGone extends Error {
 
 export class Requeue extends Error {}
 
-export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou' | 'checking' | 'checked' | 'cloudLost'
+export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou' | 'checking' | 'checked' | 'cloudLost' | 'cloudLostChat'
 
 export interface CloudView {
   warm(accountId: string): boolean
@@ -968,7 +968,7 @@ export class Runner {
     const redo = job.cloud.redo ?? 0
     if (redo < 1) {
       this.forget(job, 'cloud', run)
-      patchJob(jobId, { state: 'pending', engine: undefined, sessionId: undefined, checkpoint: undefined, cloud: { ...job.cloud, redo: redo + 1 }, notes: this.undelivered(jobId, entry) })
+      patchJob(jobId, { state: 'pending', engine: undefined, sessionId: undefined, checkpoint: undefined, cloud: { ...job.cloud, run: '', redo: redo + 1 }, notes: this.undelivered(jobId, entry) })
       void this.drive(jobId)
       return true
     }
@@ -978,6 +978,27 @@ export class Runner {
     if (job.taskId) patchTask(job.taskId, { status: 'failed', summary: message, finishedAt: this.now() })
     appendMessage({ threadId: job.threadId, role: 'event', kind: 'error', text: message, jobId, taskRefs: job.taskId ? [job.taskId] : undefined })
     return true
+  }
+
+  cloudTakeOver(job: CloudJob, url: string | null): boolean {
+    const s = store.get()
+    const task = job.taskId ? s.tasks[job.taskId] : undefined
+    const routine = job.routineId ? s.routines[job.routineId] : undefined
+    const bubble = s.messages[cloudBubbleId(job.id)]
+    if (job.kind === 'task' && task && !task.deletedAt && (task.status === 'running' || task.status === 'queued' || task.status === 'waiting')) this.startTask(task.id)
+    else if (job.kind === 'routine' && routine && !routine.deletedAt && (routine.lastRunAt ?? 0) <= job.createdAt) this.runRoutine(routine.id)
+    else if (job.kind === 'chat' && bubble?.pending) {
+      patchMessage(bubble.id, { pending: false })
+      appendMessage({ threadId: job.threadId, role: 'event', kind: 'error', text: this.deps.text('cloudLostChat', { url: url ?? '' }), jobId: job.id })
+    }
+    return true
+  }
+
+  cloudGone(jobId: string, run: string): void {
+    const job = store.get().jobs[jobId]
+    if (!job || !OPEN.has(job.state) || job.cloud?.run !== run) return
+    this.release(jobId)
+    patchJob(jobId, { state: 'done' })
   }
 
   private prune(now: number): void {

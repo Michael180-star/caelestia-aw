@@ -1,4 +1,4 @@
-import type { AccountUsage, LimitWindow, Spend, Task } from '../types'
+import type { AccountUsage, LimitWindow, Message, Spend, Task, TaskStatus } from '../types'
 
 interface Versioned {
   id: string
@@ -6,18 +6,38 @@ interface Versioned {
   deletedAt?: number
 }
 
-export function newer<T extends Versioned>(a: T, b: T): T {
-  const win = a.updatedAt !== b.updatedAt ? (a.updatedAt > b.updatedAt ? a : b) : JSON.stringify(a) >= JSON.stringify(b) ? a : b
+const later = <T extends Versioned>(a: T, b: T): T => (a.updatedAt !== b.updatedAt ? (a.updatedAt > b.updatedAt ? a : b) : JSON.stringify(a) >= JSON.stringify(b) ? a : b)
+
+function keepDeleted<T extends Versioned>(win: T, a: T, b: T): T {
   const deletedAt = Math.max(a.deletedAt ?? 0, b.deletedAt ?? 0)
   return deletedAt && win.deletedAt !== deletedAt ? { ...win, deletedAt } : win
 }
 
+export function newer<T extends Versioned>(a: T, b: T): T {
+  return keepDeleted(later(a, b), a, b)
+}
+
+const OPEN = new Set<TaskStatus>(['queued', 'running', 'waiting', 'needs-you'])
+
+const undoes = (stale: Task, finished: Task) =>
+  (finished.status === 'done' || finished.status === 'failed') && !!finished.finishedAt && OPEN.has(stale.status) && (stale.startedAt ?? 0) <= (finished.startedAt ?? 0)
+
 export function mergeTask(a: Task, b: Task): Task {
-  const win = newer(a, b)
+  const first = later(a, b)
+  const other = first === a ? b : a
+  const win = keepDeleted(undoes(first, other) ? other : first, a, b)
   const startedAt = Math.max(a.startedAt ?? 0, b.startedAt ?? 0)
   const cancelledAt = Math.max(a.cancelledAt ?? 0, b.cancelledAt ?? 0)
   if (!cancelledAt || cancelledAt <= startedAt || win.status === 'cancelled') return win
   return { ...win, status: 'cancelled', cancelledAt, finishedAt: win.finishedAt ?? cancelledAt }
+}
+
+export function theirs<T extends Versioned>(local: T, remote: T): T {
+  return keepDeleted(remote, local, remote)
+}
+
+export function mergeMessage(a: Message, b: Message): Message {
+  return !a.pending === !b.pending ? newer(a, b) : keepDeleted(a.pending ? b : a, a, b)
 }
 
 export function mergeRecords<T extends Versioned>(local: T[], remote: T[]): T[] {

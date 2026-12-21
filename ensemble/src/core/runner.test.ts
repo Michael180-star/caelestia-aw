@@ -3,7 +3,7 @@ import { initialState, store } from './store'
 import { cloudBubbleId, planExecution, Runner, SessionGone, type CloudView, type EngineAdapter, type EngineStart, type Plan, type PlanContext, type RunnerDeps } from './runner'
 import { account, usage } from './testkit'
 import { approvalFor } from './activity'
-import { createTask, patchMessage, patchSettings, patchTask, upsertJob, upsertRoutine, upsertThread } from './actions'
+import { appendMessage, createTask, patchMessage, patchSettings, patchTask, upsertJob, upsertRoutine, upsertThread } from './actions'
 import { mainThread } from './defaults'
 import { continuePrompt, handOverPrompt, verifyPrompt, voicePrompt } from './prompts'
 import type { CloudJob, RunResult } from './cloud/protocol'
@@ -695,6 +695,63 @@ describe('cloud work', () => {
     expect(cloud.starts).toHaveLength(2)
     expect(store.get().tasks[task.id]).toMatchObject({ status: 'failed', summary: 'cloudLost https://claude.ai/code/s2' })
     expect(store.get().jobs[jobId].state).toBe('failed')
+  })
+
+  it('a lost run reported twice is still tried only once more', async () => {
+    const { runner, cloud } = phone()
+    const task = createTask({ title: 'Recherche', goal: 'Flüge' })
+    runner.startTask(task.id)
+    await flush()
+    const jobId = cloud.starts[0].jobId
+    cloud.emit({ type: 'session', sessionId: 'r1' })
+    runner.cloudLost(jobId, 'r1')
+    runner.cloudLost(jobId, 'r1')
+    await flush()
+    runner.cloudLost(jobId, 'r1')
+    await flush()
+    expect(cloud.starts).toHaveLength(2)
+    expect(store.get().jobs[jobId].state).toBe('running')
+    expect(store.get().tasks[task.id].status).toBe('running')
+  })
+
+  it('takes over a task, a routine and a chat that another device lost in the cloud, each once', async () => {
+    const { runner, cloud } = phone({ text: (key, vars) => (vars?.url ? `${key} ${vars.url}` : key) })
+    const lost = (over: Partial<CloudJob>): CloudJob => ({ id: 'j-pc', run: 'r9', kind: 'task', title: '', prompt: 'Mach es', system: '', threadId: 'main', origin: 'pc', createdAt: clock - HOUR, ...over })
+    const task = createTask({ title: 'Recherche', goal: 'Flüge', status: 'running' })
+    const done = createTask({ title: 'Erledigt', goal: 'Schon fertig', status: 'done' })
+    upsertRoutine({ id: 'r', title: 'Backup', prompt: 'Sichern', runOn: 'auto', enabled: true, threadId: 'main', lastRunAt: clock - HOUR, createdAt: clock, updatedAt: clock, schedule: { type: 'daily', time: '22:00', days: [1, 2, 3, 4, 5] } })
+    appendMessage({ id: cloudBubbleId('j-chat'), threadId: 'main', role: 'assistant', text: '', pending: true, jobId: 'j-chat' })
+    for (let i = 0; i < 2; i++) {
+      expect(runner.cloudTakeOver(lost({ taskId: task.id }), 'https://claude.ai/code/s9')).toBe(true)
+      expect(runner.cloudTakeOver(lost({ id: 'j-done', taskId: done.id }), null)).toBe(true)
+      expect(runner.cloudTakeOver(lost({ id: 'j-r', kind: 'routine', routineId: 'r' }), null)).toBe(true)
+      expect(runner.cloudTakeOver(lost({ id: 'j-chat', kind: 'chat' }), 'https://claude.ai/code/s9')).toBe(true)
+      await flush()
+    }
+    expect(cloud.starts.map((s) => s.taskId ?? s.routineId)).toEqual([task.id, 'r'])
+    expect(cloud.starts.every((s) => s.jobId !== 'j-pc' && s.origin === 'phone')).toBe(true)
+    expect(store.get().tasks[done.id].status).toBe('done')
+    expect(store.get().messages[cloudBubbleId('j-chat')].pending).toBe(false)
+    expect(Object.values(store.get().messages).filter((m) => m.kind === 'error').map((m) => m.text)).toEqual(['cloudLostChat https://claude.ai/code/s9'])
+  })
+
+  it('lets go of its cloud job quietly when another device took it over', async () => {
+    const { runner, cloud } = phone()
+    const task = createTask({ title: 'Recherche', goal: 'Flüge' })
+    runner.startTask(task.id)
+    await flush()
+    const jobId = cloud.starts[0].jobId
+    cloud.emit({ type: 'session', sessionId: 'r1' })
+    runner.cloudGone(jobId, 'r2')
+    expect(store.get().jobs[jobId].state).toBe('running')
+    runner.cloudGone(jobId, 'r1')
+    await flush()
+    expect(store.get().jobs[jobId].state).toBe('done')
+    expect(store.get().tasks[task.id].status).toBe('running')
+    runner.cloudLost(jobId, 'r1')
+    await flush()
+    expect(cloud.starts).toHaveLength(1)
+    expect(cloud.stopped).toBe(0)
   })
 
   it('a running cloud job whose run vanished counts as lost, unless its answer already arrived', async () => {

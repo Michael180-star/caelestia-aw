@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Activity, Approval, UsageSnapshot } from '../../src/core/types'
-import { CodexHost, CodexLimit, CodexLogin, type ExecuteHooks, type ExecuteRequest } from './host'
+import { CodexHost, CodexLimit, CodexLogin, type CodexHostDeps, type ExecuteHooks, type ExecuteRequest } from './host'
 
 const FAKE = String.raw`
 const fs = require('fs')
@@ -59,9 +59,22 @@ async function turn(m, reply) {
   if (task === 'aufgebraucht') return done('failed', { message: 'You have hit your usage limit', codexErrorInfo: 'usageLimitExceeded' })
   if (task === 'abgemeldet') return done('failed', { message: 'Your access token could not be refreshed', codexErrorInfo: 'unauthorized' })
   if (task === 'limit') {
+    item('completed', { type: 'commandExecution', id: 'c0', command: 'npm install', status: 'completed', exitCode: 0 })
+    item('completed', { type: 'fileChange', id: 'f0', status: 'completed', changes: [{ path: '/out/teil.md', kind: { type: 'add' } }] })
     send({ method: 'account/rateLimits/updated', params: { rateLimits: { primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: null } } })
     await stopped
     return done('interrupted')
+  }
+  if (task === 'knapp') {
+    item('completed', { type: 'commandExecution', id: 'c0', command: 'git push', status: 'completed', exitCode: 0 })
+    item('completed', { type: 'agentMessage', id: 'm0', text: 'Gepusht.' })
+    send({ method: 'account/rateLimits/updated', params: { rateLimits: { primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 91, windowDurationMins: 10080, resetsAt: 1900500000 } } } })
+    return done('completed')
+  }
+  if (task === 'bildschirm') {
+    const r = await ask('item/tool/call', { threadId, turnId, callId: 'k2', tool: 'see_screen', arguments: {} })
+    item('completed', { type: 'agentMessage', id: 'm2', text: r.result.success ? 'gesehen' : 'verweigert: ' + r.result.contentItems[0].text })
+    return done('completed')
   }
   const cmd = { type: 'commandExecution', id: 'c1', command: 'ls', status: 'inProgress' }
   item('started', cmd)
@@ -86,6 +99,19 @@ let opened: string[]
 let children: ChildProcess[]
 let installed = true
 
+const deps = (over: Partial<CodexHostDeps> = {}): CodexHostDeps => ({
+  dir,
+  version: '1.0.0',
+  pkg: { binary: () => (installed ? { exe: 'codex', pathDir: join(dir, 'bin') } : null), install: async () => ({ state: 'ready', progress: 1, error: null, size: 0 }) },
+  spawn: (_exe, args, env) => {
+    const child = spawn(process.execPath, [script, ...args], { env, stdio: ['pipe', 'pipe', 'ignore'] })
+    children.push(child)
+    return child as ChildProcess & { stdin: NonNullable<ChildProcess['stdin']>; stdout: NonNullable<ChildProcess['stdout']> }
+  },
+  open: async (url) => void opened.push(url),
+  ...over,
+})
+
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'ensemble-codex-host-'))
   script = join(dir, 'app-server.cjs')
@@ -93,17 +119,7 @@ beforeEach(async () => {
   opened = []
   children = []
   installed = true
-  host = new CodexHost({
-    dir,
-    version: '1.0.0',
-    pkg: { binary: () => (installed ? { exe: 'codex', pathDir: join(dir, 'bin') } : null), install: async () => ({ state: 'ready', progress: 1, error: null, size: 0 }) },
-    spawn: (_exe, args, env) => {
-      const child = spawn(process.execPath, [script, ...args], { env, stdio: ['pipe', 'pipe', 'ignore'] })
-      children.push(child)
-      return child as ChildProcess & { stdin: NonNullable<ChildProcess['stdin']>; stdout: NonNullable<ChildProcess['stdout']> }
-    },
-    open: async (url) => void opened.push(url),
-  })
+  host = new CodexHost(deps())
 })
 afterEach(async () => {
   await host.dispose()
@@ -202,8 +218,41 @@ describe('CodexHost', () => {
     const log = await calls('acc1')
     const starts = log.filter((c) => c.method === 'thread/start')
     expect(starts).toHaveLength(2)
-    expect(starts[0].params.config).toMatchObject({ 'mcp_servers.browser.command': '/usr/bin/electron', 'mcp_servers.browser.args': ['cli.js', '--headless'], 'mcp_servers.browser.env': { ELECTRON_RUN_AS_NODE: '1' } })
+    expect(starts[0].params.config).toMatchObject({
+      'mcp_servers.browser.command': '/usr/bin/electron',
+      'mcp_servers.browser.args': ['cli.js', '--headless'],
+      'mcp_servers.browser.env': { ELECTRON_RUN_AS_NODE: '1' },
+      'mcp_servers.browser.disabled_tools': ['browser_run_code_unsafe'],
+    })
     expect(log.filter((c) => c.method === 'turn/start').map((c) => c.params.threadId)).toEqual(['T1', 'T1', 'T2'])
+  })
+
+  it('keeps the browser away from Codex when risky steps need a yes', async () => {
+    await login()
+    const browser = { command: '/usr/bin/electron', args: ['cli.js'], env: {} }
+    await host.execute(request({ browser, permission: 'ask-risky' }), hooks().h)
+    const start = (await calls('acc1')).find((c) => c.method === 'thread/start')!.params
+    expect(Object.keys(start.config as object).filter((k) => k.startsWith('mcp_servers.'))).toEqual([])
+  })
+
+  it('starts a fresh thread when the settings or tools of a session change', async () => {
+    await login()
+    const screen = { name: 'see_screen', description: 'Bildschirm', inputSchema: { type: 'object' } }
+    await host.execute(request(), hooks().h)
+    await host.execute(request(), hooks().h)
+    await host.execute(request({ web: false }), hooks().h)
+    await host.execute(request({ web: false, tools: [...request().tools, screen] }), hooks().h)
+    const log = await calls('acc1')
+    expect(log.filter((c) => c.method === 'turn/start').map((c) => c.params.threadId)).toEqual(['T1', 'T1', 'T2', 'T3'])
+    expect(log.filter((c) => c.method === 'thread/start')[1].params.config).toMatchObject({ web_search: 'disabled' })
+    expect(log.filter((c) => c.method === 'thread/unsubscribe').map((c) => c.params.threadId)).toEqual(['T1', 'T2'])
+  })
+
+  it('refuses a tool this job does not offer', async () => {
+    await login()
+    const { h, seen } = hooks()
+    expect(await host.execute(request({ task: 'bildschirm' }), h)).toContain('verweigert: ')
+    expect(seen.tools).toEqual([])
   })
 
   it('stops at the limit Ensemble may use and says when it resets', async () => {
@@ -212,8 +261,20 @@ describe('CodexHost', () => {
     const err = await host.execute(request({ task: 'limit' }), h).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(CodexLimit)
     expect((err as CodexLimit).resetsAt).toBe(1_900_000_000_000)
+    expect((err as CodexLimit).done).toBe('Ausgeführt: npm install\nGeänderte Dateien: /out/teil.md')
     expect(seen.usage).toEqual([{ five_hour: { utilization: 100, resets_at: new Date(1_900_000_000_000).toISOString() } }])
     expect((await calls('acc1')).map((c) => c.method)).toContain('turn/interrupt')
+  })
+
+  it('keeps a job that reached the reserve in its last step and takes no new one', async () => {
+    await login()
+    const { h, seen } = hooks()
+    expect(await host.execute(request({ task: 'knapp' }), h)).toBe('Gepusht.')
+    expect(seen.usage).toHaveLength(1)
+    const err = await host.execute(request({ key: 'session-2' }), hooks().h).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(CodexLimit)
+    expect((err as CodexLimit).resetsAt).toBe(1_900_500_000_000)
+    expect((await calls('acc1')).filter((c) => c.method === 'turn/start')).toHaveLength(1)
   })
 
   it('turns a used-up plan into a limit', async () => {
@@ -258,6 +319,17 @@ describe('CodexHost', () => {
     await expect(host.execute(request({ task: 'crash' }), hooks().h)).rejects.toThrow('ChatGPT wurde beendet.')
     expect(await host.account('acc1')).toEqual({ email: 'alex@example.test', plan: 'plus' })
     expect(children).toHaveLength(2)
+  })
+
+  it('never lets the idle timer of a crashed Codex stop the next one', async () => {
+    host = new CodexHost(deps({ idle: 200 }))
+    await login()
+    await expect(host.execute(request({ task: 'crash' }), hooks().h)).rejects.toThrow('ChatGPT wurde beendet.')
+    const stop = new AbortController()
+    const pending = host.execute(request({ task: 'warte' }), hooks({ signal: stop.signal }).h)
+    await new Promise((r) => setTimeout(r, 500))
+    stop.abort()
+    await expect(pending).rejects.toThrow('abgebrochen')
   })
 
   it('logs out and forgets the account folder', async () => {

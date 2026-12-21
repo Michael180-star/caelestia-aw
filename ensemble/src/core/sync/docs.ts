@@ -1,7 +1,7 @@
 import type { State } from '../store'
 import type { Account, AccountUsage, Device, Job, Message, Output, Routine, Settings, Task, Thread } from '../types'
 import { dayKey } from '../time'
-import { mergeById, mergeLines, mergeRecords, mergeTask, mergeUsage } from './merge'
+import { mergeById, mergeLines, mergeMessage, mergeRecords, mergeTask, mergeUsage, newer, theirs } from './merge'
 
 export const MEMORY_PREFIX = 'memory:'
 
@@ -96,8 +96,9 @@ export function applyDoc(path: string, content: string, s: State): Partial<State
     return { memory: { ...s.memory, [docPath]: { path: docPath, content: merged, updatedAt: Date.now() } } }
   }
   const data = JSON.parse(content) as unknown
-  if (path === paths.threads) return { threads: mergeById(s.threads, data as Thread[]) }
-  if (path === paths.routines) return { routines: mergeById(s.routines, data as Routine[]) }
+  const joining = !s.synced[path]
+  if (path === paths.threads) return { threads: mergeById(s.threads, data as Thread[], joining ? theirs : newer) }
+  if (path === paths.routines) return { routines: mergeById(s.routines, data as Routine[], joining ? theirs : newer) }
   if (path === paths.outputs) return { outputs: mergeById(s.outputs, data as Output[]) }
   if (path === paths.accounts) {
     const doc = data as AccountsDoc
@@ -107,11 +108,10 @@ export function applyDoc(path: string, content: string, s: State): Partial<State
   }
   if (path === paths.settings) {
     const remote = data as SharedSettings
-    const joining = remote.onboarded && !s.settings.onboarded
-    return joining || remote.updatedAt > s.settings.updatedAt ? { settings: { ...s.settings, ...remote } } : {}
+    return (remote.onboarded && (joining || !s.settings.onboarded)) || remote.updatedAt > s.settings.updatedAt ? { settings: { ...s.settings, ...remote } } : {}
   }
   const kind = path.split('/')[1]
-  if (kind === 'messages') return { messages: mergeById(s.messages, data as Message[]) }
+  if (kind === 'messages') return { messages: mergeById(s.messages, data as Message[], mergeMessage) }
   if (kind === 'tasks') return { tasks: mergeById(s.tasks, [data as Task], mergeTask) }
   if (kind === 'devices') {
     const device = data as Device

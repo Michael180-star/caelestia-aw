@@ -28,6 +28,7 @@ export interface Sandbox {
   sandbox: 'read-only' | 'workspace-write' | 'danger-full-access'
   approvalPolicy: 'never' | 'on-request'
   network: boolean
+  browser: boolean
 }
 
 export const LOCKED_TOOLS = ['Bash', 'BashOutput', 'KillShell', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit']
@@ -102,11 +103,11 @@ export function isLimitError(error: CodexTurnError | null | undefined): boolean 
 export function sandboxFor(level: PermissionLevel): Sandbox | null {
   switch (level) {
     case 'auto':
-      return { sandbox: 'workspace-write', approvalPolicy: 'never', network: true }
+      return { sandbox: 'workspace-write', approvalPolicy: 'never', network: true, browser: true }
     case 'full':
-      return { sandbox: 'danger-full-access', approvalPolicy: 'never', network: true }
+      return { sandbox: 'danger-full-access', approvalPolicy: 'never', network: true, browser: true }
     case 'ask-risky':
-      return { sandbox: 'read-only', approvalPolicy: 'on-request', network: false }
+      return { sandbox: 'read-only', approvalPolicy: 'on-request', network: false, browser: false }
     default:
       return null
   }

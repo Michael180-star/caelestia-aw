@@ -14,7 +14,7 @@ const MIN = 60_000
 const acc = account({ id: 'pro', cloud: { routineId: 'trig_pro', startsPerDay: 5 } })
 
 function recorder() {
-  const log = { steps: [] as [string, RunStep, boolean][], tools: [] as [string, RunTool][], outputs: [] as string[][], results: [] as [string, RunResult][], settled: [] as string[], late: [] as string[][], lost: [] as string[] }
+  const log = { steps: [] as [string, RunStep, boolean][], tools: [] as [string, RunTool][], outputs: [] as string[][], results: [] as [string, RunResult][], settled: [] as string[], late: [] as string[][], lost: [] as string[], takeOver: [] as string[], gone: [] as string[] }
   const apply: CloudApply = {
     step: (job, step, running) => void log.steps.push([job.id, step, running]),
     tool: async (job, tool) => void log.tools.push([job.id, tool]),
@@ -22,6 +22,8 @@ function recorder() {
     result: (job, result) => void log.results.push([job.id, result]),
     settled: (id, _run, status, late) => void (log.settled.push(`${id}:${status}`), log.late.push(late)),
     lost: (id) => (log.lost.push(id), true),
+    takeOver: (job) => (log.takeOver.push(job.id), true),
+    gone: (id) => void log.gone.push(id),
   }
   return { log, apply }
 }
@@ -95,6 +97,7 @@ describe('cloud hub', () => {
     expect(store.get().usage.pro.cloudBlockedUntil).toBe(T0 + 600_000)
     expect(limited.fake.files()['cloud/runs']).toBeUndefined()
     expect(Object.keys(limited.fake.files())).toEqual(['README.md'])
+    store.set({ usage: {} })
     const bad = setup(401)
     await bad.repo.pull()
     await expect(bad.hub.dispatch({ job: job('j1'), account: acc, keepAliveMin: 10 })).rejects.toMatchObject({ reason: 'token' })
@@ -120,7 +123,18 @@ describe('cloud hub', () => {
     expect(store.get().usage.pro.cloudBlockedUntil).toBe(Date.parse('2026-12-20T00:00:00Z'))
   })
 
-  it('applies steps, tools, files and the result once, and a second device only repeats the steps', async () => {
+  it('never fires while the account is blocked: a chat waits in a warm run, without one nothing is sent', async () => {
+    const { fires, hub, repo } = setup()
+    await repo.pull()
+    const first = await hub.dispatch({ job: job('j1'), account: acc, keepAliveMin: 10 })
+    store.set((s) => ({ usage: { ...s.usage, pro: { ...s.usage.pro, cloudBlockedUntil: clock + 10 * MIN } } }))
+    expect((await hub.dispatch({ job: job('j2', 'chat'), account: acc, keepAliveMin: 10 })).run).toBe(first.run)
+    expect(fires).toHaveLength(1)
+    await expect(hub.dispatch({ job: job('j3', 'chat'), account: acc, keepAliveMin: 10, fresh: true })).rejects.toMatchObject({ status: 429, retryAt: clock + 10 * MIN })
+    expect(fires).toHaveLength(1)
+  })
+
+  it('applies steps, tools, files and the result once, and a device that loses the result touches nothing', async () => {
     const { fake, hub, repo, log } = setup()
     await repo.pull()
     const d = await hub.dispatch({ job: job('j1'), account: acc, keepAliveMin: 10 })
@@ -146,7 +160,7 @@ describe('cloud hub', () => {
     store.set({ deviceId: 'phone', cloudSeen: {} })
     const other = new CloudHub({ repo: () => new RepoSync(createGitHub({ repo: fake.repo, token: fake.token, fetch: fake.fetch }), storeHost(), 'main'), fetch, token: async () => null, apply: phone.apply, now: () => clock })
     await other.collect()
-    expect(phone.log.steps).toHaveLength(2)
+    expect(phone.log.steps).toHaveLength(0)
     expect(phone.log.tools).toHaveLength(0)
     expect(phone.log.outputs).toHaveLength(0)
     expect(phone.log.results).toHaveLength(0)
@@ -206,6 +220,49 @@ describe('cloud hub', () => {
     expect(hub.warm('pro')).toBe(false)
   })
 
+  it('leaves a lost job to its device while that device is around, and takes it over once it is away', async () => {
+    const { fake, hub, repo, log } = setup()
+    store.set({ deviceId: 'phone', devices: { pc: { id: 'pc', name: 'PC', kind: 'desktop', seenAt: clock, freeSubscription: true } } })
+    await repo.pull()
+    const d = await hub.dispatch({ job: job('j1'), account: acc, keepAliveMin: 10 })
+    cloudPush(fake, d.run, { 'progress/j1/1.json': { n: 1, at: clock, text: 'Lese' } }, { current: 'j1' })
+    clock += 31 * MIN
+    store.set((s) => ({ devices: { pc: { ...s.devices.pc, seenAt: clock - 2 * MIN } } }))
+    await hub.collect()
+    expect([log.lost, log.takeOver]).toEqual([[], []])
+    store.set((s) => ({ devices: { pc: { ...s.devices.pc, seenAt: clock - 11 * MIN } } }))
+    await hub.collect()
+    await hub.collect()
+    expect([log.lost, log.takeOver]).toEqual([[], ['j1']])
+    expect(fake.files()[`cloud/inbox/${d.run}/j1.moved`]).toBe('{}')
+    expect(Object.entries(fake.files()).find(([p]) => p.endsWith('/cloud-lost-j1.json'))?.[1]).toContain('"device":"phone"')
+  })
+
+  it('lets only one device handle a lost job', async () => {
+    const { fake, hub, repo, log } = setup()
+    await repo.pull()
+    const d = await hub.dispatch({ job: job('j1'), account: acc, keepAliveMin: 10 })
+    expect(await repo.claim('cloud-lost-j1', clock, 'phone')).toBe(true)
+    clock += 11 * MIN
+    await hub.collect()
+    expect([log.lost, log.takeOver]).toEqual([[], []])
+    expect(fake.files()[`cloud/inbox/${d.run}/j1.moved`]).toBeUndefined()
+  })
+
+  it('tells its device once when another device took one of its jobs over', async () => {
+    const { fake, hub, repo, log } = setup()
+    await repo.pull()
+    const d = await hub.dispatch({ job: job('j1'), account: acc, keepAliveMin: 10 })
+    cloudPush(fake, d.run, {}, { current: 'j1' })
+    await hub.collect()
+    fake.write({ [`cloud/inbox/${d.run}/j1.moved`]: '{}' }, 'main')
+    await repo.pull()
+    await hub.collect()
+    await hub.collect()
+    expect(log.gone).toEqual(['j1'])
+    expect(log.lost).toEqual([])
+  })
+
   it('ignores a late result for a moved job and a cancelled one', async () => {
     const { fake, hub, repo, log } = setup()
     await repo.pull()
@@ -235,17 +292,22 @@ describe('cloud hub', () => {
   })
 
   it('keeps a run whose job was never answered for a week, then gives up', async () => {
-    const { fake, hub, repo } = setup()
+    const { fake, hub, repo, log } = setup()
+    const pcAround = () => store.set({ devices: { pc: { id: 'pc', name: 'PC', kind: 'desktop', seenAt: clock, freeSubscription: false } } })
     store.set({ deviceId: 'phone' })
     await repo.pull()
     const d = await hub.dispatch({ job: { ...job('j1'), origin: 'pc' }, account: acc, keepAliveMin: 10 })
     cloudPush(fake, d.run, {}, { ended: true })
+    pcAround()
     await hub.collect()
     clock += 2 * 24 * 60 * MIN
+    pcAround()
     await hub.collect()
     expect(fake.head(`claude/ensemble-${d.run}`)).toBeTruthy()
     clock += 6 * 24 * 60 * MIN
+    pcAround()
     await hub.collect()
     expect(fake.head(`claude/ensemble-${d.run}`)).toBeNull()
+    expect(log.takeOver).toEqual([])
   })
 })

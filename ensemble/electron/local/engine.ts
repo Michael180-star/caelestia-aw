@@ -58,7 +58,7 @@ type Executor = NonNullable<LocalRunRequest['executor']>
 const DENIED = 'Der Mensch hat das abgelehnt.'
 const NO_BROWSER = 'Der Browser ist auf diesem PC noch nicht eingerichtet, es gibt weder Chrome noch Chromium. Braucht eine Aufgabe ihn, bitte den Menschen, ihn in Ensemble unter „Dieser PC“ zu installieren.'
 const PLANNER =
-  'ChatGPT arbeitet hier als dein Ausführer. Du planst, entscheidest und prüfst. Dateien schreiben, Befehle, Browser und Bildschirm übernimmt ChatGPT über das Werkzeug ausfuehren. Lesen und Suchen darfst du selbst. Gib jeden Auftrag vollständig, denn ChatGPT kennt das Gespräch nicht. Prüf das Ergebnis, bevor du dem Menschen antwortest, und schick bei Fehlern einen genauen Folgeauftrag.'
+  'ChatGPT arbeitet hier als dein Ausführer. Du planst, entscheidest und prüfst. Dateien schreiben, Befehle und Bildschirm übernimmt ChatGPT über das Werkzeug ausfuehren. Den Browser bedienst du selbst, wenn du seine Werkzeuge hast, sonst auch ChatGPT. Lesen und Suchen darfst du selbst. Gib jeden Auftrag vollständig, denn ChatGPT kennt das Gespräch nicht. Prüf das Ergebnis, bevor du dem Menschen antwortest, und schick bei Fehlern einen genauen Folgeauftrag.'
 const EXECUTOR =
   'Du bist der Ausführer in Ensemble. Claude plant und schickt dir Aufträge, du setzt sie gründlich und selbstständig um. Rückfragen gehen nicht: entscheide vernünftig und nenne deine Annahmen. Lege fertige Ergebnisse für den Menschen mit add_output ab. Antworte am Ende knapp für Claude: was erledigt ist, welche Dateien, was offen oder fehlgeschlagen ist.'
 const SEE_SCREEN: DynamicTool = {
@@ -159,7 +159,8 @@ export class LocalRuns {
         signal.addEventListener('abort', () => answer(false), { once: true })
         this.emit(req.runId, { type: 'approval', approval: approvalFor(toolUseID, name, input) })
       })
-    const exec = req.executor && this.codex && sandboxFor(req.permission) ? req.executor : null
+    const mode = sandboxFor(req.permission)
+    const exec = req.executor && this.codex && mode ? req.executor : null
     const roots = [...(req.folders.length ? [...more, out] : []), ...(req.browser ? [browserOutput()] : [])]
     const native = nativeTools({
       screen: req.screen && !exec,
@@ -171,7 +172,7 @@ export class LocalRuns {
     const connectors = await connectorServers(req.connectors)
     const base = await spentIn(req.resume)
     const found = req.browser ? await findBrowser() : null
-    const browser = req.browser && found?.ready && !exec ? await browserServer(found, await this.claimProfile(req.runId), req.browser.visible) : null
+    const browser = req.browser && found?.ready && !(exec && mode?.browser) ? await browserServer(found, await this.claimProfile(req.runId), req.browser.visible) : null
     const options: Options = {
       pathToClaudeCodeExecutable: executable,
       cwd,
@@ -232,12 +233,12 @@ export class LocalRuns {
       if (e instanceof CodexLogin) this.emit(req.runId, { type: 'executor-lost', account: exec.account, error: 'login' })
       else if (e instanceof CodexLimit) this.emit(req.runId, { type: 'limit-hit', resetsAt: e.resetsAt, account: exec.account })
       else throw e
-      return 'ChatGPT fällt gerade aus. Ensemble hält die Arbeit an und plant sie neu ein. Mach jetzt nichts weiter.'
+      return ['ChatGPT fällt gerade aus. Ensemble hält die Arbeit an und plant sie neu ein. Mach jetzt nichts weiter.', e.done ? `Bis dahin hat ChatGPT erledigt:\n${e.done}` : ''].filter(Boolean).join('\n\n')
     }
   }
 
   private async codexBrowser(req: LocalRunRequest): Promise<StdioServer | null> {
-    if (!req.browser) return null
+    if (!req.browser || !sandboxFor(req.permission)?.browser) return null
     const found = await findBrowser()
     if (!found.ready) return null
     const server = await browserServer(found, await this.claimProfile(req.runId), req.browser.visible)
@@ -253,6 +254,7 @@ export class LocalRuns {
   }
 
   private ask(runId: string, run: Run, approval: ReturnType<typeof approvalFor>): Promise<boolean> {
+    if (run.abort.signal.aborted) return Promise.resolve(false)
     return new Promise((resolve) => {
       run.approvals.set(approval.id, (allow) => {
         run.approvals.delete(approval.id)
@@ -294,6 +296,7 @@ export class LocalRuns {
     } catch (err) {
       report(err instanceof Error ? err.message : String(err))
     } finally {
+      run.abort.abort()
       for (const answer of run.approvals.values()) answer(false)
       this.runs.delete(runId)
       this.profiles.delete(runId)

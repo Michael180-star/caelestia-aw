@@ -20,6 +20,8 @@ interface Ctx {
 
 interface Found {
   days?: number[]
+  except?: number[]
+  until?: boolean
   daily?: boolean
   weekly?: boolean
   weekday?: number
@@ -156,13 +158,29 @@ function relative(m: RegExpExecArray, f: Found, c: Ctx): Verdict {
 
 const soon = (f: Found, apply: () => Verdict): Verdict => (recurring(f) ? 'skip' : apply())
 
+function except(m: RegExpExecArray, f: Found): Verdict {
+  const group = m[1]
+  if (/^(?:feiertag|ferien|schulferien|urlaub|public|holiday|vacation|school)/.test(group)) return 'refuse'
+  if (/^(?:wochenende|weekend)/.test(group)) return put(f, 'except', [0, 6])
+  if (/^(?:werktag|wochentag|weekday)/.test(group)) return put(f, 'except', WEEKDAYS)
+  const days = (group.match(/\p{L}+/gu) ?? []).map((w) => DAY_NAMES[w] ?? DAY_NAMES[w.replace(/(?:en|s)$/, '')]).filter((d) => d !== undefined)
+  return put(f, 'except', [...new Set(days)].sort((a, b) => a - b))
+}
+
+const NOT = '(?:außer|ausser|ohne|nur\\s+nicht|aber\\s+nicht|jedoch\\s+nicht|nicht|except(?:\\s+for)?|but\\s+not|excluding|not)'
+const NOT_DAYS = `${DAY}(?:en|s)?(?:(?:\\s*,\\s*|\\s*,?\\s+(?:und|and|oder|or|&)\\s+|\\s*\\/\\s*)${DAY}(?:en|s)?)*`
+const NOT_GROUP = `(wochenenden?|weekends?|werktag(?:s|en|e)?|wochentag(?:s|en|e)?|weekdays?|${NOT_DAYS}|feiertag(?:s|en|e)?|schulferien|ferien|urlaub|(?:public\\s+)?holidays?|vacations?|school\\s+holidays)`
+const UNTIL = `(?:bis|until|till)\\s+(?:(?:zum|zur|zu\\s+den|zu|in\\s+den|in\\s+die|to\\s+the|the)\\s+)?(?:ende|end|anfang|beginning|mitte|middle|monatsende|jahresende|weihnachten|ostern|silvester|neujahr|pfingsten|christmas|easter|new\\s+year|(?:sommer|winter|oster|weihnachts|herbst|semester|schul)?ferien|schulschluss|holidays|vacation|sommer|winter|frühling|herbst|summer|spring|fall|autumn|${MONTH})`
+
 const RULES: Rule[] = [
+  [rx(`\\b${NOT}\\s+(?:(?:am|an|den|dem|in\\s+den|in\\s+der|während\\s+der|on\\s+the|on|at|in|during|the)\\s+)?${NOT_GROUP}${END}`), except],
+  [rx(`\\b${UNTIL}${END}`), (_, f) => ((f.until = true), 'skip')],
   [rx(`\\b(?:alle|every)\\s+${NUM}\\s+(?:stunden|stunde|hours|hour)\\b`), (m, f) => put(f, 'every', num(m[1]))],
   [rx('\\b(?:stündlich|jede\\s+stunde|every\\s+hour|hourly)\\b'), (_, f) => put(f, 'every', 1)],
   [rx('\\b(?:jeden|jede|every|each)\\s+(morgen|vormittag|mittag|nachmittag|abend|nacht|morning|afternoon|evening|night)\\b'), (m, f) => ((f.daily = true), put(f, 'part', PARTS[m[1]]))],
   [rx('\\b(?:täglich|jeden\\s+tag|alle\\s+tage|every\\s+day|each\\s+day|daily)\\b'), (_, f) => ((f.daily = true), 'ok')],
-  [rx('\\b(?:werktags|wochentags|an\\s+werktagen|jeden\\s+werktag|unter\\s+der\\s+woche|every\\s+weekday|on\\s+weekdays|weekdays)\\b'), (_, f) => put(f, 'days', WEEKDAYS)],
-  [rx('\\b(?:am\\s+wochenende|an\\s+wochenenden|wochenends|jedes\\s+wochenende|every\\s+weekend|on\\s+weekends|at\\s+weekends|weekends)\\b'), (_, f) => put(f, 'days', [0, 6])],
+  [rx('\\b(?:werktags|wochentags|an\\s+werktagen|an\\s+wochentagen|jeden\\s+werktag|jeden\\s+wochentag|unter\\s+der\\s+woche|every\\s+weekday|each\\s+weekday|on\\s+weekdays|weekdays)\\b'), (_, f) => put(f, 'days', WEEKDAYS)],
+  [rx('\\b(?:am\\s+wochenende|an\\s+wochenenden|wochenends|jedes\\s+wochenende|every\\s+weekend|each\\s+weekend|on\\s+weekends|at\\s+weekends|weekends)\\b'), (_, f) => put(f, 'days', [0, 6])],
   [rx('\\b(?:wöchentlich|jede\\s+woche|einmal\\s+(?:pro|die|in\\s+der)\\s+woche|weekly|every\\s+week|once\\s+a\\s+week)\\b'), (_, f) => ((f.weekly = true), 'ok')],
   [rx(`\\b(?:von\\s+|from\\s+|jeden\\s+|every\\s+)?(${DAY}|${SHORT})s?\\.?\\s*(?:bis|-|–|—|through|thru|to|until)\\s*(${DAY}|${SHORT})s?\\.?${END}`), (m, f) => put(f, 'days', span(dayOf(m[1]), dayOf(m[2])))],
   [
@@ -205,6 +223,7 @@ const LEFTOVERS = [
   rx('\\b(?:um|at|gegen)\\s+(?:\\d|halb|viertel|dreiviertel|noon|midnight|mitternacht)'),
   rx('\\b\\d{1,2}[:.]\\d{2}\\b'),
   rx('\\b\\d{1,2}\\/\\d{1,2}\\b'),
+  rx(`\\b(?:außer|ausser|except|excluding)\\s+(?:(?:am|an|on)\\s+)?${SHORT}\\.?(?!\\p{L})`),
 ]
 
 function shift([h, m]: Clock, part?: Part): Clock {
@@ -216,13 +235,15 @@ function shift([h, m]: Clock, part?: Part): Clock {
 
 function build(f: Found, c: Ctx): Schedule | null | false {
   const clock = f.time ? shift(f.time, f.fixed ? undefined : f.part) : f.part ? PART_CLOCK[f.part] : null
-  const days = f.days ?? (f.weekly ? [c.today.getDay()] : ALL_DAYS)
+  const days = (f.days ?? (f.weekly ? [c.today.getDay()] : ALL_DAYS)).filter((d) => !f.except?.includes(d))
+  const repeat = recurring(f) || !!f.except
+  if (!days.length || (f.until && repeat)) return false
   if (f.every !== undefined) {
     if (f.time || f.part || f.day || f.at !== undefined || f.weekday !== undefined || f.every < 1 || f.every > 12) return false
     return { type: 'interval', everyHours: f.every, from: hhmm(f.from ?? [9, 0]), to: hhmm(f.to ?? [18, 0]), days }
   }
   if (f.at !== undefined || f.day || f.weekday !== undefined) {
-    if (recurring(f)) return false
+    if (repeat) return false
     if (f.at !== undefined) return f.day || f.weekday !== undefined || clock ? false : { type: 'once', at: f.at }
     const [h, m] = clock ?? [9, 0]
     if (f.day) return f.weekday === undefined || f.day.getDay() === f.weekday ? { type: 'once', at: new Date(f.day.getFullYear(), f.day.getMonth(), f.day.getDate(), h, m).getTime() } : false
@@ -230,7 +251,7 @@ function build(f: Found, c: Ctx): Schedule | null | false {
     const at = (n: number) => new Date(c.today.getFullYear(), c.today.getMonth(), c.today.getDate() + n, h, m).getTime()
     return { type: 'once', at: at(ahead) > c.now ? at(ahead) : at(ahead + 7) }
   }
-  if (!recurring(f) && !clock) return null
+  if (!repeat && !clock) return null
   return { type: 'daily', time: hhmm(clock ?? [9, 0]), days }
 }
 

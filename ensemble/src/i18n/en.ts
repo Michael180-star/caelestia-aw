@@ -651,6 +651,7 @@ export const en: Record<Key, string> = {
   'note.checking': 'Checking the result',
   'note.checked': 'Checked',
   'note.cloudLost': 'The cloud session stopped, also on the second try. {url}',
+  'note.cloudLostChat': 'The cloud session stopped before the reply was finished. Please send your message again. {url}',
   'note.reply': 'Claude replied',
 
   'pc.engine': 'Claude Code',

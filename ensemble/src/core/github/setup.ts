@@ -24,6 +24,9 @@ export function tokenUrl(repo: string, now = Date.now()): string {
 
 const DIR = '.ensemble'
 const VERSION = `${DIR}/VERSION`
+const HOOKS = '.claude/settings.json'
+const BEAT = 'node "$CLAUDE_PROJECT_DIR/.ensemble/cloud.mjs" beat'
+const SETTINGS = `${JSON.stringify({ hooks: { PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: BEAT, timeout: 30 }] }] } }, null, 2)}\n`
 const STAMP = `${PROTOCOL_VERSION} ${__APP_VERSION__}`
 
 const parts = (stamp: string) => stamp.trim().split(/[\s.]+/).map((n) => Number(n) || 0)
@@ -66,6 +69,9 @@ export async function installCloudFiles(gh: GitHub, repo: RepoSync): Promise<boo
   if (compareStamps(remote, STAMP) > 0) return false
   const changes: { path: string; content: string }[] = []
   for (const [path, content] of Object.entries(files)) if (present.get(path) !== (await gitBlobSha(content))) changes.push({ path, content })
+  const settings = (await repo.list('.claude')).get(HOOKS)
+  const mine = !settings || /\.ensemble\/cloud\.mjs"? beat/.test((await repo.read(HOOKS)) ?? '')
+  if (mine && settings !== (await gitBlobSha(SETTINGS))) changes.push({ path: HOOKS, content: SETTINGS })
   if (!changes.length) return false
   await repo.commit(changes, 'ensemble: setup')
   return true

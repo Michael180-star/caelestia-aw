@@ -103,6 +103,25 @@ describe('cloud helper', () => {
     expect(cloud('tools').out).toContain('create_task:')
   })
 
+  it('beats while a job runs, silently, from any folder and only when a beat is due', () => {
+    const head = () => git(origin, 'rev-parse', 'claude/ensemble-r1')
+    const beat = (extra: NodeJS.ProcessEnv = {}) => spawnSync('node', [join(session, '.ensemble/cloud.mjs'), 'beat'], { cwd: root, env: { ...env, ...extra }, encoding: 'utf8' })
+    const before = head()
+    expect(beat()).toMatchObject({ status: 0, stdout: '', stderr: '' })
+    expect(head()).toBe(before)
+    expect(beat({ ENSEMBLE_BEAT_MS: '1' })).toMatchObject({ status: 0, stdout: '', stderr: '' })
+    expect(head()).not.toBe(before)
+    expect(JSON.parse(branchFile('alive.json'))).toMatchObject({ current: 'j1', ended: false })
+    const file = join(root, 'tmp', 'ensemble-cloud.json')
+    const state = readFileSync(file, 'utf8')
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(state), beat: Date.now() - 7 * 3_600_000 }))
+    const after = head()
+    expect(beat({ ENSEMBLE_BEAT_MS: '1' })).toMatchObject({ status: 0, stdout: '' })
+    writeFileSync(file, state)
+    expect(head()).toBe(after)
+    expect(beat({ ENSEMBLE_BEAT_MS: '1', TMPDIR: join(root, 'leer') })).toMatchObject({ status: 0, stdout: '', stderr: '' })
+  })
+
   it('hands over files and the answer', () => {
     writeFileSync(join(session, 'bericht.md'), '# Bericht')
     expect(cloud('file', 'j1', 'bericht.md').out).toContain('Datei bericht.md abgegeben')

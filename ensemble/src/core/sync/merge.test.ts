@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { applyDoc, buildDoc, paths } from './docs'
-import { mergeLines, mergeRecords, mergeTask, mergeUsage } from './merge'
+import { mergeLines, mergeMessage, mergeRecords, mergeTask, mergeUsage } from './merge'
 import { initialState } from '../store'
+import { builtinRoutines, mainThread } from '../defaults'
 import type { Message, Task } from '../types'
 import { usage } from '../testkit'
 import { spentToday } from '../limits'
@@ -70,13 +71,53 @@ describe('merge', () => {
     expect(mergeTask(restarted, cancelled).status).toBe('queued')
   })
 
+  it('a finished run is never undone by a stale copy of the same run, but a new start wins', () => {
+    const base: Task = { id: 't1', title: 'x', goal: 'x', status: 'running', threadId: 'main', createdAt: at, updatedAt: at, costUsd: 0, steps: [], startedAt: at }
+    const done = { ...base, status: 'done' as const, summary: 'Bericht', finishedAt: at + 5, updatedAt: at + 5 }
+    const stale = { ...base, steps: [{ id: 's1', label: 'Fasse zusammen', status: 'running' as const, at: at + 4 }], updatedAt: at + 8 }
+    expect(mergeTask(stale, done)).toMatchObject({ status: 'done', summary: 'Bericht' })
+    expect(mergeTask(done, stale)).toMatchObject({ status: 'done', summary: 'Bericht' })
+    expect(mergeTask({ ...stale, status: 'needs-you' }, done).status).toBe('done')
+    const again = { ...done, status: 'queued' as const, startedAt: at + 9, updatedAt: at + 9 }
+    expect(mergeTask(again, done).status).toBe('queued')
+  })
+
+  it('a settled reply is never replaced by a stale pending bubble', () => {
+    const reply: Message = { ...msg('m1', 'Hier ist die Antwort', at + 5), role: 'assistant', pending: false }
+    const stale: Message = { ...msg('m1', '', at + 8), role: 'assistant', pending: true }
+    expect(mergeMessage(stale, reply)).toMatchObject({ text: 'Hier ist die Antwort', pending: false })
+    expect(mergeMessage(reply, stale)).toMatchObject({ text: 'Hier ist die Antwort', pending: false })
+    expect(mergeMessage(msg('m2', 'alt', at), msg('m2', 'neu', at + 1)).text).toBe('neu')
+    const path = paths.messages('main', at)
+    const local = { ...initialState(), messages: { m1: reply } }
+    expect(applyDoc(path, buildDoc(path, { ...initialState(), messages: { m1: stale } })!, local).messages!.m1.text).toBe('Hier ist die Antwort')
+  })
+
   it('a device that is not set up yet takes over the settings of one that is', () => {
     const fresh = initialState()
     const local = { ...fresh, settings: { ...fresh.settings, name: '', onboarded: false, updatedAt: at + 50 } }
     const remote = buildDoc(paths.settings, { ...fresh, settings: { ...fresh.settings, name: 'Alex', onboarded: true, updatedAt: at } })!
     expect(applyDoc(paths.settings, remote, local).settings).toMatchObject({ name: 'Alex', onboarded: true })
-    const setUp = { ...local, settings: { ...local.settings, onboarded: true } }
+    const setUp = { ...local, settings: { ...local.settings, onboarded: true }, synced: { [paths.settings]: { id: paths.settings, sha: 'a' } } }
     expect(applyDoc(paths.settings, remote, setUp)).toEqual({})
+  })
+
+  it('a set-up device that connects an existing repo takes over its settings, routines and main thread', () => {
+    const fresh = initialState()
+    const [brief] = builtinRoutines(at, { brief: 'Briefing', checkin: 'Check-in' })
+    const shared = {
+      ...fresh,
+      settings: { ...fresh.settings, instructions: 'Antworte kurz', rules: ['Nie ohne Rückfrage Mails senden'], onboarded: true, updatedAt: at },
+      routines: { brief: { ...brief, schedule: { type: 'daily' as const, time: '06:00', days: [1, 2, 3, 4, 5] } } },
+      threads: { main: mainThread(at, 'Hauptchat') },
+    }
+    const laptop = { ...fresh, settings: { ...fresh.settings, onboarded: true, updatedAt: at + 50 }, routines: { brief: { ...brief, createdAt: at + 50, updatedAt: at + 50 } }, threads: { main: mainThread(at + 50, 'Chat') } }
+    expect(applyDoc(paths.threads, buildDoc(paths.threads, shared)!, laptop).threads!.main.title).toBe('Hauptchat')
+    expect(applyDoc(paths.settings, buildDoc(paths.settings, shared)!, laptop).settings).toMatchObject({ instructions: 'Antworte kurz', rules: ['Nie ohne Rückfrage Mails senden'] })
+    expect(applyDoc(paths.routines, buildDoc(paths.routines, shared)!, laptop).routines!.brief.schedule).toMatchObject({ time: '06:00' })
+    const synced = { ...laptop, synced: { [paths.settings]: { id: paths.settings, sha: 'a' }, [paths.routines]: { id: paths.routines, sha: 'b' } } }
+    expect(applyDoc(paths.settings, buildDoc(paths.settings, shared)!, synced)).toEqual({})
+    expect(applyDoc(paths.routines, buildDoc(paths.routines, shared)!, synced).routines!.brief.schedule).toMatchObject({ time: '07:30' })
   })
 
   it('a memory doc changed on both sides merges against the last synced version', () => {

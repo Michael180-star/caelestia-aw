@@ -60,9 +60,9 @@ describe('isLimitError', () => {
 
 describe('sandboxFor', () => {
   it('follows the permission level', () => {
-    expect(sandboxFor('auto')).toEqual({ sandbox: 'workspace-write', approvalPolicy: 'never', network: true })
-    expect(sandboxFor('full')).toEqual({ sandbox: 'danger-full-access', approvalPolicy: 'never', network: true })
-    expect(sandboxFor('ask-risky')).toEqual({ sandbox: 'read-only', approvalPolicy: 'on-request', network: false })
+    expect(sandboxFor('auto')).toEqual({ sandbox: 'workspace-write', approvalPolicy: 'never', network: true, browser: true })
+    expect(sandboxFor('full')).toEqual({ sandbox: 'danger-full-access', approvalPolicy: 'never', network: true, browser: true })
+    expect(sandboxFor('ask-risky')).toEqual({ sandbox: 'read-only', approvalPolicy: 'on-request', network: false, browser: false })
     expect(sandboxFor('ask-always')).toBeNull()
   })
 })

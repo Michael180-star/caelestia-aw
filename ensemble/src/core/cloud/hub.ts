@@ -38,6 +38,8 @@ export interface CloudApply {
   result(job: CloudJob, result: RunResult, info: RunInfo | null): void
   settled(jobId: string, run: string, status: RunResult['status'], late: string[]): void
   lost(jobId: string, run: string): boolean
+  takeOver(job: CloudJob, run: string): boolean
+  gone(jobId: string, run: string): void
 }
 
 export interface HubDeps {
@@ -88,6 +90,7 @@ const WAKE_MARGIN_MS = 90_000
 const START_GRACE_MS = 10 * MINUTE
 const STALE_MS = 30 * MINUTE
 const IDLE_GRACE_MS = 3 * MINUTE
+const AWAY_MS = 10 * MINUTE
 const CLEAN_AFTER_MS = 60 * MINUTE
 const DEAD_MS = 24 * 60 * MINUTE
 const GIVE_UP_MS = 7 * DEAD_MS
@@ -190,11 +193,13 @@ export class CloudHub {
     }
     const usage = store.get().usage[req.account.id]
     const left = (req.account.cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS) - cloudStartsToday(usage, now)
+    const blockedUntil = usage?.cloudBlockedUntil && usage.cloudBlockedUntil > now ? usage.cloudBlockedUntil : null
     const queue = options[0]
-    if (queue && (left <= 0 || req.job.kind !== 'chat')) {
+    if (queue && (left <= 0 || blockedUntil || req.job.kind !== 'chat')) {
       await this.enqueue(repo, queue, req)
       return { run: queue.run, url: queue.info?.sessionUrl ?? null, fired: false }
     }
+    if (blockedUntil) throw new FireError(429, 'cloud blocked', blockedUntil)
     if (left <= 0) {
       setUsage(req.account.id, (u) => ({ ...u, cloudBlockedUntil: nextUtcMidnight(now), cloudCheckedAt: now }), emptyUsage())
       throw new FireError(429, 'no cloud starts left today', nextUtcMidnight(now))
@@ -293,7 +298,7 @@ export class CloudHub {
         failure ??= e
       }
     }
-    this.checkLost(now)
+    await this.checkLost(repo, now)
     try {
       await this.cleanup(repo, now)
     } catch (e) {
@@ -394,9 +399,11 @@ export class CloudHub {
       const job = v.jobs.get(id)
       if (!job) continue
       const ignored = v.marks.has(`${id}.moved`) || v.marks.has(`${id}.cancel`)
+      const result = tree.result && !this.seen(v.run).results.includes(id) ? parse<RunResult>(await this.blob(repo, tree.result)) : null
+      const won = !!result && !ignored && (await repo.claim(`cloud-done-${id}`, result.at, device))
       const steps = tree.steps.filter((s) => s.n > (this.seen(v.run).steps[id] ?? 0))
       for (const s of steps) {
-        if (!ignored) this.deps.apply.step(job, parse<RunStep>(await this.blob(repo, s.sha)), !tree.result && s === steps.at(-1))
+        if (!ignored && (!tree.result || won)) this.deps.apply.step(job, parse<RunStep>(await this.blob(repo, s.sha)), !tree.result && s === steps.at(-1))
         this.markSeen(v.run, (x) => ({ ...x, steps: { ...x.steps, [id]: s.n } }))
       }
       for (const t of tree.tools.filter((x) => x.n > (this.seen(v.run).tools[id] ?? 0))) {
@@ -415,9 +422,8 @@ export class CloudHub {
         }
         this.markSeen(v.run, (x) => ({ ...x, files: [...x.files, key] }))
       }
-      if (tree.result && !this.seen(v.run).results.includes(id)) {
-        const result = parse<RunResult>(await this.blob(repo, tree.result))
-        if (!ignored && (await repo.claim(`cloud-done-${id}`, result.at, device))) this.deps.apply.result(job, result, v.info)
+      if (result) {
+        if (won) this.deps.apply.result(job, result, v.info)
         const late = (this.written.get(id) ?? []).filter((n) => n.at > (result.notes ?? 0)).map((n) => n.text)
         this.written.delete(id)
         if (!v.marks.has(`${id}.moved`)) this.deps.apply.settled(id, v.run, v.marks.has(`${id}.cancel`) ? 'done' : result.status, ignored ? [] : late)
@@ -426,21 +432,40 @@ export class CloudHub {
     }
   }
 
-  private checkLost(now: number): void {
+  private away(device: string, now: number): boolean {
+    return now - (store.get().devices[device]?.seenAt ?? 0) > AWAY_MS
+  }
+
+  private async checkLost(repo: RepoSync, now: number): Promise<void> {
     const device = store.get().deviceId
-    for (const v of this.runs.values()) {
+    for (const v of [...this.runs.values()]) {
       const a = v.alive
       const silent = v.head !== null && now - this.lastPush(v) > STALE_MS
       const expired = !!a && (a.ended || (a.current === null && a.until !== null && now > a.until + IDLE_GRACE_MS))
+      for (const [id, job] of v.jobs) {
+        const gone = `gone:${v.run}/${id}`
+        if (job.origin !== device || !v.marks.has(`${id}.moved`) || this.reported.has(gone)) continue
+        this.reported.add(gone)
+        this.deps.apply.gone(id, v.run)
+      }
       for (const id of this.openJobs(v)) {
         const job = v.jobs.get(id)!
         const key = `${v.run}/${id}`
-        if (job.origin !== device || this.reported.has(key)) continue
+        const mine = job.origin === device
+        if (this.reported.has(key) || (!mine && !this.away(job.origin, now))) continue
         const neverStarted = !v.head && now - (v.info?.firedAt ?? job.createdAt) > START_GRACE_MS
         if (!neverStarted && !silent && !(expired && a?.current !== id)) continue
-        if (!this.deps.apply.lost(id, v.run)) continue
         this.reported.add(key)
-        void this.moved(v.run, id).catch(() => this.reported.delete(key))
+        try {
+          if (!(await repo.claim(`cloud-lost-${id}`, job.createdAt, device))) continue
+          if (!(mine ? this.deps.apply.lost(id, v.run) : this.deps.apply.takeOver(job, v.run))) {
+            this.reported.delete(key)
+            continue
+          }
+          await this.moved(v.run, id)
+        } catch {
+          this.reported.delete(key)
+        }
       }
     }
   }

@@ -52,16 +52,20 @@ export interface CodexHostDeps {
   pkg: { binary(): CodexBinary | null; install(): Promise<CodexInstall> }
   spawn(exe: string, args: string[], env: Record<string, string>): RpcProcess
   open(url: string): Promise<void>
+  idle?: number
 }
 
 export class CodexLogin extends Error {
-  constructor() {
+  constructor(readonly done = '') {
     super('ChatGPT ist nicht mehr angemeldet.')
   }
 }
 
 export class CodexLimit extends Error {
-  constructor(readonly resetsAt: number | null) {
+  constructor(
+    readonly resetsAt: number | null,
+    readonly done = '',
+  ) {
     super('ChatGPT ist am Limit.')
   }
 }
@@ -72,11 +76,13 @@ interface Server {
   idle?: ReturnType<typeof setTimeout>
   loaded: Set<string>
   runs: Map<string, Execution>
+  limits: UsageSnapshot
   closed: Promise<never>
 }
 
 interface Execution {
   hooks: ExecuteHooks
+  tools: Set<string>
   items: Map<string, CodexItem>
   limits: UsageSnapshot
   reservePct: number
@@ -106,19 +112,25 @@ function processEnv(): Record<string, string> {
   return env
 }
 
-function summary(text: string, items: Iterable<CodexItem>): string {
+function changedFiles(items: CodexItem[]): string {
   const files = new Set<string>()
-  let failed = 0
-  for (const item of items) {
-    if (item.type === 'fileChange' && item.status === 'completed') for (const c of Array.isArray(item.changes) ? item.changes : []) files.add(String(record(c).path))
-    if (item.type === 'commandExecution' && (item.status === 'failed' || (typeof item.exitCode === 'number' && item.exitCode !== 0))) failed++
-  }
-  return [text.trim() || 'ChatGPT hat ohne Antwort aufgehört.', files.size ? `Geänderte Dateien: ${[...files].join(', ')}` : '', failed ? `Fehlgeschlagene Befehle: ${failed}` : ''].filter(Boolean).join('\n\n')
+  for (const item of items) if (item.type === 'fileChange' && item.status === 'completed') for (const c of Array.isArray(item.changes) ? item.changes : []) files.add(String(record(c).path))
+  return files.size ? `Geänderte Dateien: ${[...files].join(', ')}` : ''
+}
+
+function summary(text: string, items: CodexItem[]): string {
+  const failed = items.filter((item) => item.type === 'commandExecution' && (item.status === 'failed' || (typeof item.exitCode === 'number' && item.exitCode !== 0))).length
+  return [text.trim() || 'ChatGPT hat ohne Antwort aufgehört.', changedFiles(items), failed ? `Fehlgeschlagene Befehle: ${failed}` : ''].filter(Boolean).join('\n\n')
+}
+
+function progress(items: CodexItem[]): string {
+  const commands = items.filter((item) => item.type === 'commandExecution' && item.status === 'completed').map((item) => String(item.command))
+  return [commands.length ? `Ausgeführt: ${commands.join('; ')}` : '', changedFiles(items)].filter(Boolean).join('\n')
 }
 
 export class CodexHost {
   private servers = new Map<string, Promise<Server>>()
-  private threads = new Map<string, string>()
+  private threads = new Map<string, { id: string; shape: string }>()
   private logins = new Map<string, () => void>()
 
   constructor(private d: CodexHostDeps) {}
@@ -188,7 +200,9 @@ export class CodexHost {
     return this.use(account, async (s) => {
       if (!(await this.read(s))) return null
       const r = await s.rpc.request<{ rateLimits: CodexLimits }>('account/rateLimits/read')
-      return snapshotOf(r.rateLimits)
+      const snapshot = snapshotOf(r.rateLimits)
+      s.limits = { ...s.limits, ...snapshot }
+      return snapshot
     })
   }
 
@@ -198,6 +212,8 @@ export class CodexHost {
     if (!this.d.pkg.binary()) throw new Error('ChatGPT ist auf diesem PC noch nicht eingerichtet.')
     return this.use(req.account, async (s) => {
       if (!(await this.read(s))) throw new CodexLogin()
+      const over = overLimit(s.limits, req.reservePct, Date.now())
+      if (over) throw new CodexLimit(over.resetsAt)
       const threadId = await this.thread(s, req, mode)
       if (s.runs.has(threadId)) throw new Error('ChatGPT arbeitet an diesem Auftrag schon.')
       let turnId: string | null = null
@@ -207,7 +223,7 @@ export class CodexHost {
         stopping = true
         if (turnId) void s.rpc.request('turn/interrupt', { threadId, turnId }).catch(() => undefined)
       }
-      const run: Execution = { hooks, items: new Map(), limits: {}, reservePct: req.reservePct, over: null, interrupt }
+      const run: Execution = { hooks, tools: new Set(req.tools.map((t) => t.name)), items: new Map(), limits: { ...s.limits }, reservePct: req.reservePct, over: null, interrupt }
       let text = ''
       let lastError: CodexTurnError | null = null
       let finish: (turn: Turn) => void = () => {}
@@ -239,15 +255,14 @@ export class CodexHost {
           interrupt()
         }
         const turn = await Promise.race([finished, s.closed])
-        if (run.over) throw new CodexLimit(run.over.resetsAt)
+        const items = [...run.items.values()]
+        if (turn.status === 'completed') return summary(text, items)
+        if (run.over) throw new CodexLimit(run.over.resetsAt, progress(items))
         if (turn.status === 'interrupted') throw new Error('Der Auftrag wurde abgebrochen.')
-        if (turn.status === 'failed') {
-          const error = turn.error ?? lastError
-          if (isLimitError(error)) throw new CodexLimit(overLimit(run.limits, 0, Date.now())?.resetsAt ?? null)
-          if (error?.codexErrorInfo === 'unauthorized') throw new CodexLogin()
-          throw new Error(error?.message ?? 'ChatGPT ist gescheitert.')
-        }
-        return summary(text, run.items.values())
+        const error = turn.error ?? lastError
+        if (isLimitError(error)) throw new CodexLimit(overLimit(run.limits, 0, Date.now())?.resetsAt ?? null, progress(items))
+        if (error?.codexErrorInfo === 'unauthorized') throw new CodexLogin(progress(items))
+        throw new Error(error?.message ?? 'ChatGPT ist gescheitert.')
       } finally {
         hooks.signal.removeEventListener('abort', abort)
         s.runs.delete(threadId)
@@ -273,39 +288,41 @@ export class CodexHost {
 
   private async thread(s: Server, req: ExecuteRequest, mode: Sandbox): Promise<string> {
     const key = `${req.account}:${req.key}`
+    const browser = mode.browser ? req.browser : null
     const config: Record<string, unknown> = {
       web_search: req.web ? 'live' : 'disabled',
-      ...(req.browser ? { 'mcp_servers.browser.command': req.browser.command, 'mcp_servers.browser.args': req.browser.args, 'mcp_servers.browser.env': req.browser.env, 'mcp_servers.browser.startup_timeout_sec': 60 } : {}),
+      ...(browser
+        ? {
+            'mcp_servers.browser.command': browser.command,
+            'mcp_servers.browser.args': browser.args,
+            'mcp_servers.browser.env': browser.env,
+            'mcp_servers.browser.startup_timeout_sec': 60,
+            'mcp_servers.browser.disabled_tools': ['browser_run_code_unsafe'],
+          }
+        : {}),
     }
-    const params = { cwd: req.cwd, sandbox: mode.sandbox, approvalPolicy: mode.approvalPolicy, config, developerInstructions: req.instructions }
+    const dynamicTools = req.tools.map((t) => ({ type: 'function', ...t }))
+    const shape = JSON.stringify([config, dynamicTools, req.instructions])
     const known = this.threads.get(key)
-    if (known && s.loaded.has(known)) return known
-    if (known) {
-      const resumed = await s.rpc.request('thread/resume', { threadId: known, ...params }).then(
-        () => true,
-        () => false,
-      )
-      if (resumed) {
-        s.loaded.add(known)
-        return known
-      }
-    }
-    const started = await s.rpc.request<{ thread: { id: string } }>('thread/start', { ...params, dynamicTools: req.tools.map((t) => ({ type: 'function', ...t })) })
+    if (known?.shape === shape && s.loaded.has(known.id)) return known.id
+    if (known && s.loaded.delete(known.id)) void s.rpc.request('thread/unsubscribe', { threadId: known.id }).catch(() => undefined)
+    const started = await s.rpc.request<{ thread: { id: string } }>('thread/start', { cwd: req.cwd, sandbox: mode.sandbox, approvalPolicy: mode.approvalPolicy, config, developerInstructions: req.instructions, dynamicTools })
     const id = started.thread.id
     s.loaded.add(id)
-    this.threads.set(key, id)
+    this.threads.set(key, { id, shape })
     return id
   }
 
   private async use<T>(account: string, fn: (s: Server) => Promise<T>): Promise<T> {
-    const s = await this.server(account)
+    const pending = this.server(account)
+    const s = await pending
     s.busy++
     clearTimeout(s.idle)
     try {
       return await fn(s)
     } finally {
       s.busy--
-      if (!s.busy) s.idle = setTimeout(() => void this.stop(account), IDLE)
+      if (!s.busy) s.idle = setTimeout(() => void (this.servers.get(account) === pending && this.stop(account)), this.d.idle ?? IDLE)
     }
   }
 
@@ -334,7 +351,7 @@ export class CodexHost {
       end()
       onEnd()
     })
-    const s: Server = { rpc, busy: 0, loaded: new Set(), runs: new Map(), closed }
+    const s: Server = { rpc, busy: 0, loaded: new Set(), runs: new Map(), limits: {}, closed }
     this.route(s)
     try {
       await rpc.request('initialize', { clientInfo: { name: 'ensemble', title: 'Ensemble', version: this.d.version }, capabilities: { experimentalApi: true, requestAttestation: false } })
@@ -350,6 +367,7 @@ export class CodexHost {
     const runFor = (threadId: unknown) => s.runs.get(String(threadId))
     s.rpc.on<{ rateLimits: CodexLimits }>('account/rateLimits/updated', (p) => {
       const snapshot = snapshotOf(p.rateLimits)
+      s.limits = { ...s.limits, ...snapshot }
       for (const run of s.runs.values()) {
         run.limits = { ...run.limits, ...snapshot }
         run.hooks.usage(snapshot)
@@ -378,6 +396,7 @@ export class CodexHost {
     s.rpc.handle<{ threadId: string; tool: string; arguments: unknown }>('item/tool/call', async (p) => {
       const run = runFor(p.threadId)
       if (!run) return { contentItems: [{ type: 'inputText', text: 'Dieser Auftrag ist beendet.' }], success: false }
+      if (!run.tools.has(p.tool)) return { contentItems: [{ type: 'inputText', text: 'Dieses Werkzeug gibt es in diesem Auftrag nicht.' }], success: false }
       try {
         const out = await run.hooks.tool(p.tool, record(p.arguments))
         return { contentItems: out.map((c) => (c.type === 'text' ? { type: 'inputText', text: c.text } : { type: 'inputImage', imageUrl: `data:${c.mimeType};base64,${c.data}` })), success: true }

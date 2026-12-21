@@ -47,6 +47,17 @@ const german: [string, Schedule, string][] = [
   ['morgen früh das Wetter', once(at(12, 21, 7)), 'Das Wetter'],
   ['Montag morgen um 8 den Wochenplan schicken', once(at(12, 21, 8)), 'Den Wochenplan schicken'],
   ['am Sonntag um 8 Uhr joggen', once(at(12, 27, 8)), 'Joggen'],
+  ['Jeden Tag außer am Wochenende um 7 Uhr das Wetter', daily('07:00', WEEKDAYS), 'Das Wetter'],
+  ['täglich außer sonntags um 8 die Mails', daily('08:00', [1, 2, 3, 4, 5, 6]), 'Die Mails'],
+  ['jeden Werktag außer Mittwoch um 7 Uhr den Plan schicken', daily('07:00', [1, 2, 4, 5]), 'Den Plan schicken'],
+  ['werktags außer mittwochs um 16 Uhr an die Hausaufgaben erinnern', daily('16:00', [1, 2, 4, 5]), 'An die Hausaufgaben erinnern'],
+  ['Montag bis Freitag außer Mittwoch um 7 Vokabeln', daily('07:00', [1, 2, 4, 5]), 'Vokabeln'],
+  ['jeden Tag um 9, nur nicht am Sonntag, Mails lesen', daily('09:00', [1, 2, 3, 4, 5, 6]), 'Mails lesen'],
+  ['Jeden Abend ohne Samstag und Sonntag den Tag planen', daily('19:00', WEEKDAYS), 'Den Tag planen'],
+  ['nicht am Wochenende um 9 Uhr Mails lesen', daily('09:00', WEEKDAYS), 'Mails lesen'],
+  ['jeden Wochentag um 7 Uhr das Wetter', daily('07:00', WEEKDAYS), 'Das Wetter'],
+  ['Alle 2 Stunden außer am Wochenende nach Mails schauen', every(2, '09:00', '18:00', WEEKDAYS), 'Nach Mails schauen'],
+  ['Jeden Montag um 7 Uhr an die Hausaufgaben bis Freitag erinnern', daily('07:00', [1]), 'An die Hausaufgaben bis Freitag erinnern'],
 ]
 
 const english: [string, Schedule, string][] = [
@@ -61,6 +72,10 @@ const english: [string, Schedule, string][] = [
   ['remind me tomorrow at 9 to call grandma', once(at(12, 21, 9)), 'Remind me to call grandma'],
   ['on December 24 at 6pm wrap the presents', once(at(12, 24, 18)), 'Wrap the presents'],
   ['in 2 hours stretch', once(at(12, 20, 12)), 'Stretch'],
+  ['Each weekday at 8 check mail', daily('08:00', WEEKDAYS), 'Check mail'],
+  ['every day except weekends at 7 check the weather', daily('07:00', WEEKDAYS), 'Check the weather'],
+  ['daily at 9 but not on Sundays read the news', daily('09:00', [1, 2, 3, 4, 5, 6]), 'Read the news'],
+  ['weekdays except Wednesday at 4pm homework', daily('16:00', [1, 2, 4, 5]), 'Homework'],
 ]
 
 const refused = [
@@ -78,6 +93,14 @@ const refused = [
   'every other day at 9 water the plants',
   'every 15 minutes check the queue',
   'on 12/24 at 6pm call home',
+  'jeden Tag um 9 bis Weihnachten Vokabeln lernen',
+  'täglich um 7 Uhr bis Ende Januar das Wetter',
+  'every day at 9 until Christmas study',
+  'Jeden Montag außer in den Ferien um 7 Uhr den Plan schicken',
+  'jeden Tag außer an Feiertagen um 8 lüften',
+  'jeden Samstag außer am Wochenende um 9 putzen',
+  'morgen um 9 außer am Wochenende anrufen',
+  'täglich außer Sa und So um 7 lüften',
 ]
 
 describe('parseRoutine', () => {

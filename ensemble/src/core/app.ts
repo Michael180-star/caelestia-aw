@@ -120,6 +120,8 @@ export class Ensemble {
         result: (job, result, info) => this.runner.cloudResult(job, result, info),
         settled: (jobId, run, status, late) => this.runner.cloudSettled(jobId, run, status, late),
         lost: (jobId, run) => this.runner.cloudLost(jobId, run),
+        takeOver: (job, run) => this.runner.cloudTakeOver(job, this.hub.url(run)),
+        gone: (jobId, run) => this.runner.cloudGone(jobId, run),
       },
     })
     const localEngine = local

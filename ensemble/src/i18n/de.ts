@@ -649,6 +649,7 @@ export const de = {
   'note.checking': 'Prüft das Ergebnis',
   'note.checked': 'Geprüft',
   'note.cloudLost': 'Die Cloud-Sitzung ist abgebrochen, auch beim zweiten Versuch. {url}',
+  'note.cloudLostChat': 'Die Cloud-Sitzung ist abgebrochen, bevor die Antwort fertig war. Schick die Nachricht bitte noch einmal. {url}',
   'note.reply': 'Claude hat geantwortet',
 
   'pc.engine': 'Claude Code',
