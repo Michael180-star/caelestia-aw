@@ -78,6 +78,68 @@ beforeEach(() => {
   )
 })
 
+describe('ChatGPT as executor', () => {
+  const gpt = () => account({ id: 'gpt', kind: 'chatgpt', order: 2, existingLogin: true, device: 'pc' })
+  beforeEach(() => store.set((s) => ({ accounts: [...s.accounts, gpt()] })))
+
+  it('gives a local run a free ChatGPT account to execute', async () => {
+    const { runner, local } = setup()
+    runner.startTask(createTask({ title: 'Bericht', goal: 'Schreiben' }).id)
+    await flush()
+    expect(local.starts[0].account.id).toBe('pro')
+    expect(local.starts[0].executor?.id).toBe('gpt')
+  })
+
+  it('lets Claude finish alone when ChatGPT hits its limit', async () => {
+    const { runner, local } = setup()
+    runner.startTask(createTask({ title: 'Bericht', goal: 'Schreiben' }).id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 'sess-1' })
+    local.emit({ type: 'limit-hit', resetsAt: clock + HOUR, account: 'gpt' })
+    await flush()
+    expect(store.get().usage.gpt.blockedUntil).toBe(clock + HOUR)
+    expect(store.get().usage.pro?.blockedUntil ?? null).toBeNull()
+    expect(local.starts[1]).toMatchObject({ resume: 'sess-1', prompt: continuePrompt(), account: { id: 'pro' }, executor: null })
+  })
+
+  it('waits for ChatGPT when the setting says so', async () => {
+    patchSettings({ executorFallback: 'wait' })
+    const { runner, local } = setup()
+    const task = createTask({ title: 'Bericht', goal: 'Schreiben' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 'sess-1' })
+    local.emit({ type: 'limit-hit', resetsAt: clock + HOUR, account: 'gpt' })
+    await flush()
+    expect(local.starts).toHaveLength(1)
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'waiting', waitUntil: clock + HOUR })
+    clock += HOUR
+    runner.tick()
+    await flush()
+    expect(local.starts[1]).toMatchObject({ resume: 'sess-1', executor: { id: 'gpt' } })
+  })
+
+  it('lets Claude go on alone when the ChatGPT login is gone', async () => {
+    const { runner, local } = setup()
+    runner.startTask(createTask({ title: 'Bericht', goal: 'Schreiben' }).id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 'sess-1' })
+    local.emit({ type: 'executor-lost', account: 'gpt', error: 'login' })
+    await flush()
+    expect(store.get().usage.gpt.error).toBe('login')
+    expect(store.get().usage.pro?.error ?? null).toBeNull()
+    expect(local.starts[1]).toMatchObject({ resume: 'sess-1', account: { id: 'pro' }, executor: null })
+  })
+
+  it('keeps the ChatGPT limits it is told about during a run', async () => {
+    const { runner, local } = setup()
+    runner.startTask(createTask({ title: 'Bericht', goal: 'Schreiben' }).id)
+    await flush()
+    local.emit({ type: 'usage', account: 'gpt', snapshot: { five_hour: { utilization: 42, resets_at: new Date(clock + HOUR).toISOString() } } })
+    expect(store.get().usage.gpt.fiveHour).toEqual({ utilization: 42, resetsAt: clock + HOUR })
+  })
+})
+
 describe('runner', () => {
   it('limit-hit switches to the next account and resumes the same session', async () => {
     const { runner, local } = setup()

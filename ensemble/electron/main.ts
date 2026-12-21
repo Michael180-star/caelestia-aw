@@ -1,10 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, shell, Tray, utilityProcess } from 'electron'
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { RunEvent, ToolCall } from '../src/core/types'
 import type { LocalRunRequest, SetupRequest, VoiceWant } from '../src/platform/types'
 import type { EventChannel, InvokeChannel } from './channels'
+import { CodexHost } from './codex/host'
+import { CodexPackage, codexTarget } from './codex/package'
 import { abortFetch, proxyFetch, type ProxyRequest } from './http'
 import { findBrowser, installBrowser } from './local/browser'
 import { install, status, upgrade } from './local/claude'
@@ -151,7 +154,17 @@ function callTool(runId: string, call: Omit<ToolCall, 'threadId'>) {
   })
 }
 
-const runs = new LocalRuns((runId: string, e: RunEvent) => send('local:event', runId, e), callTool, outputDir)
+const codexDir = join(app.getPath('userData'), 'codex')
+const codexPkg = new CodexPackage(codexDir, codexTarget(process.platform, process.arch), (url) => net.fetch(url), (s) => send('codex:status', s))
+const codex = new CodexHost({
+  dir: codexDir,
+  version: app.getVersion(),
+  pkg: codexPkg,
+  spawn: (exe, args, env) => spawn(exe, args, { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }),
+  open: async (url) => openExternal(url),
+})
+
+const runs = new LocalRuns((runId: string, e: RunEvent) => send('local:event', runId, e), callTool, outputDir, codex)
 
 const voice = new VoiceHost({
   dir: join(app.getPath('userData'), 'voice'),
@@ -211,6 +224,14 @@ function registerIpc() {
   handle('voice:prepare', (want: VoiceWant) => voice.prepare(want))
   handle('voice:transcribe', (audio: Float32Array, want: VoiceWant) => voice.transcribe(audio, want))
   handle('voice:speak', (text: string, req: SpeakRequest) => voice.speak(text, req))
+  handle('codex:status', () => codexPkg.status())
+  handle('codex:install', () => codexPkg.install())
+  handle('codex:login', (account: string) => codex.login(account))
+  handle('codex:cancel-login', (account: string) => codex.cancelLogin(account))
+  handle('codex:logout', (account: string) => codex.logout(account))
+  handle('codex:account', (account: string) => codex.account(account))
+  handle('codex:limits', (account: string) => codex.limits(account))
+  handle('codex:forget', (account: string) => codex.forget(account))
 }
 
 const startSetup = setupArg(process.argv)
@@ -243,7 +264,10 @@ else {
   app.on('window-all-closed', () => {
     if (!keepInTray) app.quit()
   })
-  app.on('will-quit', () => voice.dispose())
+  app.on('will-quit', () => {
+    voice.dispose()
+    void codex.dispose()
+  })
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
     registerIpc()

@@ -3,6 +3,7 @@ import { de } from '../../i18n/de'
 import type { Key, Translate } from '../../i18n'
 
 export function activityLabel(t: Translate, label: string): string {
+  if (label.startsWith('chatgpt.')) return t('act.chatgpt', { what: activityLabel(t, label.slice('chatgpt.'.length)) })
   const key = `act.${label}`
   return key in de ? t(key as Key) : t('act.tool')
 }

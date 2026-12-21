@@ -6,11 +6,14 @@ import { approvalFor, HAND_OVER } from '../../src/core/activity'
 import { isFinal, mapSdkMessage, newSdkState } from '../../src/core/local/sdkEvents'
 import type { Connector, PermissionLevel, RunEvent, ToolCall, UsageSnapshot } from '../../src/core/types'
 import type { LocalRunRequest } from '../../src/platform/types'
+import { CodexLimit, CodexLogin, type CodexHost, type DynamicTool, type StdioServer, type ToolContent } from '../codex/host'
+import { LOCKED_TOOLS, sandboxFor, toolSchema } from '../codex/map'
 import { desktopServers, ownPlugins } from '../pc'
 import { browserOutput, browserServer, claimProfile, findBrowser } from './browser'
 import { binary } from './claude'
 import { recordSpend, spentIn } from './costs'
 import { nativeTools } from './native'
+import { captureScreen } from './screen'
 import { ensembleServer } from './tools'
 
 class Inbox implements AsyncIterable<SDKUserMessage> {
@@ -46,10 +49,23 @@ interface Run {
   approvals: Map<string, (allow: boolean) => void>
   plugins: Set<string>
   query?: Query
+  session?: string
+  codexBrowser?: Promise<StdioServer | null>
 }
+
+type Executor = NonNullable<LocalRunRequest['executor']>
 
 const DENIED = 'Der Mensch hat das abgelehnt.'
 const NO_BROWSER = 'Der Browser ist auf diesem PC noch nicht eingerichtet, es gibt weder Chrome noch Chromium. Braucht eine Aufgabe ihn, bitte den Menschen, ihn in Ensemble unter „Dieser PC“ zu installieren.'
+const PLANNER =
+  'ChatGPT arbeitet hier als dein Ausführer. Du planst, entscheidest und prüfst. Dateien schreiben, Befehle, Browser und Bildschirm übernimmt ChatGPT über das Werkzeug ausfuehren. Lesen und Suchen darfst du selbst. Gib jeden Auftrag vollständig, denn ChatGPT kennt das Gespräch nicht. Prüf das Ergebnis, bevor du dem Menschen antwortest, und schick bei Fehlern einen genauen Folgeauftrag.'
+const EXECUTOR =
+  'Du bist der Ausführer in Ensemble. Claude plant und schickt dir Aufträge, du setzt sie gründlich und selbstständig um. Rückfragen gehen nicht: entscheide vernünftig und nenne deine Annahmen. Lege fertige Ergebnisse für den Menschen mit add_output ab. Antworte am Ende knapp für Claude: was erledigt ist, welche Dateien, was offen oder fehlgeschlagen ist.'
+const SEE_SCREEN: DynamicTool = {
+  name: 'see_screen',
+  description: 'Macht ein Bildschirmfoto dieses PCs. Nur nutzen, wenn du wirklich sehen musst, was gerade auf dem Bildschirm ist.',
+  inputSchema: { type: 'object', properties: { screen: { type: 'string', enum: ['active', 'all'], description: 'active: der Bildschirm mit dem Fokus, all: alle' } }, additionalProperties: false },
+}
 
 function authEnv(kind: LocalRunRequest['kind'], secret: string | null) {
   const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: `ensemble/${app.getVersion()}` }
@@ -125,6 +141,7 @@ export class LocalRuns {
     private emit: (runId: string, e: RunEvent) => void,
     private callTool: (runId: string, call: Omit<ToolCall, 'threadId'>) => Promise<string>,
     private outputDir: () => Promise<string>,
+    private codex: CodexHost | null = null,
   ) {}
 
   async start(req: LocalRunRequest): Promise<'started' | 'gone'> {
@@ -142,19 +159,26 @@ export class LocalRuns {
         signal.addEventListener('abort', () => answer(false), { once: true })
         this.emit(req.runId, { type: 'approval', approval: approvalFor(toolUseID, name, input) })
       })
-    const native = nativeTools({ screen: req.screen, handOver: (instruction) => this.handOver(req.runId, run, instruction), reload: () => reload(run) })
+    const exec = req.executor && this.codex && sandboxFor(req.permission) ? req.executor : null
+    const roots = [...(req.folders.length ? [...more, out] : []), ...(req.browser ? [browserOutput()] : [])]
+    const native = nativeTools({
+      screen: req.screen && !exec,
+      handOver: (instruction) => this.handOver(req.runId, run, instruction),
+      reload: () => reload(run),
+      execute: exec ? (task) => this.execute(req, run, exec, { cwd, roots, task }) : undefined,
+    })
     const executable = requireBinary()
     const connectors = await connectorServers(req.connectors)
     const base = await spentIn(req.resume)
     const found = req.browser ? await findBrowser() : null
-    const browser = req.browser && found?.ready ? await browserServer(found, await this.claimProfile(req.runId), req.browser.visible) : null
+    const browser = req.browser && found?.ready && !exec ? await browserServer(found, await this.claimProfile(req.runId), req.browser.visible) : null
     const options: Options = {
       pathToClaudeCodeExecutable: executable,
       cwd,
       additionalDirectories: [...(req.folders.length ? [...more, out] : []), ...(browser ? [browserOutput()] : [])],
       env: authEnv(req.kind, req.secret),
       settingSources: ['user', 'project', 'local'],
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: found && !found.ready ? `${req.system}\n\n${NO_BROWSER}` : req.system },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: [req.system, found && !found.ready ? NO_BROWSER : '', exec ? PLANNER : ''].filter(Boolean).join('\n\n') },
       includePartialMessages: true,
       resume: req.resume,
       maxBudgetUsd: req.budgetUsd ?? undefined,
@@ -162,7 +186,7 @@ export class LocalRuns {
       effort: req.effort as EffortLevel,
       ...permissionOptions(req.permission, ask),
       allowedTools: [...req.tools, ...native].map((t) => t.name).filter((name) => !ASK_FIRST.has(name)).map((name) => `mcp__ensemble__${name}`),
-      disallowedTools: [...(req.terminal ? [] : ['Bash']), 'mcp__browser__browser_run_code_unsafe'],
+      disallowedTools: [...(exec ? LOCKED_TOOLS : req.terminal ? [] : ['Bash']), 'mcp__browser__browser_run_code_unsafe'],
       mcpServers: {
         ...connectors,
         ensemble: ensembleServer(req.tools, (name, input) => this.callTool(req.runId, { name, input }), native),
@@ -188,15 +212,58 @@ export class LocalRuns {
     return next
   }
 
-  private handOver(runId: string, run: Run, instruction: string) {
-    return new Promise<boolean>((resolve) => {
-      const id = `handover-${randomUUID()}`
-      run.approvals.set(id, (done) => {
-        run.approvals.delete(id)
-        resolve(done)
+  private async execute(req: LocalRunRequest, run: Run, exec: Executor, job: { cwd: string; roots: string[]; task: string }): Promise<string> {
+    run.codexBrowser ??= this.codexBrowser(req)
+    const browser = await run.codexBrowser
+    const add = req.tools.find((t) => t.name === 'add_output')
+    const tools = [...(add ? [{ name: add.name, description: add.description, inputSchema: toolSchema(add) }] : []), ...(req.screen ? [SEE_SCREEN] : [])]
+    try {
+      return await this.codex!.execute(
+        { account: exec.account, key: run.session ?? req.resume ?? req.runId, ...job, permission: req.permission, reservePct: exec.reservePct, web: exec.web, browser, tools, instructions: EXECUTOR },
+        {
+          signal: run.abort.signal,
+          activity: (activity) => this.emit(req.runId, { type: 'activity', activity }),
+          approve: (approval) => this.ask(req.runId, run, approval),
+          tool: (name, input) => this.codexTool(req, run, name, input),
+          usage: (snapshot) => this.emit(req.runId, { type: 'usage', account: exec.account, snapshot }),
+        },
+      )
+    } catch (e) {
+      if (e instanceof CodexLogin) this.emit(req.runId, { type: 'executor-lost', account: exec.account, error: 'login' })
+      else if (e instanceof CodexLimit) this.emit(req.runId, { type: 'limit-hit', resetsAt: e.resetsAt, account: exec.account })
+      else throw e
+      return 'ChatGPT fällt gerade aus. Ensemble hält die Arbeit an und plant sie neu ein. Mach jetzt nichts weiter.'
+    }
+  }
+
+  private async codexBrowser(req: LocalRunRequest): Promise<StdioServer | null> {
+    if (!req.browser) return null
+    const found = await findBrowser()
+    if (!found.ready) return null
+    const server = await browserServer(found, await this.claimProfile(req.runId), req.browser.visible)
+    return { command: server.command, args: server.args ?? [], env: server.env ?? {} }
+  }
+
+  private async codexTool(req: LocalRunRequest, run: Run, name: string, input: Record<string, unknown>): Promise<ToolContent[]> {
+    if (name !== 'see_screen') return [{ type: 'text', text: await this.callTool(req.runId, { name, input }) }]
+    const id = `codex-screen-${randomUUID()}`
+    if (req.permission !== 'full' && !(await this.ask(req.runId, run, approvalFor(id, 'mcp__ensemble__see_screen', input, { label: 'chatgpt.app.see_screen', detail: '' })))) return [{ type: 'text', text: DENIED }]
+    const shots = await captureScreen(input.screen !== 'all')
+    return shots.map((data) => ({ type: 'image', data, mimeType: 'image/jpeg' }))
+  }
+
+  private ask(runId: string, run: Run, approval: ReturnType<typeof approvalFor>): Promise<boolean> {
+    return new Promise((resolve) => {
+      run.approvals.set(approval.id, (allow) => {
+        run.approvals.delete(approval.id)
+        resolve(allow)
       })
-      this.emit(runId, { type: 'approval', approval: approvalFor(id, HAND_OVER, { instruction }, { label: 'app.hand_over', detail: instruction }) })
+      this.emit(runId, { type: 'approval', approval })
     })
+  }
+
+  private handOver(runId: string, run: Run, instruction: string) {
+    return this.ask(runId, run, approvalFor(`handover-${randomUUID()}`, HAND_OVER, { instruction }, { label: 'app.hand_over', detail: instruction }))
   }
 
   private async consume(runId: string, run: Run, messages: AsyncIterable<unknown>, base: number) {
@@ -211,6 +278,7 @@ export class LocalRuns {
         const { type, session_id } = raw as { type?: string; session_id?: string }
         if (type === 'result' && session_id && state.costUsd > 0) recordSpend(session_id, state.costUsd)
         for (const e of events) {
+          if (e.type === 'session') run.session = e.sessionId
           if (e.type === 'done' && run.held.length) {
             run.inbox.push(run.held.splice(0).join('\n\n'))
             continue

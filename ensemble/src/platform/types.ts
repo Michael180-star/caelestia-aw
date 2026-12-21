@@ -18,6 +18,7 @@ export interface LocalRunRequest {
   browser: { visible: boolean } | null
   connectors: Connector[]
   tools: ToolSpec[]
+  executor: { account: string; reservePct: number; web: boolean } | null
 }
 
 export interface LocalStatus {
@@ -95,6 +96,30 @@ export interface BackgroundReport {
   starts: { account: string; at: number }[]
 }
 
+export interface CodexInstall {
+  state: 'missing' | 'downloading' | 'ready' | 'error' | 'unsupported'
+  progress: number
+  error: string | null
+  size: number
+}
+
+export interface ChatgptLogin {
+  email: string | null
+  plan: string
+}
+
+export interface CodexBridge {
+  status(): Promise<CodexInstall>
+  install(): Promise<CodexInstall>
+  login(account: string): Promise<ChatgptLogin>
+  cancelLogin(account: string): void
+  logout(account: string): Promise<void>
+  account(account: string): Promise<ChatgptLogin | null>
+  limits(account: string): Promise<UsageSnapshot | null>
+  forget(account: string): Promise<void>
+  onStatus(cb: (s: CodexInstall) => void): () => void
+}
+
 export interface VoiceInfo {
   id: string
   name: string
@@ -162,4 +187,5 @@ export interface Platform {
   local?: LocalBridge
   pc?: PcBridge
   voice?: VoiceBridge
+  codex?: CodexBridge
 }

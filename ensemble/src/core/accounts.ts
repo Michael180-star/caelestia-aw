@@ -1,4 +1,4 @@
-import type { Account, AccountKind, AccountUsage, Availability, Device, Distribution, Engine } from './types'
+import type { Account, AccountKind, AccountUsage, Availability, Device, Distribution, Engine, Settings } from './types'
 import { nextMidnight, nextMonthStart, nextUtcMidnight } from './time'
 import { cloudStartsToday, spentThisMonth, spentToday } from './limits'
 import { uid } from './ids'
@@ -35,7 +35,7 @@ export const usableFor = (engine: Engine, a: Account, secrets: Record<string, bo
 
 export function availability(a: Account, u: AccountUsage | undefined, engine: Engine, now: number, usable: boolean, warm = false): Availability {
   if (!a.enabled) return blocked('disabled')
-  if (a.kind === 'chatgpt' || (engine === 'cloud' && a.kind !== 'subscription')) return blocked('engine')
+  if (engine === 'cloud' && a.kind !== 'subscription') return blocked('engine')
   if (!usable) return blocked(engine === 'cloud' ? 'no-cloud' : needsSecret(a) ? 'no-secret' : 'elsewhere')
   if (!u) return OK
   if (engine === 'cloud') {
@@ -44,7 +44,7 @@ export function availability(a: Account, u: AccountUsage | undefined, engine: En
     if (!warm && cloudStartsToday(u, now) >= (a.cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS)) return blocked('cloud-starts', nextUtcMidnight(now))
   } else if (u.error) return blocked('account')
 
-  if (a.kind === 'subscription') {
+  if (a.kind !== 'api') {
     const { weekly, fiveHour } = u
     if (weekly && (weekly.resetsAt === null || weekly.resetsAt > now) && weekly.utilization >= 100 - a.weeklyReservePct) return blocked('weekly-reserve', weekly.resetsAt)
     if (fiveHour && fiveHour.resetsAt !== null && fiveHour.resetsAt > now && fiveHour.utilization >= 100) return blocked('limit', fiveHour.resetsAt)
@@ -94,6 +94,27 @@ export function pickAccount(accounts: Account[], usage: Record<string, AccountUs
     if (av.until !== null && (waitUntil === null || av.until < waitUntil)) waitUntil = av.until
   }
   return { waitUntil }
+}
+
+export interface ExecutorOptions {
+  accounts: Account[]
+  usage: Record<string, AccountUsage>
+  settings: Pick<Settings, 'executor' | 'executorFallback' | 'permission' | 'terminal'>
+  now: number
+  usable: (a: Account) => boolean
+}
+
+export function executorFor(o: ExecutorOptions): { account: Account } | { waitUntil: number } | null {
+  const { executor, executorFallback, permission, terminal } = o.settings
+  if (!executor || !terminal || permission === 'ask-always') return null
+  const pool = o.accounts.filter((a) => a.kind === 'chatgpt' && !a.deletedAt).sort((a, b) => a.order - b.order)
+  let waitUntil: number | null = null
+  for (const account of pool) {
+    const av = availability(account, o.usage[account.id], 'local', o.now, o.usable(account))
+    if (av.ok) return { account }
+    if (av.until !== null && (waitUntil === null || av.until < waitUntil)) waitUntil = av.until
+  }
+  return executorFallback === 'wait' && waitUntil !== null ? { waitUntil } : null
 }
 
 export function pcOnline(devices: Record<string, Device>, now: number): boolean {

@@ -56,6 +56,7 @@ export class LocalEngine implements EngineAdapter {
         browser: s.browser ? { visible: s.browserVisible } : null,
         connectors: this.deps.connectors().filter((c) => c.enabled && c.source !== 'claude-code'),
         tools: TOOL_SPECS,
+        executor: req.executor ? { account: req.executor.id, reservePct: req.executor.weeklyReservePct, web: s.webTools } : null,
       })
       .catch((err: unknown) => {
         this.handlers.delete(runId)

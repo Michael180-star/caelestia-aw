@@ -260,7 +260,9 @@ export type RunEvent =
   | { type: 'budget' }
   | { type: 'cost'; usd: number }
   | { type: 'rate-limit'; info: RateLimitInfo }
-  | { type: 'limit-hit'; resetsAt: number | null }
+  | { type: 'limit-hit'; resetsAt: number | null; account?: string }
+  | { type: 'usage'; account: string; snapshot: UsageSnapshot }
+  | { type: 'executor-lost'; account: string; error: string }
   | { type: 'done'; text: string }
   | { type: 'error'; message: string; account?: string }
 

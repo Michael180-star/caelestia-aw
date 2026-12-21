@@ -9,8 +9,8 @@ import { FakeGitHub } from './github/fake'
 import { RepoRefused } from './github/setup'
 import { readPairing } from './pairing'
 import { readSetupFile, type SetupFile } from './setupFile'
-import type { BackgroundConfig, BackgroundReport, Platform } from '../platform/types'
-import type { Routine, Task } from './types'
+import type { BackgroundConfig, BackgroundReport, CodexBridge, Platform } from '../platform/types'
+import type { Routine, Task, UsageSnapshot } from './types'
 import { account, spend, usage } from './testkit'
 import { spentToday } from './limits'
 import { briefPrompt, checkinPrompt } from './prompts'
@@ -363,6 +363,19 @@ describe('pairing and setup', () => {
     await expect(app.importSetup(setup())).rejects.toEqual(new RepoRefused('public'))
     expect(store.get().accounts).toEqual([])
     expect(secrets).toEqual({})
+  })
+})
+
+describe('ChatGPT on this PC', () => {
+  it('reads the limits of each ChatGPT login here and notices one that is gone', async () => {
+    const limits: Record<string, UsageSnapshot | null> = { gpt: { five_hour: { utilization: 30, resets_at: new Date(now + HOUR).toISOString() } }, old: null }
+    const codex = { limits: async (id: string) => limits[id] ?? null } as unknown as CodexBridge
+    store.set({ deviceId: 'pc', accounts: [account({ id: 'gpt', kind: 'chatgpt', existingLogin: true, device: 'pc' }), account({ id: 'old', kind: 'chatgpt', existingLogin: true, device: 'pc' }), account({ id: 'far', kind: 'chatgpt', existingLogin: true, device: 'laptop' })] })
+    app = new Ensemble({ ...platform(), codex }, text)
+    await app.probeLimits()
+    expect(store.get().usage.gpt).toMatchObject({ fiveHour: { utilization: 30, resetsAt: now + HOUR }, error: null })
+    expect(store.get().usage.old.error).toBe('login')
+    expect(store.get().usage.far).toBeUndefined()
   })
 })
 

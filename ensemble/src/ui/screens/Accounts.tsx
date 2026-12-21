@@ -5,9 +5,9 @@ import { availability, cloudReady, usableFor } from '../../core/accounts'
 import { spentThisMonth, spentToday } from '../../core/limits'
 import { patchSettings, upsertAccount } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
-import type { Account, AccountKind, AccountUsage, Availability, Distribution } from '../../core/types'
+import type { Account, AccountKind, AccountUsage, Availability, Distribution, Settings } from '../../core/types'
 import { useT, type Key, type Translate } from '../../i18n'
-import { Section, Segmented } from '../components/Form'
+import { Row, Section, Segmented, Toggle } from '../components/Form'
 import { Page } from '../components/Page'
 import { useApp } from '../context'
 import { relative, stamp, usd } from '../format'
@@ -73,6 +73,7 @@ export function Accounts() {
                 <AccountCard key={a.id} account={a} onOpen={() => setEditing({ account: a })} onUp={i > 0 ? () => swap(a, list[i - 1]) : undefined} />
               ))}
             </div>
+            {kind === 'chatgpt' && <ExecutorSettings />}
           </section>
         )
       })}
@@ -94,6 +95,31 @@ export function Accounts() {
       </Section>
       <AnimatePresence>{editing && <AccountEditor key={editing.account?.id ?? 'new'} account={editing.account} onClose={() => setEditing(null)} />}</AnimatePresence>
     </Page>
+  )
+}
+
+function ExecutorSettings() {
+  const t = useT()
+  const on = useEnsemble((s) => s.settings.executor)
+  const fallback = useEnsemble((s) => s.settings.executorFallback)
+  return (
+    <div className="card account-group__settings">
+      <Row label={t('accounts.executor')} hint={t('accounts.executorHint')}>
+        <Toggle on={on} onChange={(executor) => patchSettings({ executor })} />
+      </Row>
+      {on && (
+        <Row label={t('accounts.executorFallback')} stack>
+          <Segmented<Settings['executorFallback']>
+            value={fallback}
+            onChange={(executorFallback) => patchSettings({ executorFallback })}
+            options={[
+              { value: 'claude', label: t('accounts.fallbackClaude') },
+              { value: 'wait', label: t('accounts.fallbackWait') },
+            ]}
+          />
+        </Row>
+      )}
+    </div>
   )
 }
 
@@ -125,11 +151,11 @@ function statusText(t: Translate, av: Availability, account: Account, now: numbe
     case 'disabled':
       return t('accounts.off')
     case 'no-secret':
-      return account.kind === 'api' ? t('accounts.noKey') : t('accounts.noToken')
+      return account.kind === 'api' ? t('accounts.noKey') : account.kind === 'chatgpt' ? t('accounts.chatgptLoggedOut') : t('accounts.noToken')
     case 'elsewhere':
       return t('accounts.otherPc')
     case 'account':
-      return t('accounts.loginNeeded')
+      return account.kind === 'chatgpt' ? t('accounts.chatgptLoginGone') : t('accounts.loginNeeded')
     case 'engine':
       return t('accounts.pcOnly')
     case 'limit':

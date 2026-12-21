@@ -1,7 +1,7 @@
 import type { DesktopApi, InvokeChannel } from '../../electron/channels'
 import type { ProxyResponse } from '../../electron/http'
 import type { Connector, RunEvent, ToolCall, UsageSnapshot } from '../core/types'
-import type { BrowserStatus, LocalStatus, OwnPlugin, Platform, SetupRequest } from './types'
+import type { BrowserStatus, ChatgptLogin, CodexInstall, LocalStatus, OwnPlugin, Platform, SetupRequest } from './types'
 import { uid } from '../core/ids'
 import { requestParts, toResponse } from './http'
 import { desktopVoice } from './voice/desktop'
@@ -39,6 +39,17 @@ export function desktopPlatform(api: DesktopApi): Platform {
     onResume: (cb) => api.on('app:resume', cb),
     onQuit: (cb) => void api.on('app:quit', () => void cb().catch(() => undefined).then(() => invoke('app:quit-ready'))),
     voice: desktopVoice(api),
+    codex: {
+      status: () => invoke<CodexInstall>('codex:status'),
+      install: () => invoke<CodexInstall>('codex:install'),
+      login: (account) => invoke<ChatgptLogin>('codex:login', account),
+      cancelLogin: (account) => void invoke('codex:cancel-login', account),
+      logout: (account) => invoke('codex:logout', account),
+      account: (account) => invoke<ChatgptLogin | null>('codex:account', account),
+      limits: (account) => invoke<UsageSnapshot | null>('codex:limits', account),
+      forget: (account) => invoke('codex:forget', account),
+      onStatus: (cb) => api.on('codex:status', (s: CodexInstall) => cb(s)),
+    },
     local: {
       status: () => invoke<LocalStatus>('local:status'),
       install: () => invoke<LocalStatus>('local:install'),

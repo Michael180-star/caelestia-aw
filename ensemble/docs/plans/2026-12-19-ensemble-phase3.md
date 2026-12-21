@@ -199,16 +199,29 @@ the Electron main process. Android gets TTS and a bundled background runner.
 - Check in the container: Piper speaks, Whisper hears it back, then WER and time.
 
 ### Task 14: Codex executor (`electron/codex/*`)
-- Download `@openai/codex` for the platform from npm (integrity), `CODEX_HOME` per account, login with
-  `codex login` (browser), and limits via `codex app-server` `account/rateLimits/read`.
-- Planner mode in the local engine:
-  - When a ChatGPT account is free and `executor` is on, Claude loses Bash, Write, Edit, NotebookEdit, the browser and
-    the screen, and gains `ausfuehren(auftrag)`.
-  - That tool runs a Codex thread via `@openai/codex-sdk` (sandbox from the permission level) and streams activity as
-    „ChatGPT: …“.
-  - Codex gets Ensemble tools from a localhost MCP server with a random token.
-  - At a Codex limit, Claude takes over or the task waits (`executorFallback`).
-- Tests: event mapping, tool lock list, sandbox mapping.
+- Download `@openai/codex@0.179.0-<platform>` from the npm registry; the sha512 `dist.integrity` comes from the npm
+  metadata. Unpack to `<userData>/codex/<version>`, one `CODEX_HOME` per account under `<userData>/codex/accounts/<id>`.
+- Talk to Codex only through `codex app-server` (JSON-RPC over stdio, `experimentalApi`), one process per account,
+  closed after 10 idle minutes:
+  - login: `account/login/start {type:'chatgpt'}`, Ensemble opens the returned `authUrl`, waits for
+    `account/login/completed`, then `account/read` gives e-mail and plan;
+  - limits: `account/rateLimits/read` (windows by `windowDurationMins`: 5 h and week) and the
+    `account/rateLimits/updated` notifications during a run;
+  - runs: `thread/start` / `thread/resume` and `turn/start`, `turn/interrupt` on stop.
+- Ensemble tools reach Codex as app-server dynamic tools (`item/tool/call`), so no port is opened. Codex gets
+  `add_output` and, with the screen setting, `see_screen`. The background browser comes in as the same Playwright MCP
+  server via `config.mcp_servers.browser`.
+- Permission levels: Auto = `workspace-write` with network, approval `never`; Vollzugriff = `danger-full-access`;
+  „Riskantes fragen“ = `read-only` with approval `on-request`, the approval requests become Ensemble approval cards;
+  „Immer fragen“ = no executor.
+- Planner mode in the local engine: Claude loses Bash, Write, Edit, MultiEdit, NotebookEdit, the browser and
+  `see_screen`, and gains `ausfuehren(auftrag)`. One Codex thread per Claude session, continued on each call. Codex
+  steps stream as activities with the label prefix `chatgpt.`.
+- The runner picks the executor next to the Claude account (`executorFor`): settings `executor` and
+  `executorFallback`, the ChatGPT account's own limits and allowance. A limit mid-run comes back as `limit-hit` with the
+  ChatGPT account; the job is requeued and then runs with Claude alone or waits.
+- Tests: package download and integrity, JSON-RPC client, event and limit mapping, sandbox mapping, executor choice,
+  host flows against a fake app-server.
 
 ### Task 15: Verify, review, ship
 - Run typecheck, tests, the i18n and CSS checks, then UI screenshots. An external review agent looks for gross bugs,

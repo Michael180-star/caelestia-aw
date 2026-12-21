@@ -28,6 +28,10 @@
   gap: 10px;
 }
 
+.account-group__settings {
+  margin-top: 10px;
+}
+
 .cloud-line {
   display: flex;
   align-items: center;

@@ -519,12 +519,17 @@ export class Ensemble {
     store.set((st) => ({ secrets: { ...st.secrets, [from]: false } }))
   }
 
-  async probeLimits(): Promise<void> {
-    const { local } = this.platform
+  async probeLimits(only?: string): Promise<void> {
+    const { local, codex } = this.platform
     const s = store.get()
-    if (!local || s.localStatus?.state !== 'ready') return
     for (const a of s.accounts) {
-      if (a.kind !== 'subscription' || !a.enabled || a.deletedAt || !usableHere(a, s.secrets, s.deviceId)) continue
+      if ((only && a.id !== only) || !a.enabled || a.deletedAt || !usableHere(a, s.secrets, s.deviceId)) continue
+      if (a.kind === 'chatgpt' && codex) {
+        const snapshot = await codex.limits(a.id).catch(() => undefined)
+        if (snapshot) setUsage(a.id, (u) => applyUsageSnapshot(u, snapshot, Date.now()), emptyUsage())
+        else if (snapshot === null) setUsage(a.id, (u) => ({ ...u, error: 'login', checkedAt: Date.now() }), emptyUsage())
+      }
+      if (a.kind !== 'subscription' || !local || s.localStatus?.state !== 'ready') continue
       const secret = a.existingLogin ? null : await this.platform.secrets.get(a.id)
       if (!a.existingLogin && !secret) continue
       const snapshot = await local.probe('subscription', secret).catch(() => null)

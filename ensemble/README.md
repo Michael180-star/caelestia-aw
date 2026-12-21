@@ -47,6 +47,17 @@ den Code vom PC. Abo-Anmeldungen bleiben am PC.
 - **5-Stunden-Limit:** Ensemble wechselt zum nächsten Konto oder wartet und macht danach von selbst weiter.
 - **Budgets:** pro API-Schlüssel ein Tages- und Monatsbudget, dazu ein Budget pro Aufgabe und pro Routine.
 
+## ChatGPT als Ausführer
+
+Mit einem ChatGPT-Abo übernimmt ChatGPT am PC die Handarbeit: Claude plant und prüft, ChatGPT führt Befehle aus,
+bearbeitet Dateien und bedient den Browser. Das spart Claude-Limit.
+
+- **Einrichten:** Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Beim ersten Mal lädt Ensemble
+  das offizielle Codex von OpenAI (etwa 160 MB) und öffnet die Anmeldung im Browser.
+- **Limits:** 5 Stunden und Woche wie bei den Claude-Abos, mit eigener Wochenreserve.
+- **Am Limit:** Claude macht allein weiter, oder Ensemble wartet. Das stellst du unter Konten & Limits bei ChatGPT ein.
+- **Nur am PC** und nicht bei „Immer fragen“. In der Cloud arbeitet Claude allein.
+
 ## Gedächtnis
 
 Was Claude über dich weiß, liegt in vier Themen (Profil, Vorlieben, Arbeitsweise, Notizen) und gilt für alle Konten und

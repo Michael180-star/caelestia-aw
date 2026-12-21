@@ -130,3 +130,5 @@ Beim allerersten Start fragt Ensemble danach noch nach Name und Morgen-Brief. Da
    dort „Bereit · getestet“.
 3. Handy: Ensemble installieren, öffnen und „Mit PC verbinden“ → „Code scannen“ wählen. Am PC zeigt Einstellungen →
    Abgleich & Cloud → „Code fürs Handy anzeigen“ den Code.
+4. Nur mit ChatGPT-Abo: Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Ensemble lädt dafür
+   einmal Codex von OpenAI und öffnet die Anmeldung im Browser. Danach führt ChatGPT aus, was Claude plant.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availability, cloudReady, pickAccount, routineSecret, usableHere, type PickOptions } from './accounts'
+import { availability, cloudReady, executorFor, pickAccount, routineSecret, usableHere, type ExecutorOptions, type PickOptions } from './accounts'
 import { account, spend, usage } from './testkit'
 
 const now = new Date('2026-12-11T10:00:00').getTime()
@@ -137,5 +137,60 @@ describe('pickAccount', () => {
     expect(pickAccount([], {}, opts())).toEqual({ waitUntil: null })
     const accounts = [account({ id: 'off', enabled: false }), account({ id: 'tok', order: 1 })]
     expect(pickAccount(accounts, {}, opts({ usable: () => false }))).toEqual({ waitUntil: null })
+  })
+})
+
+describe('executorFor', () => {
+  const gpt = (over: Partial<Parameters<typeof account>[0]> = {}) => account({ id: 'gpt', kind: 'chatgpt', existingLogin: true, device: 'pc-1', ...over })
+  const o = (over: Partial<ExecutorOptions> = {}): ExecutorOptions => ({
+    accounts: [account({ id: 'pro' }), gpt()],
+    usage: {},
+    settings: { executor: true, executorFallback: 'claude', permission: 'auto', terminal: true },
+    now,
+    usable: () => true,
+    ...over,
+  })
+
+  it('hands the doing to a free ChatGPT account', () => {
+    expect(executorFor(o())).toEqual({ account: gpt() })
+  })
+
+  it('leaves Claude alone when the setting, the terminal or „Immer fragen“ say so', () => {
+    expect(executorFor(o({ settings: { executor: false, executorFallback: 'claude', permission: 'auto', terminal: true } }))).toBeNull()
+    expect(executorFor(o({ settings: { executor: true, executorFallback: 'claude', permission: 'auto', terminal: false } }))).toBeNull()
+    expect(executorFor(o({ settings: { executor: true, executorFallback: 'claude', permission: 'ask-always', terminal: true } }))).toBeNull()
+    expect(executorFor(o({ accounts: [account({ id: 'pro' })] }))).toBeNull()
+  })
+
+  it('skips accounts that are off, gone or logged in on another PC', () => {
+    expect(executorFor(o({ accounts: [gpt({ enabled: false })] }))).toBeNull()
+    expect(executorFor(o({ accounts: [gpt({ deletedAt: 1 })] }))).toBeNull()
+    expect(executorFor(o({ usable: () => false }))).toBeNull()
+  })
+
+  it('takes the next ChatGPT account when the first is at its limit', () => {
+    const second = gpt({ id: 'gpt2', order: 1 })
+    const picked = executorFor(o({ accounts: [gpt(), second], usage: { gpt: usage({ blockedUntil: now + hour }) } }))
+    expect(picked).toEqual({ account: second })
+  })
+
+  it('lets Claude take over at the limit, or waits for the reset when asked to', () => {
+    const at = { gpt: usage({ weekly: { utilization: 95, resetsAt: now + 5 * hour } }) }
+    expect(executorFor(o({ usage: at }))).toBeNull()
+    expect(executorFor(o({ usage: at, settings: { executor: true, executorFallback: 'wait', permission: 'auto', terminal: true } }))).toEqual({ waitUntil: now + 5 * hour })
+  })
+
+  it('does not wait for an account that only needs a new login', () => {
+    const wait = { executor: true, executorFallback: 'wait' as const, permission: 'auto' as const, terminal: true }
+    expect(executorFor(o({ usage: { gpt: usage({ error: 'login' }) }, settings: wait }))).toBeNull()
+  })
+})
+
+describe('chatgpt availability', () => {
+  it('works on the PC with the subscription limits and never in the cloud', () => {
+    const a = account({ id: 'gpt', kind: 'chatgpt', existingLogin: true, device: 'pc-1' })
+    expect(availability(a, undefined, 'local', now, true).ok).toBe(true)
+    expect(availability(a, usage({ weekly: { utilization: 91, resetsAt: now + hour } }), 'local', now, true).reason).toBe('weekly-reserve')
+    expect(availability(a, undefined, 'cloud', now, true).reason).toBe('engine')
   })
 })

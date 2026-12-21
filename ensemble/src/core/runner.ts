@@ -2,8 +2,8 @@ import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Eng
 import type { CloudJob, RunInfo, RunResult, RunStep, RunTool } from './cloud/protocol'
 import { fileKind } from './cloud/protocol'
 import { HAND_OVER } from './activity'
-import { cloudReady, pcOnline, pickAccount, usableFor } from './accounts'
-import { addSpend, applyRateLimit, emptyUsage } from './limits'
+import { cloudReady, executorFor, pcOnline, pickAccount, usableFor, usableHere } from './accounts'
+import { addSpend, applyRateLimit, applyUsageSnapshot, emptyUsage } from './limits'
 import {
   addOutput,
   appendMessage,
@@ -46,6 +46,7 @@ export interface EngineStart {
   routineId?: string
   origin: string
   createdAt: number
+  executor?: Account | null
 }
 
 export interface EngineRun {
@@ -475,7 +476,14 @@ export class Runner {
     }
     if ('waitUntil' in plan) return this.wait(job, plan.waitUntil, plan.reason)
     if (plan.engine === 'local' && this.localRunning() >= (this.deps.maxParallel ?? 3)) return
-    await this.launch(job, plan.engine, plan.account)
+    const helper = plan.engine === 'local' ? this.executor() : null
+    if (helper && 'waitUntil' in helper) return this.wait(job, helper.waitUntil, 'limits')
+    await this.launch(job, plan.engine, plan.account, helper?.account ?? null)
+  }
+
+  private executor() {
+    const s = store.get()
+    return executorFor({ accounts: s.accounts, usage: s.usage, settings: s.settings, now: this.now(), usable: (a) => usableHere(a, s.secrets, s.deviceId) })
   }
 
   private wait(job: Job, waitUntil: number | null, reason: WaitReason): void {
@@ -531,7 +539,7 @@ export class Runner {
     return ''
   }
 
-  private async launch(job: Job, engine: Engine, account: Account): Promise<void> {
+  private async launch(job: Job, engine: Engine, account: Account, executor: Account | null = null): Promise<void> {
     const adapter = this.deps.engines[engine]!
     const s = store.get()
     const { resume, prompt } = this.conversation(job, engine)
@@ -583,6 +591,7 @@ export class Runner {
           routineId: job.routineId,
           origin: s.deviceId,
           createdAt: job.createdAt,
+          executor,
         },
         (e) => this.onEvent(job.id, e),
         (call) => this.onTool(job.id, call),
@@ -697,7 +706,14 @@ export class Runner {
         setUsage(entry.account.id, (u) => applyRateLimit(u, e.info, now), emptyUsage())
         break
       case 'limit-hit':
-        setUsage(entry.account.id, (u) => ({ ...u, blockedUntil: e.resetsAt ?? now + 15 * 60_000, checkedAt: now }), emptyUsage())
+        setUsage(e.account ?? entry.account.id, (u) => ({ ...u, blockedUntil: e.resetsAt ?? now + 15 * 60_000, checkedAt: now }), emptyUsage())
+        this.requeue(jobId)
+        break
+      case 'usage':
+        setUsage(e.account, (u) => applyUsageSnapshot(u, e.snapshot, now), emptyUsage())
+        break
+      case 'executor-lost':
+        setUsage(e.account, (u) => ({ ...u, error: e.error, checkedAt: now }), emptyUsage())
         this.requeue(jobId)
         break
       case 'done': {
