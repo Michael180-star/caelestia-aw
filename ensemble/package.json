@@ -2,7 +2,7 @@
   "name": "ensemble",
   "productName": "Ensemble",
   "desktopName": "ensemble.desktop",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Proaktiver Claude-Agent für Desktop und Android",
   "private": true,
   "type": "module",
@@ -22,7 +22,7 @@
     "android:apk": "npm run android:sync && cd android && ./gradlew :app:assembleDebug"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.346",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.354",
     "@capacitor-community/speech-recognition": "^8.0.0",
     "@capacitor-community/text-to-speech": "^9.0.0",
     "@capacitor/android": "^9.2.0",

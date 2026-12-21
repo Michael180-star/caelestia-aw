@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { patchSettings } from '../../core/actions'
-import { MODELS } from '../../core/defaults'
+import { MODELS, currentModel } from '../../core/defaults'
 import { useEnsemble } from '../../core/store'
 import type { Effort, MascotFrequency, MotionLevel, PermissionLevel, Settings as SettingsT, Theme } from '../../core/types'
 import { useT } from '../../i18n'
@@ -124,7 +124,7 @@ export function Settings() {
 
       <Section title={t('settings.agent')}>
         <Row label={t('settings.model')}>
-          <Select value={s.model} onChange={(model) => set({ model })} options={MODELS.map((m) => ({ value: m, label: modelName(m) }))} />
+          <Select value={currentModel(s.model)} onChange={(model) => set({ model })} options={MODELS.map((m) => ({ value: m, label: modelName(m) }))} />
         </Row>
         <div className="row-item row-item--stack">
           <span className="row-item__label">{t('settings.effort')}</span>

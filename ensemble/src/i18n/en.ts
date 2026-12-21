@@ -491,7 +491,7 @@ export const en: Record<Key, string> = {
   'cloud.step1Text': 'Open Claude Code on the web, sign in with this subscription, connect GitHub and give Claude access to {repo}.',
   'cloud.step1Link': 'Open Claude Code',
   'cloud.step2': 'Create a routine',
-  'cloud.step2Text': 'New routine named “Ensemble”, repository {repo}, network “Full”. Sonnet is enough as the model. Paste this text as its instructions:',
+  'cloud.step2Text': 'New routine named “Ensemble”, repository {repo}, network “Full”. Sonnet 5.6 is enough as the model. Paste this text as its instructions:',
   'cloud.step2Link': 'Open routines',
   'cloud.copy': 'Copy',
   'cloud.copied': 'Copied',

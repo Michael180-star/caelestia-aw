@@ -489,7 +489,7 @@ export const de = {
   'cloud.step1Text': 'Öffne Claude Code im Web, melde dich mit diesem Abo an, verbinde GitHub und gib Claude Zugriff auf {repo}.',
   'cloud.step1Link': 'Claude Code öffnen',
   'cloud.step2': 'Routine anlegen',
-  'cloud.step2Text': 'Neue Routine mit dem Namen „Ensemble“, Repository {repo}, Netzwerk „Voll“. Als Modell reicht Sonnet. Als Anweisung diesen Text einfügen:',
+  'cloud.step2Text': 'Neue Routine mit dem Namen „Ensemble“, Repository {repo}, Netzwerk „Voll“. Als Modell reicht Sonnet 5.6. Als Anweisung diesen Text einfügen:',
   'cloud.step2Link': 'Routinen öffnen',
   'cloud.copy': 'Kopieren',
   'cloud.copied': 'Kopiert',

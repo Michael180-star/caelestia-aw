@@ -637,12 +637,21 @@ describe('cloud work', () => {
   })
 
   it('tasks think with the main model, chats answer with the chat model', async () => {
+    patchSettings({ model: 'claude-fable-5-2', chatModel: 'claude-haiku-5-5' })
+    const { runner, local } = setup()
+    runner.startTask(createTask({ title: 'Plan', goal: 'Planen' }).id)
+    runner.send('main', 'Hallo')
+    await flush()
+    expect(local.starts.map((s) => s.model)).toEqual(['claude-fable-5-2', 'claude-haiku-5-5'])
+  })
+
+  it('settings that still name Opus 5.5 or Sonnet 5.5 run on Opus 5.6 and Sonnet 5.6', async () => {
     patchSettings({ model: 'claude-opus-5-5', chatModel: 'claude-sonnet-5-5' })
     const { runner, local } = setup()
     runner.startTask(createTask({ title: 'Plan', goal: 'Planen' }).id)
     runner.send('main', 'Hallo')
     await flush()
-    expect(local.starts.map((s) => s.model)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5'])
+    expect(local.starts.map((s) => s.model)).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6'])
   })
 
   it('a second message to a cloud chat waits for the first answer, then continues in the same run', async () => {

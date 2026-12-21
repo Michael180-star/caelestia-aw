@@ -59,7 +59,7 @@ Für jedes Abo, das in der Cloud arbeiten soll, meldet sich der Mensch auf claud
 
 1. <https://claude.ai/code> öffnen, GitHub verbinden und Claude Zugriff auf `ensemble-daten` geben.
 2. Unter <https://claude.ai/code/routines> eine neue Routine anlegen: Name „Ensemble“, Repository `ensemble-daten`,
-   Netzwerk „Voll“, Modell Sonnet. Als Anweisung genau diesen Text:
+   Netzwerk „Voll“, Modell Sonnet 5.6. Als Anweisung genau diesen Text:
 
    ```text
    Du bist der Cloud-Arbeiter von Ensemble. Lies zuerst .ensemble/CLOUD.md in diesem Repository und arbeite genau danach. Die Lauf-Kennung steht im Block <routine-fire-payload>.

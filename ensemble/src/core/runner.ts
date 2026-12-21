@@ -22,6 +22,7 @@ import {
 } from './actions'
 import { store } from './store'
 import { uid } from './ids'
+import { currentModel } from './defaults'
 import { briefPrompt, checkinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
 import { firstParagraph, parseReply } from './brief'
 import { handleTool } from './tools'
@@ -583,7 +584,7 @@ export class Runner {
           checkpoint: own ? job.checkpoint : undefined,
           budgetUsd: job.kind === 'routine' ? s.settings.routineBudgetUsd : s.settings.taskBudgetUsd,
           system: systemPrompt({ settings: s.settings, memory: this.deps.memory(), now: this.now(), where: engine === 'local' ? 'pc' : 'cloud', dirs: engine === 'local' ? this.deps.dirs : undefined }),
-          model: job.kind === 'task' ? s.settings.model : s.settings.chatModel,
+          model: currentModel(job.kind === 'task' ? s.settings.model : s.settings.chatModel),
           effort: s.settings.effort,
           permission: s.settings.permission,
           threadId: job.threadId,

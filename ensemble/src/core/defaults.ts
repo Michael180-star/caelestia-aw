@@ -2,9 +2,15 @@ import type { Routine, Settings, Thread } from './types'
 import { ALL_DAYS, WEEKDAYS } from './schedule'
 
 export const MAIN_THREAD = 'main'
-export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] as const
-const DEFAULT_MODEL = 'claude-opus-5-5'
-const CHAT_MODEL = 'claude-sonnet-5-5'
+export const MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2'] as const
+const DEFAULT_MODEL = 'claude-opus-5-6'
+const CHAT_MODEL = 'claude-sonnet-5-6'
+const SUCCESSORS = new Map([
+  ['claude-opus-5-5', 'claude-opus-5-6'],
+  ['claude-sonnet-5-5', 'claude-sonnet-5-6'],
+])
+
+export const currentModel = (id: string) => SUCCESSORS.get(id) ?? id
 
 export function defaultSettings(language: Settings['language']): Settings {
   return {
