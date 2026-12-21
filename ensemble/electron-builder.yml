@@ -13,6 +13,10 @@ files:
   - node_modules/onnxruntime-common/package.json
   - node_modules/onnxruntime-common/dist/cjs/**/*.js
   - node_modules/onnxruntime-common/dist/cjs/package.json
+  # ${os} is "linux" or "win", onnxruntime names its folders "linux" and "win32"
+  - node_modules/onnxruntime-node/bin/napi-v6/${os}/${arch}/onnxruntime_binding.node
+  - node_modules/onnxruntime-node/bin/napi-v6/${os}/${arch}/libonnxruntime.so.1
+  - node_modules/onnxruntime-node/bin/napi-v6/${os}32/${arch}/*
 asarUnpack:
   - node_modules/onnxruntime-node/bin/**/*
 extraResources:
@@ -23,9 +27,6 @@ extraResources:
 publish: null
 linux:
   target: [AppImage, pacman, deb]
-  files:
-    - node_modules/onnxruntime-node/bin/napi-v6/linux/${arch}/onnxruntime_binding.node
-    - node_modules/onnxruntime-node/bin/napi-v6/linux/${arch}/libonnxruntime.so.1
   artifactName: "${productName}-${version}.${ext}"
   syncDesktopName: true
   category: Utility
@@ -39,8 +40,5 @@ pacman:
   depends: [gtk3, nss, alsa-lib, libnotify, libsecret, libxss, libxtst, xdg-utils, at-spi2-core, util-linux-libs]
 win:
   target: nsis
-  files:
-    - node_modules/onnxruntime-node/bin/napi-v6/win32/${arch}/onnxruntime_binding.node
-    - node_modules/onnxruntime-node/bin/napi-v6/win32/${arch}/*.dll
 nsis:
   oneClick: true

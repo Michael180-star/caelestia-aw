@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, shell, Tray, utilityProcess } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, session, shell, Tray, utilityProcess } from 'electron'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm, stat } from 'node:fs/promises'
@@ -270,6 +270,7 @@ else {
   })
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
+    session.defaultSession.setSpellCheckerLanguages([])
     registerIpc()
     createWindow(!!setupFile || !process.argv.includes('--hidden'))
     if (setupFile) void readSetup(setupFile)
