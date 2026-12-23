@@ -1,48 +1,83 @@
 import type { Account, AccountKind, AccountUsage, Availability, Device, Distribution, Engine, Settings } from './types'
+import type { ClaudeLogin, LoginRef } from '../platform/types'
 import { nextMidnight, nextMonthStart, nextUtcMidnight } from './time'
 import { cloudStartsToday, spentThisMonth, spentToday } from './limits'
 import { uid } from './ids'
 
-type Choice = { account: Account } | { waitUntil: number | null }
+export interface Wait {
+  waitUntil: number | null
+  retry?: true
+}
+
+type Choice = { account: Account } | Wait
 
 export const GITHUB_SECRET = 'github'
 export const routineSecret = (accountId: string) => `routine:${accountId}`
 export const DEFAULT_CLOUD_STARTS = 5
 const PC_FRESH_MS = 5 * 60_000
+const RENEW_MS = 5 * 86_400_000
 
 const blocked = (reason: Availability['reason'], until: number | null = null): Availability => ({ ok: false, reason, until })
 const OK: Availability = { ok: true, reason: null, until: null }
+
+export const sooner = (a: Wait, b: Wait): Wait => (b.waitUntil !== null && (a.waitUntil === null || b.waitUntil < a.waitUntil) ? b : a)
+const waitFor = (av: Availability): Wait => (av.reason === 'account' ? { waitUntil: av.until, retry: true } : { waitUntil: av.until })
 
 export function newAccount(kind: AccountKind, name: string, accounts: Account[]): Account {
   const order = Math.max(-1, ...accounts.map((a) => a.order)) + 1
   return { id: uid('acc'), name, kind, enabled: true, order, share: 50, weeklyReservePct: 10, dailyBudgetUsd: null, monthlyBudgetUsd: null, existingLogin: false, createdAt: Date.now(), updatedAt: 0 }
 }
 
-export function needsSecret(a: Account): boolean {
-  return !(a.kind !== 'api' && a.existingLogin)
+export interface Access {
+  secrets: Record<string, boolean>
+  logins: ClaudeLogin[]
+  chatgpt: string[]
 }
 
-export function usableHere(a: Account, secrets: Record<string, boolean>, device: string): boolean {
-  return needsSecret(a) ? secrets[a.id] === true : a.device === device
+export function sameLogin(a: { email?: string; org?: string | null }, b: { email?: string; org?: string | null }): boolean {
+  return !!a.email && a.email.toLowerCase() === b.email?.toLowerCase() && (!a.org || !b.org || a.org === b.org)
+}
+
+export function loginRef(a: Account): LoginRef | null {
+  return a.kind === 'subscription' && a.email ? { email: a.email, org: a.org ?? null } : null
+}
+
+export function loginFor(a: Account, logins: ClaudeLogin[]): ClaudeLogin | undefined {
+  const mine = a.kind === 'subscription' ? logins.filter((l) => sameLogin(a, l)) : []
+  const live = mine.filter((l) => !l.ended)
+  return live.find((l) => l.source === 'ensemble') ?? live[0] ?? mine[0]
+}
+
+export function usableHere(a: Account, s: Access): boolean {
+  if (a.kind === 'chatgpt') return s.chatgpt.includes(a.id)
+  return s.secrets[a.id] === true || loginFor(a, s.logins)?.ended === false
+}
+
+export function renewals(accounts: Account[], s: Access, now: number): { account: Account; login: ClaudeLogin }[] {
+  return accounts.flatMap((account) => {
+    const login = account.enabled && !account.deletedAt ? loginFor(account, s.logins) : undefined
+    if (!login) return []
+    const due = login.ended ? !usableHere(account, s) : login.expiresAt !== null && login.expiresAt - now < RENEW_MS
+    return due ? [{ account, login }] : []
+  })
 }
 
 export function cloudReady(a: Account, secrets: Record<string, boolean>): boolean {
   return a.kind === 'subscription' && !a.deletedAt && !!a.cloud?.routineId && secrets[routineSecret(a.id)] === true
 }
 
-export const usableFor = (engine: Engine, a: Account, secrets: Record<string, boolean>, device: string) =>
-  engine === 'cloud' ? cloudReady(a, secrets) : usableHere(a, secrets, device)
+export const usableFor = (engine: Engine, a: Account, s: Access) => (engine === 'cloud' ? cloudReady(a, s.secrets) : usableHere(a, s))
 
 export function availability(a: Account, u: AccountUsage | undefined, engine: Engine, now: number, usable: boolean, warm = false): Availability {
   if (!a.enabled) return blocked('disabled')
   if (engine === 'cloud' && a.kind !== 'subscription') return blocked('engine')
-  if (!usable) return blocked(engine === 'cloud' ? 'no-cloud' : needsSecret(a) ? 'no-secret' : 'elsewhere')
+  if (!usable) return blocked(engine === 'cloud' ? 'no-cloud' : a.kind === 'api' ? 'no-secret' : 'login')
   if (!u) return OK
   if (engine === 'cloud') {
     if (u.cloudError) return blocked('no-cloud')
     if (!warm && u.cloudBlockedUntil && u.cloudBlockedUntil > now) return blocked('limit', u.cloudBlockedUntil)
     if (!warm && cloudStartsToday(u, now) >= (a.cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS)) return blocked('cloud-starts', nextUtcMidnight(now))
-  } else if (u.error) return blocked('account')
+  } else if (u.error && u.errorUntil && u.errorUntil > now) return blocked('account', u.errorUntil)
 
   if (a.kind !== 'api') {
     const { weekly, fiveHour } = u
@@ -87,13 +122,13 @@ function rank(accounts: Account[], o: PickOptions): Account[] {
 }
 
 export function pickAccount(accounts: Account[], usage: Record<string, AccountUsage>, o: PickOptions): Choice {
-  let waitUntil: number | null = null
+  let wait: Wait = { waitUntil: null }
   for (const account of rank(accounts, { ...o, usage })) {
     const av = availability(account, usage[account.id], o.engine, o.now, o.usable(account), o.warm?.(account) ?? false)
     if (av.ok) return { account }
-    if (av.until !== null && (waitUntil === null || av.until < waitUntil)) waitUntil = av.until
+    wait = sooner(wait, waitFor(av))
   }
-  return { waitUntil }
+  return wait
 }
 
 export interface ExecutorOptions {
@@ -104,17 +139,17 @@ export interface ExecutorOptions {
   usable: (a: Account) => boolean
 }
 
-export function executorFor(o: ExecutorOptions): { account: Account } | { waitUntil: number } | null {
+export function executorFor(o: ExecutorOptions): Choice | null {
   const { executor, executorFallback, permission, terminal } = o.settings
   if (!executor || !terminal || permission === 'ask-always') return null
   const pool = o.accounts.filter((a) => a.kind === 'chatgpt' && !a.deletedAt).sort((a, b) => a.order - b.order)
-  let waitUntil: number | null = null
+  let wait: Wait = { waitUntil: null }
   for (const account of pool) {
     const av = availability(account, o.usage[account.id], 'local', o.now, o.usable(account))
     if (av.ok) return { account }
-    if (av.until !== null && (waitUntil === null || av.until < waitUntil)) waitUntil = av.until
+    wait = sooner(wait, waitFor(av))
   }
-  return executorFallback === 'wait' && waitUntil !== null ? { waitUntil } : null
+  return executorFallback === 'wait' && wait.waitUntil !== null ? wait : null
 }
 
 export function pcOnline(devices: Record<string, Device>, now: number): boolean {

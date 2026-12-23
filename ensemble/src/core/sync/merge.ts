@@ -1,4 +1,5 @@
 import type { AccountUsage, LimitWindow, Message, Spend, Task, TaskStatus } from '../types'
+import { accepted } from '../limits'
 
 interface Versioned {
   id: string
@@ -87,7 +88,7 @@ function mergeStarts(a: Starts = {}, b: Starts = {}): Starts {
 }
 
 export function mergeUsage(local: AccountUsage | undefined, remote: AccountUsage): AccountUsage {
-  if (!local) return remote
+  if (!local) return accepted(remote)
   const localNewer = (local.checkedAt ?? 0) >= (remote.checkedAt ?? 0)
   const cloudNewer = (local.cloudCheckedAt ?? 0) >= (remote.cloudCheckedAt ?? 0)
   const spend = { ...remote.spend }
@@ -98,6 +99,9 @@ export function mergeUsage(local: AccountUsage | undefined, remote: AccountUsage
     weekly: laterWindow(local.weekly, remote.weekly, localNewer),
     blockedUntil: Math.max(local.blockedUntil ?? 0, remote.blockedUntil ?? 0) || null,
     spend,
+    error: local.error,
+    errorUntil: local.errorUntil,
+    errors: local.errors,
   }
   if (!local.cloudCheckedAt && !remote.cloudCheckedAt && !local.cloudStarts && !remote.cloudStarts) return merged
   return {

@@ -380,3 +380,57 @@ button.cloud-line:hover {
   gap: 4px;
   align-self: flex-start;
 }
+
+.account__email {
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.login-form {
+  text-align: left;
+}
+
+.login-form__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-form__line .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.login-form__line .btn {
+  flex-shrink: 0;
+}
+
+.login-form__wrong {
+  color: var(--danger);
+  font-size: 13.5px;
+}
+
+.login-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100% - 32px, 720px);
+  margin: 6px auto 0;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: var(--needs-bg);
+  font-size: 14px;
+}
+
+.login-banner svg {
+  flex-shrink: 0;
+}
+
+.login-banner > svg {
+  color: var(--needs);
+}
+
+.login-banner span {
+  flex: 1;
+}

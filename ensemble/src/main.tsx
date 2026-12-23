@@ -32,6 +32,10 @@ const TEXT = {
   cloudLost: 'note.cloudLost',
   cloudLostChat: 'note.cloudLostChat',
   reply: 'note.reply',
+  loginSoon: 'note.loginSoon',
+  loginSoonBody: 'note.loginSoonBody',
+  loginEnded: 'note.loginEnded',
+  loginEndedBody: 'note.loginEndedBody',
 } as const
 
 const say: Translate = (key, vars) => translate(store.get().settings.language, key, vars)

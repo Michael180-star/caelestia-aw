@@ -47,6 +47,16 @@ describe('merge', () => {
     expect(spentToday(merged, at)).toBe(5)
   })
 
+  it('a refused login stays with the device it happened on', () => {
+    const refused = usage({ error: 'authentication_failed', errorUntil: at + 60_000, errors: 2, checkedAt: at })
+    const free = usage({ weekly: { utilization: 20, resetsAt: null }, checkedAt: at + 5 })
+    const doc = buildDoc(paths.accounts, { ...initialState(), usage: { pro: refused } })!
+    expect(JSON.parse(doc).usage.pro).toEqual(usage({ checkedAt: at }))
+    expect(mergeUsage(refused, free)).toMatchObject({ error: 'authentication_failed', errorUntil: at + 60_000, errors: 2, weekly: { utilization: 20 } })
+    expect(mergeUsage(free, { ...refused, checkedAt: at + 9 }).error).toBeNull()
+    expect(mergeUsage(undefined, refused)).toEqual(usage({ checkedAt: at }))
+  })
+
   it('memory lines from both sides survive', () => {
     expect(mergeLines('- a\n- c\n', '- a\n- b\n')).toBe('- a\n- b\n- c\n')
     expect(mergeLines('- a\n', '- a\n- b\n')).toBe('- a\n- b\n')

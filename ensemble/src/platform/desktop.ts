@@ -1,7 +1,7 @@
 import type { DesktopApi, InvokeChannel } from '../../electron/channels'
 import type { ProxyResponse } from '../../electron/http'
 import type { Connector, RunEvent, ToolCall, UsageSnapshot } from '../core/types'
-import type { BrowserStatus, ChatgptLogin, CodexInstall, LocalStatus, OwnPlugin, Platform, SetupRequest } from './types'
+import type { BrowserStatus, ChatgptLogin, ClaudeLogin, CodexInstall, LocalStatus, LoginProgress, OwnPlugin, Platform, SetupRequest } from './types'
 import { uid } from '../core/ids'
 import { requestParts, toResponse } from './http'
 import { desktopVoice } from './voice/desktop'
@@ -48,6 +48,7 @@ export function desktopPlatform(api: DesktopApi): Platform {
       account: (account) => invoke<ChatgptLogin | null>('codex:account', account),
       limits: (account) => invoke<UsageSnapshot | null>('codex:limits', account),
       forget: (account) => invoke('codex:forget', account),
+      signedIn: () => invoke<string[]>('codex:signed-in'),
       onStatus: (cb) => api.on('codex:status', (s: CodexInstall) => cb(s)),
     },
     local: {
@@ -57,7 +58,13 @@ export function desktopPlatform(api: DesktopApi): Platform {
       steer: (runId, text) => void invoke('local:steer', runId, text),
       stop: (runId) => void invoke('local:stop', runId),
       approve: (runId, id, allow) => void invoke('local:approve', runId, id, allow),
-      probe: (kind, secret) => invoke<UsageSnapshot | null>('local:probe', kind, secret),
+      probe: (kind, secret, login) => invoke<UsageSnapshot | null>('local:probe', kind, secret, login),
+      logins: (check) => invoke<ClaudeLogin[]>('local:logins', check),
+      login: (email) => invoke<ClaudeLogin>('local:login', email),
+      loginCode: (code) => void invoke('local:login-code', code),
+      cancelLogin: () => void invoke('local:cancel-login'),
+      logout: (login) => invoke('local:logout', login),
+      onLoginProgress: (cb) => api.on('local:login-progress', (p: LoginProgress) => cb(p)),
       onEvent: (cb) => api.on('local:event', (runId: string, e: RunEvent) => cb(runId, e)),
       onToolCall: (cb) =>
         api.on('local:tool-call', async (id: string, runId: string, call: Omit<ToolCall, 'threadId'>) => {

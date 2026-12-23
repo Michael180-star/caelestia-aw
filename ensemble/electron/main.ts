@@ -4,14 +4,16 @@ import { randomUUID } from 'node:crypto'
 import { readFile, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { RunEvent, ToolCall } from '../src/core/types'
-import type { LocalRunRequest, SetupRequest, VoiceWant } from '../src/platform/types'
+import type { LocalRunRequest, LoginRef, SetupRequest, VoiceWant } from '../src/platform/types'
 import type { EventChannel, InvokeChannel } from './channels'
 import { CodexHost } from './codex/host'
 import { CodexPackage, codexTarget } from './codex/package'
 import { abortFetch, proxyFetch, type ProxyRequest } from './http'
+import { passwordStore } from './keyring'
 import { findBrowser, installBrowser } from './local/browser'
-import { install, status, upgrade } from './local/claude'
+import { binary, claudeEnv, claudeHome, install, status, upgrade } from './local/claude'
 import { LocalRuns, probe } from './local/engine'
+import { Logins } from './local/logins'
 import { claudeConnectors, claudeMemory, openSafely, outputDir, ownPlugins, pluginsDir, saveFile, setAutostart, trashPlugin } from './pc'
 import { secrets } from './secrets'
 import { VoiceHost, type SpeakRequest } from './voice/host'
@@ -164,7 +166,19 @@ const codex = new CodexHost({
   open: async (url) => openExternal(url),
 })
 
-const runs = new LocalRuns((runId: string, e: RunEvent) => send('local:event', runId, e), callTool, outputDir, codex)
+const installClaude = () => install((s) => send('local:status', s))
+
+const logins = new Logins({
+  dir: join(app.getPath('userData'), 'logins'),
+  home: claudeHome,
+  env: claudeEnv,
+  binary,
+  install: async () => (await installClaude()).error,
+  spawn: (exe, args, env) => spawn(exe, args, { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }),
+  progress: (p) => send('local:login-progress', p),
+})
+
+const runs = new LocalRuns((runId: string, e: RunEvent) => send('local:event', runId, e), callTool, outputDir, logins, codex)
 
 const voice = new VoiceHost({
   dir: join(app.getPath('userData'), 'voice'),
@@ -213,12 +227,17 @@ function registerIpc() {
   handle('pc:claude-connectors', claudeConnectors)
   handle('pc:autostart', setAutostart)
   handle('local:status', status)
-  handle('local:install', () => install((s) => send('local:status', s)))
+  handle('local:install', installClaude)
   handle('local:start', (req: LocalRunRequest) => runs.start(req))
   handle('local:steer', (runId: string, text: string) => runs.steer(runId, text))
   handle('local:stop', (runId: string) => runs.stop(runId))
   handle('local:approve', (runId: string, id: string, allow: boolean) => runs.approve(runId, id, allow))
-  handle('local:probe', (kind: LocalRunRequest['kind'], secret: string | null) => probe(kind, secret))
+  handle('local:probe', (kind: LocalRunRequest['kind'], secret: string | null, login: LoginRef | null) => probe(logins, { kind, secret, login }))
+  handle('local:logins', (check: boolean) => logins.list(check))
+  handle('local:login', (email: string | null) => logins.login(email))
+  handle('local:login-code', (code: string) => logins.code(code))
+  handle('local:cancel-login', () => logins.cancel())
+  handle('local:logout', (login: LoginRef) => logins.logout(login))
   handle('local:tool-result', (id: string, text: string) => pendingTools.get(id)?.(text))
   handle('voice:status', (want: VoiceWant) => voice.status(want))
   handle('voice:prepare', (want: VoiceWant) => voice.prepare(want))
@@ -232,12 +251,15 @@ function registerIpc() {
   handle('codex:account', (account: string) => codex.account(account))
   handle('codex:limits', (account: string) => codex.limits(account))
   handle('codex:forget', (account: string) => codex.forget(account))
+  handle('codex:signed-in', () => codex.signedIn())
 }
 
 const startSetup = setupArg(process.argv)
 const setupFile = startSetup ? resolve(startSetup) : null
 
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-speech-dispatcher')
+const keyring = passwordStore(process.platform, process.argv, process.env)
+if (keyring) app.commandLine.appendSwitch('password-store', keyring)
 
 if (!app.requestSingleInstanceLock({ setupFile })) app.quit()
 else {
@@ -265,6 +287,7 @@ else {
     if (!keepInTray) app.quit()
   })
   app.on('will-quit', () => {
+    logins.cancel()
     voice.dispose()
     void codex.dispose()
   })
@@ -277,5 +300,6 @@ else {
     powerMonitor.on('resume', () => send('app:resume'))
     app.on('activate', show)
     void upgrade((s) => send('local:status', s))
+    void logins.clean().catch(() => undefined)
   })
 }

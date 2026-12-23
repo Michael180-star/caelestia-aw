@@ -4,6 +4,7 @@ export interface LocalRunRequest {
   runId: string
   kind: 'subscription' | 'api'
   secret: string | null
+  login: LoginRef | null
   prompt: string
   resume?: string
   budgetUsd: number | null
@@ -21,13 +22,30 @@ export interface LocalRunRequest {
   executor: { account: string; reservePct: number; web: boolean } | null
 }
 
+export interface LoginRef {
+  email: string
+  org: string | null
+}
+
+export interface ClaudeLogin extends LoginRef {
+  orgName: string | null
+  plan: string | null
+  expiresAt: number | null
+  ended: boolean
+  source: 'ensemble' | 'pc'
+}
+
+export interface LoginProgress {
+  url: string
+  wrongCode: boolean
+}
+
 export interface LocalStatus {
   binary: string | null
   version: string | null
   state: 'ready' | 'missing' | 'downloading' | 'error'
   progress: number
   error: string | null
-  loggedIn: boolean
 }
 
 export interface BrowserStatus {
@@ -50,7 +68,13 @@ export interface LocalBridge {
   steer(runId: string, text: string): void
   stop(runId: string): void
   approve(runId: string, approvalId: string, allow: boolean): void
-  probe(kind: 'subscription' | 'api', secret: string | null): Promise<UsageSnapshot | null>
+  probe(kind: 'subscription' | 'api', secret: string | null, login: LoginRef | null): Promise<UsageSnapshot | null>
+  logins(check: boolean): Promise<ClaudeLogin[]>
+  login(email: string | null): Promise<ClaudeLogin>
+  loginCode(code: string): void
+  cancelLogin(): void
+  logout(login: LoginRef): Promise<void>
+  onLoginProgress(cb: (p: LoginProgress) => void): () => void
   onEvent(cb: (runId: string, e: RunEvent) => void): () => void
   onToolCall(cb: (runId: string, call: Omit<ToolCall, 'threadId'>) => Promise<string>): () => void
   onStatus(cb: (s: LocalStatus) => void): () => void
@@ -117,6 +141,7 @@ export interface CodexBridge {
   account(account: string): Promise<ChatgptLogin | null>
   limits(account: string): Promise<UsageSnapshot | null>
   forget(account: string): Promise<void>
+  signedIn(): Promise<string[]>
   onStatus(cb: (s: CodexInstall) => void): () => void
 }
 

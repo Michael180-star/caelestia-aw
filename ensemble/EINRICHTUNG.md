@@ -29,12 +29,9 @@ Befehle mit `sudo` führt der Mensch selbst aus.
 
 ## 2. Claude-Abos klären
 
-Frag, wie viele Claude-Abos Ensemble nutzen soll und welchen Namen jedes in Ensemble tragen soll.
-
-- **Das Abo dieses PCs:** Ist Claude Code hier mit einem Abo (Pro oder Max) angemeldet, übernimmt Ensemble diese
-  Anmeldung. Frag den Menschen, ob das so ist. Ein API-Schlüssel zählt nicht.
-- **Jedes weitere Abo:** Der Mensch führt im Terminal `claude setup-token` aus, meldet sich im Browser mit diesem Abo an
-  und gibt dir den Token (`sk-ant-oat01-…`).
+Frag, wie viele Claude-Abos (Pro oder Max) Ensemble nutzen soll, mit welcher E-Mail jedes läuft und welchen Namen es in
+Ensemble tragen soll. Mehr brauchst du hier nicht: Angemeldet wird jedes Abo in Schritt 8 in Ensemble selbst, mit der
+E-Mail im Browser.
 
 ## 3. Privates Repo anlegen
 
@@ -81,12 +78,12 @@ Abos:
   "claude": [
     {
       "name": "Claude Pro",
-      "existingLogin": true,
+      "email": "alex@example.test",
       "routine": { "id": "…", "token": "sk-ant-oat01-…" }
     },
     {
       "name": "Zweites Abo",
-      "setupToken": "sk-ant-oat01-…",
+      "email": "mia@example.test",
       "allowPct": 80,
       "routine": { "id": "…", "token": "sk-ant-oat01-…" }
     }
@@ -100,13 +97,14 @@ Abos:
 | `github` | Repo und Token aus Schritt 3 und 4. Weglassen, wenn Ensemble schon mit dem Repo verbunden ist. |
 | `claude` | Ein Eintrag pro Abo. |
 | `name` | Name in Ensemble. Ohne Namen heißt es „Claude-Abo“. |
-| `existingLogin` | `true` für das Abo, mit dem Claude Code auf diesem PC angemeldet ist. |
-| `setupToken` | Token aus `claude setup-token` für jedes weitere Abo. Nie zusammen mit `existingLogin`. |
+| `email` | E-Mail, mit der sich der Mensch bei diesem Abo anmeldet. |
+| `existingLogin` | Statt `email`: `true` für das Abo, mit dem Claude Code auf diesem PC schon angemeldet ist. |
+| `setupToken` | Nur für PCs ohne Browser: Token aus `claude setup-token`. Nie zusammen mit `existingLogin`. |
 | `allowPct` | Wie viel Prozent des Wochenlimits Ensemble nutzen darf, 10 bis 100. Ohne Angabe 90. |
 | `share` | Anteil an der Arbeit im Verhältnis zu den anderen Abos, 0 bis 100. Ohne Angabe 50. |
 | `routine` | Cloud-Zugang aus Schritt 5: `id` und `token`, optional `startsPerDay` (Starts pro Tag, ohne Angabe 5). |
 
-Ein Abo braucht `existingLogin`, `setupToken` oder `routine`. Unbekannte Felder lehnt Ensemble ab.
+Ein Abo braucht `email`, `existingLogin`, `setupToken` oder `routine`. Unbekannte Felder lehnt Ensemble ab.
 
 ## 7. Einlesen
 
@@ -125,10 +123,12 @@ Beim allerersten Start fragt Ensemble danach noch nach Name und Morgen-Brief. Da
 
 ## 8. Prüfen und Handy (Mensch)
 
-1. In Ensemble unter Einstellungen → Einrichtung haben alle Punkte außer „Handy“ einen Haken.
-2. Pro Abo unter Konten & Limits → Abo → „In der Cloud arbeiten“ auf „Testen“ tippen. Nach ein bis zwei Minuten steht
+1. In Ensemble unter Konten & Limits jedes Abo öffnen, auf „Anmelden“ tippen und im Browser bestätigen. Beim ersten Mal
+   lädt Ensemble dafür Claude Code (etwa 300 MB). Jeder PC und Laptop meldet sich einmal selbst an, auch beim selben Abo.
+2. Unter Einstellungen → Einrichtung haben alle Punkte außer „Handy“ einen Haken.
+3. Pro Abo unter Konten & Limits → Abo → „In der Cloud arbeiten“ auf „Testen“ tippen. Nach ein bis zwei Minuten steht
    dort „Bereit · getestet“.
-3. Handy: Ensemble installieren, öffnen und „Mit PC verbinden“ → „Code scannen“ wählen. Am PC zeigt Einstellungen →
+4. Handy: Ensemble installieren, öffnen und „Mit PC verbinden“ → „Code scannen“ wählen. Am PC zeigt Einstellungen →
    Abgleich & Cloud → „Code fürs Handy anzeigen“ den Code.
-4. Nur mit ChatGPT-Abo: Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Ensemble lädt dafür
+5. Nur mit ChatGPT-Abo: Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Ensemble lädt dafür
    einmal Codex von OpenAI und öffnet die Anmeldung im Browser. Danach führt ChatGPT aus, was Claude plant.

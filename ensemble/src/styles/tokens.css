@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #262624;
   --raised: #30302e;
   --surface: #30302e;
@@ -34,6 +35,7 @@
 }
 
 :root[data-theme='light'] {
+  color-scheme: light;
   --bg: #f9f9f7;
   --raised: #fbfbf9;
   --surface: #ededeb;

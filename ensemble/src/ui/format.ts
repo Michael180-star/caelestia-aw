@@ -29,6 +29,10 @@ export function dayName(at: number, now: number, lang: Lang, words: { today: str
   return new Intl.DateTimeFormat(locale(lang), { weekday: 'long', day: 'numeric', month: 'long' }).format(at)
 }
 
+export function dayMonth(at: number, lang: Lang): string {
+  return new Intl.DateTimeFormat(locale(lang), { day: 'numeric', month: 'long' }).format(at)
+}
+
 export function relative(at: number, now: number, lang: Lang): string {
   const rtf = new Intl.RelativeTimeFormat(locale(lang), { numeric: 'auto' })
   const minutes = Math.round((at - now) / 60_000)

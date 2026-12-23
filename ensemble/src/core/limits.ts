@@ -1,6 +1,8 @@
 import type { AccountUsage, LimitWindow, RateLimitInfo, Spend, UsageSnapshot, UsageWindowSnapshot } from './types'
 import { dayKey, monthKey, utcDay } from './time'
 
+const RETRY_MIN = [1, 5, 15, 60]
+
 export interface RawRateLimit {
   status: string
   rateLimitType?: string
@@ -10,6 +12,16 @@ export interface RawRateLimit {
 
 export function emptyUsage(): AccountUsage {
   return { fiveHour: null, weekly: null, blockedUntil: null, spend: {}, checkedAt: null, error: null }
+}
+
+export function refused(u: AccountUsage, error: string, now: number): AccountUsage {
+  const errors = (u.errors ?? 0) + 1
+  return { ...u, error, errors, errorUntil: now + RETRY_MIN[Math.min(errors, RETRY_MIN.length) - 1] * 60_000 }
+}
+
+export function accepted(u: AccountUsage): AccountUsage {
+  const { errorUntil: _, errors: __, ...rest } = u
+  return { ...rest, error: null }
 }
 
 export function normalizeRateLimit(raw: RawRateLimit): RateLimitInfo {
@@ -32,7 +44,7 @@ function mergeWindow(current: LimitWindow | null, utilization: number | null, re
 }
 
 export function applyRateLimit(u: AccountUsage, info: RateLimitInfo, now: number): AccountUsage {
-  const next = { ...u, checkedAt: now, error: null }
+  const next = { ...accepted(u), checkedAt: now }
   const rejected = info.status === 'rejected'
   if (info.window === 'weekly') {
     next.weekly = mergeWindow(u.weekly, rejected ? 100 : info.utilization, info.resetsAt, now)
@@ -53,7 +65,7 @@ export function applyUsageSnapshot(u: AccountUsage, s: UsageSnapshot, now: numbe
   const weekly = weeklies.reduce<LimitWindow | null>((max, w) => (max === null || w.utilization > max.utilization ? w : max), null)
   const fiveHour = windowFrom(s.five_hour)
   const blockedUntil = fiveHour && fiveHour.utilization < 100 && u.blockedUntil !== null && u.blockedUntil > now ? null : u.blockedUntil
-  return { ...u, fiveHour: fiveHour ?? u.fiveHour, weekly: weekly ?? u.weekly, blockedUntil, checkedAt: now, error: null }
+  return { ...u, fiveHour: fiveHour ?? u.fiveHour, weekly: weekly ?? u.weekly, blockedUntil, checkedAt: now }
 }
 
 export function addSpend(u: AccountUsage, usd: number, now: number, device: string): AccountUsage {

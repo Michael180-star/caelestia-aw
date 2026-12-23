@@ -1,3 +1,4 @@
+import type { ClaudeLogin } from '../platform/types'
 import type { Account, AccountUsage, Spend } from './types'
 
 export function account(over: Partial<Account> & Pick<Account, 'id'>): Account {
@@ -27,6 +28,10 @@ export function usage(over: Partial<AccountUsage> = {}): AccountUsage {
     error: null,
     ...over,
   }
+}
+
+export function login(over: Partial<ClaudeLogin> = {}): ClaudeLogin {
+  return { email: 'alex@example.test', org: 'org-1', orgName: null, plan: 'max', expiresAt: null, ended: false, source: 'ensemble', ...over }
 }
 
 export function spend(day: string, usd: number): Spend {

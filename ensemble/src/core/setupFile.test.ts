@@ -25,6 +25,12 @@ describe('setup file', () => {
     expect(readSetupFile('{"ensemble":1}')).toEqual({ file: { ensemble: 1, claude: [] } })
   })
 
+  it('a subscription can be named by its e-mail alone', () => {
+    expect(readSetupFile(JSON.stringify({ ensemble: 1, claude: [{ email: ' alex@example.test ' }] }))).toEqual({ file: { ensemble: 1, claude: [{ email: 'alex@example.test', existingLogin: false }] } })
+    expect(readSetupFile(JSON.stringify({ ensemble: 1, claude: [{ email: 'alex' }] }))).toMatchObject({ error: expect.stringContaining('claude.0.email') })
+    expect(readSetupFile(JSON.stringify({ ensemble: 1, claude: [{ name: 'Pro' }] }))).toHaveProperty('error')
+  })
+
   it('names the wrong field without repeating a secret', () => {
     const typo = readSetupFile(JSON.stringify({ ensemble: 1, claude: [{ setuptoken: token }] }))
     expect(typo).toMatchObject({ error: expect.stringContaining('claude.0') })

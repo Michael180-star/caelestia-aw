@@ -21,6 +21,8 @@ export interface Account {
   weeklyReservePct: number
   dailyBudgetUsd: number | null
   monthlyBudgetUsd: number | null
+  email?: string
+  org?: string
   existingLogin: boolean
   device?: string
   fingerprint?: string
@@ -49,13 +51,15 @@ export interface AccountUsage {
   spend: Record<string, Spend>
   checkedAt: number | null
   error: string | null
+  errorUntil?: number
+  errors?: number
   cloudBlockedUntil?: number | null
   cloudError?: string | null
   cloudCheckedAt?: number
   cloudStarts?: Record<string, { day: string; count: number }>
 }
 
-type BlockReason = 'disabled' | 'no-secret' | 'elsewhere' | 'account' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget' | 'no-cloud' | 'cloud-starts'
+type BlockReason = 'disabled' | 'no-secret' | 'login' | 'account' | 'engine' | 'limit' | 'weekly-reserve' | 'daily-budget' | 'monthly-budget' | 'no-cloud' | 'cloud-starts'
 
 export interface Availability {
   ok: boolean

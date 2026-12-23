@@ -165,6 +165,16 @@ describe('CodexHost', () => {
     expect(children[0].spawnargs.slice(-1)).toEqual(['app-server'])
   })
 
+  it('knows without starting anything which accounts signed in here', async () => {
+    expect(await host.signedIn()).toEqual([])
+    await login()
+    await host.account('acc2')
+    expect(await host.signedIn()).toEqual(['acc1'])
+    await host.logout('acc1')
+    expect(await host.signedIn()).toEqual([])
+    expect(children).toHaveLength(2)
+  })
+
   it('gives up a login when it is cancelled', async () => {
     await host.account('acc1')
     await writeFile(join(dir, 'accounts', 'acc1', 'hang'), '')

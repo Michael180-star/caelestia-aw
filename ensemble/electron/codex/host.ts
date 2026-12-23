@@ -1,4 +1,5 @@
-import { mkdir, rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, rm } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import { approvalFor, describeTool } from '../../src/core/activity'
 import type { Activity, Approval, PermissionLevel, UsageSnapshot } from '../../src/core/types'
@@ -138,6 +139,11 @@ export class CodexHost {
   home(account: string): string {
     if (!/^[\w-]+$/.test(account)) throw new Error('Unbekanntes ChatGPT-Konto.')
     return join(this.d.dir, 'accounts', account)
+  }
+
+  async signedIn(): Promise<string[]> {
+    const dir = join(this.d.dir, 'accounts')
+    return (await readdir(dir).catch(() => [])).filter((id) => existsSync(join(dir, id, 'auth.json')))
   }
 
   async account(account: string): Promise<ChatgptLogin | null> {

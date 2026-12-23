@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Bot, CreditCard, Sparkles } from 'lucide-react'
-import { newAccount, routineSecret } from '../../core/accounts'
+import { loginFor, newAccount, routineSecret } from '../../core/accounts'
 import { removeAccount, upsertAccount } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
 import type { Account, AccountKind } from '../../core/types'
@@ -11,6 +11,7 @@ import { Sheet } from '../components/Sheet'
 import { useApp } from '../context'
 import { useNow } from '../hooks'
 import { ui } from '../state'
+import { ClaudeSignIn } from './ClaudeSignIn'
 import { CloudSetup, cloudHint } from './CloudSetup'
 
 const CONSOLE_URL = 'https://console.anthropic.com/settings/keys'
@@ -59,12 +60,13 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
   const now = useNow()
   const lang = useEnsemble((s) => s.settings.language)
   const hasSecret = useEnsemble((s) => s.secrets[draft.id] === true)
-  const localLogin = useEnsemble((s) => s.localStatus?.loggedIn ?? false)
   const distribution = useEnsemble((s) => s.settings.distribution)
   const stored = useEnsemble((s) => s.accounts.find((a) => a.id === draft.id))
   const usage = useEnsemble((s) => s.usage[draft.id])
   const hasRoutineToken = useEnsemble((s) => s.secrets[routineSecret(draft.id)] === true)
+  const signedIn = useEnsemble((s) => !!stored && loginFor(stored, s.logins)?.ended === false)
   const [secret, setSecret] = useState('')
+  const [byToken, setByToken] = useState(hasSecret)
   const [view, setView] = useState<'form' | 'cloud'>('form')
   const set = (patch: Partial<Account>) => onChange({ ...draft, ...patch })
   const latest = useRef(draft)
@@ -72,22 +74,19 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
   const sub = draft.kind === 'subscription'
   const gpt = draft.kind === 'chatgpt'
   const here = !!app.platform.local
-  const canUseLocalLogin = sub && here
-  const needsSecret = here && !gpt && !(sub && draft.existingLogin)
-  const valid = draft.name.trim() && (!needsSecret || hasSecret || secret.trim())
+  const askSecret = here && !gpt && (!sub || (byToken && !signedIn))
+  const valid = draft.name.trim() && (stored || !here || gpt || secret.trim())
 
   const fields = (a: Account) => ({ name: a.name.trim(), enabled: a.enabled, weeklyReservePct: a.weeklyReservePct, dailyBudgetUsd: a.dailyBudgetUsd, monthlyBudgetUsd: a.monthlyBudgetUsd, share: a.share })
 
-  const signedIn = (login: Pick<Account, 'existingLogin' | 'device'>) => {
-    const now = useEnsemble.getState().accounts.find((a) => a.id === draft.id)
-    upsertAccount({ ...(now ?? { ...latest.current, ...fields(latest.current) }), ...login })
-    if (login.existingLogin) void app.probeLimits(draft.id)
+  const current = () => {
+    const known = useEnsemble.getState().accounts.find((a) => a.id === draft.id)
+    return known ?? { ...latest.current, ...fields(latest.current) }
   }
 
   const persist = async () => {
-    const { existingLogin, device } = gpt ? (stored ?? draft) : draft
-    upsertAccount({ ...(stored ?? draft), ...fields(draft), existingLogin, device })
-    if (needsSecret && secret.trim()) await app.saveSecret(draft.id, secret)
+    upsertAccount({ ...(stored ?? draft), ...fields(draft) })
+    if (askSecret && secret.trim()) await app.saveSecret(draft.id, secret)
   }
 
   const save = async () => {
@@ -158,13 +157,14 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
         <Row label={t('accounts.enabled')}>
           <Toggle on={draft.enabled} onChange={(enabled) => set({ enabled })} />
         </Row>
-        {canUseLocalLogin && (
-          <Row label={t('accounts.useLocalLogin')} hint={localLogin ? t('accounts.localLoginFound') : t('accounts.localLoginMissing')}>
-            <Toggle on={draft.existingLogin} onChange={(existingLogin) => set({ existingLogin, device: existingLogin ? useEnsemble.getState().deviceId : undefined })} />
-          </Row>
-        )}
       </div>
-      {needsSecret && (
+      {sub && here && <ClaudeSignIn account={stored ?? { ...draft, ...fields(draft) }} onSignedIn={(a) => a.id !== draft.id && onClose()} />}
+      {sub && here && !byToken && !signedIn && (
+        <button className="link-btn" onClick={() => setByToken(true)}>
+          {t('login.byToken')}
+        </button>
+      )}
+      {askSecret && (
         <Field label={sub ? t('accounts.token') : t('accounts.key')} hint={sub ? t('accounts.tokenHint') : undefined}>
           <input
             className="field field--mono"
@@ -177,7 +177,7 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
           />
         </Field>
       )}
-      {gpt && <ChatgptSignIn account={stored ?? draft} onSignedIn={signedIn} />}
+      {gpt && <ChatgptSignIn account={stored ?? draft} current={current} />}
       {!sub && !gpt && here && (
         <button className="link-btn" onClick={() => void app.platform.openExternal(CONSOLE_URL)}>
           {t('accounts.getKey')}
@@ -212,11 +212,11 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
   )
 }
 
-function ChatgptSignIn({ account, onSignedIn }: { account: Account; onSignedIn: (login: Pick<Account, 'existingLogin' | 'device'>) => void }) {
+function ChatgptSignIn({ account, current }: { account: Account; current: () => Account }) {
   const t = useT()
-  const codex = useApp().platform.codex
-  const deviceId = useEnsemble((s) => s.deviceId)
-  const here = account.existingLogin && account.device === deviceId
+  const app = useApp()
+  const { codex } = app.platform
+  const here = useEnsemble((s) => s.chatgpt.includes(account.id))
   const [who, setWho] = useState<ChatgptLogin | null>(null)
   const [busy, setBusy] = useState(false)
   const [install, setInstall] = useState<CodexInstall | null>(null)
@@ -231,8 +231,9 @@ function ChatgptSignIn({ account, onSignedIn }: { account: Account; onSignedIn: 
   const login = async () => {
     setBusy(true)
     try {
-      setWho(await codex.login(account.id))
-      onSignedIn({ existingLogin: true, device: deviceId })
+      const login = await codex.login(account.id)
+      await app.chatgptSignedIn(current(), login.email)
+      setWho(login)
     } catch (e) {
       ui.fail(e)
     } finally {
@@ -244,7 +245,7 @@ function ChatgptSignIn({ account, onSignedIn }: { account: Account; onSignedIn: 
     try {
       await codex.logout(account.id)
       setWho(null)
-      onSignedIn({ existingLogin: false, device: undefined })
+      await app.refreshLogins(false)
     } catch (e) {
       ui.fail(e)
     }
@@ -273,7 +274,7 @@ function ChatgptSignIn({ account, onSignedIn }: { account: Account; onSignedIn: 
           </button>
         </Row>
       ) : (
-        <Row label={t('accounts.chatgptLogin')} hint={t(account.existingLogin && !here ? 'accounts.chatgptLoginMove' : 'accounts.chatgptLoginHint')} onClick={() => void login()} />
+        <Row label={t('accounts.chatgptLogin')} hint={t('accounts.chatgptLoginHint')} onClick={() => void login()} />
       )}
     </div>
   )

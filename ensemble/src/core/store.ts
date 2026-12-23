@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Account, AccountUsage, Connector, Device, Job, MemoryDoc, Message, Output, Routine, Settings, Task, Thread } from './types'
-import type { LocalStatus } from '../platform/types'
+import type { ClaudeLogin, LocalStatus } from '../platform/types'
 import { defaultSettings } from './defaults'
 
 export interface PersistedState {
@@ -54,6 +54,8 @@ export interface State extends PersistedState {
   ready: boolean
   live: Record<string, LiveRun>
   secrets: Record<string, boolean>
+  logins: ClaudeLogin[]
+  chatgpt: string[]
   syncStatus: 'off' | 'idle' | 'syncing' | 'error'
   syncError: SyncProblem | null
   localStatus: LocalStatus | null
@@ -104,6 +106,8 @@ export function initialState(): State {
     ready: false,
     live: {},
     secrets: {},
+    logins: [],
+    chatgpt: [],
     syncStatus: 'off',
     syncError: null,
     localStatus: null,

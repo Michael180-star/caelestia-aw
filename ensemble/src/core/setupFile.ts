@@ -3,10 +3,12 @@ import { REPO_NAME } from './github/api'
 import { ROUTINE_ID } from './cloud/fire'
 
 const OAUTH_TOKEN = /^sk-ant-oat\d\d-[A-Za-z0-9_-]+$/
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const Claude = z
   .object({
     name: z.string().trim().min(1).max(60).optional(),
+    email: z.string().trim().max(200).regex(EMAIL).optional(),
     existingLogin: z.boolean().default(false),
     setupToken: z.string().trim().regex(OAUTH_TOKEN).optional(),
     allowPct: z.number().int().min(10).max(100).optional(),
@@ -15,7 +17,7 @@ const Claude = z
   })
   .strict()
   .refine((c) => !(c.existingLogin && c.setupToken), { message: 'existingLogin or setupToken, not both' })
-  .refine((c) => c.existingLogin || c.setupToken || c.routine, { message: 'existingLogin, setupToken or routine' })
+  .refine((c) => c.email || c.existingLogin || c.setupToken || c.routine, { message: 'email, existingLogin, setupToken or routine' })
 
 const SetupFile = z
   .object({

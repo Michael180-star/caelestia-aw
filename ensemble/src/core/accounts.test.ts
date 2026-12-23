@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { availability, cloudReady, executorFor, pickAccount, routineSecret, usableHere, type ExecutorOptions, type PickOptions } from './accounts'
-import { account, spend, usage } from './testkit'
+import { availability, cloudReady, executorFor, loginFor, pickAccount, renewals, routineSecret, usableHere, type Access, type ExecutorOptions, type PickOptions } from './accounts'
+import { account, login, spend, usage } from './testkit'
 
 const now = new Date('2026-12-11T10:00:00').getTime()
 const hour = 3_600_000
@@ -50,13 +50,66 @@ describe('availability', () => {
     expect(av).toEqual({ ok: false, reason: 'monthly-budget', until: new Date('2027-01-01T00:00:00').getTime() })
   })
 
-  it('a local login works only on its own PC, everything else needs a secret here', () => {
-    const login = account({ id: 'pc', existingLogin: true, device: 'pc-1' })
-    expect(usableHere(login, {}, 'pc-1')).toBe(true)
-    expect(usableHere(login, { pc: true }, 'pc-2')).toBe(false)
-    expect(availability(login, undefined, 'local', now, false).reason).toBe('elsewhere')
-    expect(usableHere(account({ id: 'tok' }), { tok: true }, 'phone')).toBe(true)
-    expect(availability(account({ id: 'tok' }), undefined, 'local', now, false).reason).toBe('no-secret')
+  it('a refused login pauses the account until the next try, not forever', () => {
+    const refused = usage({ error: 'authentication_failed', errorUntil: now + 60_000 })
+    expect(availability(account({ id: 'pro' }), refused, 'local', now, true)).toEqual({ ok: false, reason: 'account', until: now + 60_000 })
+    expect(availability(account({ id: 'pro' }), refused, 'local', now + 60_000, true).ok).toBe(true)
+    expect(availability(account({ id: 'pro' }), usage({ error: 'authentication_failed' }), 'local', now, true).ok).toBe(true)
+  })
+
+  it('without a sign-in here an account says so, and an API key says that the key is missing', () => {
+    expect(availability(account({ id: 'pro' }), undefined, 'local', now, false).reason).toBe('login')
+    expect(availability(account({ id: 'gpt', kind: 'chatgpt' }), undefined, 'local', now, false).reason).toBe('login')
+    expect(availability(account({ id: 'key', kind: 'api' }), undefined, 'local', now, false).reason).toBe('no-secret')
+  })
+})
+
+describe('signed in here', () => {
+  const here = (over: Partial<Access> = {}): Access => ({ secrets: {}, logins: [], chatgpt: [], ...over })
+  const pro = account({ id: 'pro', email: 'Alex@example.test', org: 'org-1', existingLogin: true, device: 'laptop' })
+
+  it('an account works wherever its e-mail is signed in, no matter which device signed in last', () => {
+    expect(usableHere(pro, here({ logins: [login()] }))).toBe(true)
+    expect(usableHere({ ...pro, org: undefined }, here({ logins: [login()] }))).toBe(true)
+    expect(usableHere(pro, here())).toBe(false)
+    expect(usableHere(pro, here({ logins: [login({ email: 'mia@example.test' })] }))).toBe(false)
+    expect(usableHere(pro, here({ logins: [login({ org: 'org-2' })] }))).toBe(false)
+    expect(usableHere(account({ id: 'x' }), here({ logins: [login()] }))).toBe(false)
+  })
+
+  it('a login that has ended no longer counts, one of Claude Code on this PC still does', () => {
+    const ended = login({ ended: true })
+    const own = login({ source: 'pc' })
+    expect(usableHere(pro, here({ logins: [ended] }))).toBe(false)
+    expect(usableHere(pro, here({ logins: [ended, own] }))).toBe(true)
+    expect(loginFor(pro, [ended, own])).toBe(own)
+    expect(loginFor(pro, [own, login()])).toEqual(login())
+    expect(loginFor(pro, [ended])).toBe(ended)
+  })
+
+  it('a saved token or key works without a login', () => {
+    expect(usableHere(account({ id: 'tok' }), here({ secrets: { tok: true } }))).toBe(true)
+    expect(usableHere(account({ id: 'key', kind: 'api' }), here({ secrets: { key: true } }))).toBe(true)
+    expect(usableHere(account({ id: 'key', kind: 'api' }), here())).toBe(false)
+  })
+
+  it('asks for a new sign-in shortly before a login ends and after it has ended', () => {
+    const day = 24 * hour
+    const due = (l: Parameters<typeof login>[0], over: Partial<typeof pro> = {}, secrets = {}) => renewals([{ ...pro, ...over }], here({ logins: [login(l)], secrets }), now).map((r) => r.login.ended)
+    expect(due({ expiresAt: now + 6 * day })).toEqual([])
+    expect(due({ expiresAt: now + 4 * day })).toEqual([false])
+    expect(due({ expiresAt: now - day })).toEqual([false])
+    expect(due({ ended: true })).toEqual([true])
+    expect(due({ ended: true, email: 'mia@example.test' })).toEqual([])
+    expect(due({ ended: true }, { enabled: false })).toEqual([])
+    expect(due({ ended: true }, { deletedAt: 1 })).toEqual([])
+    expect(due({ ended: true }, {}, { pro: true })).toEqual([])
+  })
+
+  it('ChatGPT works on every PC that signed in to it', () => {
+    const gpt = account({ id: 'gpt', kind: 'chatgpt', existingLogin: true, device: 'laptop' })
+    expect(usableHere(gpt, here({ chatgpt: ['gpt'] }))).toBe(true)
+    expect(usableHere(gpt, here())).toBe(false)
   })
 })
 
@@ -182,7 +235,7 @@ describe('executorFor', () => {
 
   it('does not wait for an account that only needs a new login', () => {
     const wait = { executor: true, executorFallback: 'wait' as const, permission: 'auto' as const, terminal: true }
-    expect(executorFor(o({ usage: { gpt: usage({ error: 'login' }) }, settings: wait }))).toBeNull()
+    expect(executorFor(o({ usable: () => false, settings: wait }))).toBeNull()
   })
 })
 

@@ -1,16 +1,16 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Plus } from 'lucide-react'
-import { newAccount } from '../../core/accounts'
-import { appendMessage, patchRoutine, patchSettings, upsertAccount } from '../../core/actions'
+import { appendMessage, patchRoutine, patchSettings } from '../../core/actions'
 import { MAIN_THREAD } from '../../core/defaults'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { Field, Segmented } from '../components/Form'
 import { Orb } from '../components/Orb'
 import { useApp } from '../context'
-import { ui } from '../state'
+import { useUi } from '../state'
 import { AccountEditor } from './AccountEditor'
+import { ClaudeSignIn } from './ClaudeSignIn'
 import { PairPhone } from './Pairing'
 
 type Step = 'welcome' | 'accounts' | 'pair' | 'you'
@@ -55,20 +55,15 @@ function Welcome({ onNext }: { onNext: () => void }) {
   )
 }
 
+const KINDS = { subscription: 'accounts.subscription', api: 'accounts.api', chatgpt: 'accounts.chatgpt' } as const
+
 function Accounts({ onNext }: { onNext: () => void }) {
   const t = useT()
-  const app = useApp()
   const all = useEnsemble((s) => s.accounts)
   const accounts = all.filter((a) => !a.deletedAt)
-  const status = useEnsemble((s) => s.localStatus)
+  const running = useUi((s) => s.signIn !== null)
+  const [more, setMore] = useState(false)
   const [adding, setAdding] = useState(false)
-  const local = app.platform.local
-  const hasLocalLogin = accounts.some((a) => a.existingLogin)
-
-  const addLocalLogin = async () => {
-    if (status?.state !== 'ready') await local?.install().catch(ui.fail)
-    upsertAccount({ ...newAccount('subscription', t('accounts.defaultSubName'), all), existingLogin: true, device: useEnsemble.getState().deviceId })
-  }
 
   return (
     <>
@@ -78,25 +73,27 @@ function Accounts({ onNext }: { onNext: () => void }) {
         {accounts.map((a) => (
           <div key={a.id} className="onboarding__account">
             <Check size={18} />
-            <span>{a.name}</span>
-            <small>{a.kind === 'subscription' ? t('accounts.subscription') : t('accounts.api')}</small>
+            <span>{a.email ?? a.name}</span>
+            <small>{t(KINDS[a.kind])}</small>
           </div>
         ))}
-        {local && !hasLocalLogin && (
-          <button className="onboarding__option" onClick={() => void addLocalLogin()} disabled={status?.state === 'downloading'}>
-            <strong>{t('onboarding.localLogin')}</strong>
-            <span>{status?.state === 'downloading' ? t('pc.downloadingPct', { pct: Math.round(status.progress * 100) }) : status?.loggedIn ? t('accounts.localLoginFound') : t('onboarding.localLoginHint')}</span>
+        {!accounts.length || more || running ? (
+          <ClaudeSignIn account={null} onSignedIn={() => setMore(false)} />
+        ) : (
+          <button className="onboarding__option" onClick={() => setMore(true)}>
+            <strong>
+              <Plus size={16} /> {t('onboarding.moreAccounts')}
+            </strong>
           </button>
         )}
-        <button className="onboarding__option" onClick={() => setAdding(true)}>
-          <strong>
-            <Plus size={16} /> {t('onboarding.addAccount')}
-          </strong>
-          <span>{t('onboarding.addAccountHint')}</span>
-        </button>
       </div>
-      <button className="btn btn--primary btn--wide" disabled={!accounts.length} onClick={onNext}>
-        {t('common.next')}
+      {accounts.length > 0 && (
+        <button className="btn btn--primary btn--wide" onClick={onNext}>
+          {t('common.next')}
+        </button>
+      )}
+      <button className="link-btn" onClick={() => setAdding(true)}>
+        {t('onboarding.otherAccounts')}
       </button>
       <AnimatePresence>{adding && <AccountEditor account={null} onClose={() => setAdding(false)} />}</AnimatePresence>
     </>

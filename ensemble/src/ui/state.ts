@@ -23,6 +23,8 @@ interface UiState {
   voice: boolean
   toast: { id: number; text: string } | null
   ask: Question | null
+  signIn: { account: string | null; url: string | null; wrongCode: boolean } | null
+  signInLater: string
 }
 
 export const useUi = create<UiState>(() => ({
@@ -38,6 +40,8 @@ export const useUi = create<UiState>(() => ({
   voice: false,
   toast: null,
   ask: null,
+  signIn: null,
+  signInLater: '',
 }))
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined

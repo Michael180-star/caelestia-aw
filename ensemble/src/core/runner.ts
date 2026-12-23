@@ -2,8 +2,8 @@ import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Eng
 import type { CloudJob, RunInfo, RunResult, RunStep, RunTool } from './cloud/protocol'
 import { fileKind } from './cloud/protocol'
 import { HAND_OVER } from './activity'
-import { cloudReady, executorFor, pcOnline, pickAccount, usableFor, usableHere } from './accounts'
-import { addSpend, applyRateLimit, applyUsageSnapshot, emptyUsage } from './limits'
+import { cloudReady, executorFor, pcOnline, pickAccount, sooner, usableFor, usableHere, type Wait } from './accounts'
+import { accepted, addSpend, applyRateLimit, applyUsageSnapshot, emptyUsage, refused } from './limits'
 import {
   addOutput,
   appendMessage,
@@ -84,6 +84,7 @@ export interface RunnerDeps {
   notify(kind: NotifyKind, title: string, body: string, tag?: string): void
   text(key: RunnerText, vars?: Record<string, string>): string
   memory(): string
+  recheck?(accountId: string): Promise<void>
   claim?(key: string, at: number): Promise<boolean>
   cloud?: CloudView
   dirs?: PcDirs
@@ -91,7 +92,7 @@ export interface RunnerDeps {
   maxParallel?: number
 }
 
-type WaitReason = 'limits' | 'accounts' | 'no-engine'
+type WaitReason = 'limits' | 'accounts' | 'no-engine' | 'retry'
 export type Plan = { engine: Engine; account: Account } | { relay: true } | { waitUntil: number | null; reason: WaitReason }
 
 export interface PlanContext {
@@ -119,7 +120,7 @@ export function planExecution(ctx: PlanContext): Plan {
   if (ctx.platform !== 'desktop' && ctx.relayable && ctx.where !== 'cloud' && (ctx.where === 'pc' || ctx.pcOnline)) return { relay: true }
   const order: Engine[] = ctx.where === 'cloud' ? ['cloud'] : ctx.where === 'pc' ? ['local'] : ['local', 'cloud']
   const live = ctx.accounts.filter((a) => !a.deletedAt)
-  let waitUntil: number | null = null
+  let wait: Wait = { waitUntil: null }
   let anyEngine = false
   for (const engine of order.filter((e) => ctx.engines.includes(e))) {
     anyEngine = true
@@ -132,10 +133,12 @@ export function planExecution(ctx: PlanContext): Plan {
       warm: engine === 'cloud' ? ctx.warm : undefined,
     })
     if ('account' in pick) return { engine, account: pick.account }
-    if (pick.waitUntil !== null && (waitUntil === null || pick.waitUntil < waitUntil)) waitUntil = pick.waitUntil
+    wait = sooner(wait, pick)
   }
-  return { waitUntil, reason: !anyEngine ? 'no-engine' : waitUntil === null ? 'accounts' : 'limits' }
+  return { waitUntil: wait.waitUntil, reason: anyEngine ? pauseReason(wait) : 'no-engine' }
 }
+
+const pauseReason = (w: Wait): WaitReason => (w.waitUntil === null ? 'accounts' : w.retry ? 'retry' : 'limits')
 
 function unsent(notes: string | undefined, sent: string | undefined): string | undefined {
   if (!notes || !sent || !notes.startsWith(sent)) return notes
@@ -277,6 +280,10 @@ export class Runner {
       if (job.state === 'pending' || (job.state === 'waiting' && (job.waitUntil === null || job.waitUntil <= now))) void this.drive(job.id)
     }
     this.prune(now)
+  }
+
+  wake(): void {
+    for (const job of Object.values(store.get().jobs)) if (job.state === 'waiting' && this.ownsJob(job)) void this.drive(job.id)
   }
 
   async handOver(): Promise<number> {
@@ -438,7 +445,7 @@ export class Runner {
       usage: s.usage,
       distribution: s.settings.distribution,
       now,
-      usable: (engine, a) => usableFor(engine, a, s.secrets, s.deviceId),
+      usable: (engine, a) => usableFor(engine, a, s),
       warm: (a) => this.deps.cloud?.warm(a.id) ?? false,
       recentRuns,
       engines: (['local', 'cloud'] as Engine[]).filter((e) => {
@@ -478,20 +485,24 @@ export class Runner {
     if ('waitUntil' in plan) return this.wait(job, plan.waitUntil, plan.reason)
     if (plan.engine === 'local' && this.localRunning() >= (this.deps.maxParallel ?? 3)) return
     const helper = plan.engine === 'local' ? this.executor() : null
-    if (helper && 'waitUntil' in helper) return this.wait(job, helper.waitUntil, 'limits')
+    if (helper && 'waitUntil' in helper) return this.wait(job, helper.waitUntil, pauseReason(helper))
     await this.launch(job, plan.engine, plan.account, helper?.account ?? null)
   }
 
   private executor() {
     const s = store.get()
-    return executorFor({ accounts: s.accounts, usage: s.usage, settings: s.settings, now: this.now(), usable: (a) => usableHere(a, s.secrets, s.deviceId) })
+    return executorFor({ accounts: s.accounts, usage: s.usage, settings: s.settings, now: this.now(), usable: (a) => usableHere(a, s) })
   }
 
   private wait(job: Job, waitUntil: number | null, reason: WaitReason): void {
-    const first = job.state !== 'waiting'
+    const paused = job.state === 'waiting'
     patchJob(job.id, { state: 'waiting', waitUntil: waitUntil ?? this.now() + 5 * 60_000 })
     if (job.taskId) patchTask(job.taskId, { status: 'waiting', waitUntil })
-    if (!first) return
+    const told = this.notice(job.id)
+    if (told && (paused || (told.text === 'retry' && reason !== 'limits'))) {
+      if (told.text !== reason) patchMessage(told.id, { text: reason })
+      return
+    }
     appendMessage({
       threadId: job.threadId,
       role: 'event',
@@ -502,6 +513,12 @@ export class Runner {
       createdAt: this.now(),
     })
     if (reason === 'limits') this.deps.notify('limit', this.deps.text('paused'), this.deps.text('pausedBody'))
+  }
+
+  private notice(jobId: string): Message | undefined {
+    return Object.values(store.get().messages)
+      .filter((m) => m.jobId === jobId && m.kind === 'limit' && !m.deletedAt)
+      .sort((a, b) => b.createdAt - a.createdAt)[0]
   }
 
   private conversation(job: Job, engine: Engine): { resume?: string; prompt: string } {
@@ -714,24 +731,25 @@ export class Runner {
         setUsage(e.account, (u) => applyUsageSnapshot(u, e.snapshot, now), emptyUsage())
         break
       case 'executor-lost':
-        setUsage(e.account, (u) => ({ ...u, error: e.error, checkedAt: now }), emptyUsage())
-        this.requeue(jobId)
+        this.refuse(jobId, e.account, e.error)
         break
       case 'done': {
+        if (store.get().usage[entry.account.id]?.error) setUsage(entry.account.id, accepted, emptyUsage())
         const text = job.kind === 'task' ? e.text || entry.text : entry.text || e.text
         if (this.verifies(job, entry)) this.check(jobId, text)
         else this.finish(jobId, text)
         break
       }
       case 'error':
-        if (!e.account) {
-          this.fail(jobId, e.message)
-          break
-        }
-        setUsage(entry.account.id, (u) => ({ ...u, error: e.account!, checkedAt: now }), emptyUsage())
-        this.requeue(jobId)
+        if (e.account) this.refuse(jobId, entry.account.id, e.account)
+        else this.fail(jobId, e.message)
         break
     }
+  }
+
+  private refuse(jobId: string, accountId: string, error: string): void {
+    setUsage(accountId, (u) => refused(u, error, this.now()), emptyUsage())
+    this.requeue(jobId, this.deps.recheck?.(accountId))
   }
 
   private verifies(job: Job, entry: Running): boolean {
@@ -773,7 +791,7 @@ export class Runner {
     }
   }
 
-  private requeue(jobId: string): void {
+  private requeue(jobId: string, first?: Promise<void>): void {
     const entry = this.running.get(jobId)
     if (!entry) return
     entry.stopped = true
@@ -781,7 +799,8 @@ export class Runner {
     this.running.delete(jobId)
     setLive(jobId, null)
     patchJob(jobId, { state: 'pending', attempts: entry.attempts, notes: this.undelivered(jobId, entry) })
-    void this.drive(jobId)
+    if (first) void first.catch(() => undefined).then(() => this.drive(jobId))
+    else void this.drive(jobId)
   }
 
   private undelivered(jobId: string, entry: Running | undefined): string | undefined {

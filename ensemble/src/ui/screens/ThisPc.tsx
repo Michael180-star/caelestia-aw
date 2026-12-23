@@ -14,6 +14,7 @@ export function ThisPc() {
   const status = useEnsemble((s) => s.localStatus)
   const free = useEnsemble((s) => s.devices[s.deviceId]?.freeSubscription ?? false)
   const browserOn = useEnsemble((s) => s.settings.browser)
+  const emails = useEnsemble((s) => [...new Set(s.logins.filter((l) => !l.ended).map((l) => l.email))].join(', '))
   const [outputDir, setOutputDir] = useState('')
   const [browser, setBrowser] = useState<BrowserStatus | null>(null)
   const [installing, setInstalling] = useState(false)
@@ -65,7 +66,7 @@ export function ThisPc() {
             </button>
           </Row>
         )}
-        <Row label={t('pc.login')} hint={status?.loggedIn ? t('pc.loggedIn') : t('pc.notLoggedIn')} />
+        <Row label={t('pc.login')} hint={emails || t('pc.notLoggedIn')} onClick={() => ui.set({ screen: 'accounts' })} />
       </Section>
       {browserOn && browser && (
         <Section title={t('pc.browser')} note={t('pc.browserHint')}>

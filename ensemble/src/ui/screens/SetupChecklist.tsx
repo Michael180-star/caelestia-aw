@@ -16,17 +16,18 @@ interface Item {
 
 export function SetupChecklist() {
   const t = useT()
-  const accounts = useEnsemble((s) => s.accounts)
-  const secrets = useEnsemble((s) => s.secrets)
-  const device = useEnsemble((s) => s.deviceId)
+  const names = useEnsemble((s) =>
+    s.accounts
+      .filter((a) => a.kind === 'subscription' && !a.deletedAt && usableHere(a, s))
+      .map((a) => a.email ?? a.name)
+      .join(', '),
+  )
   const repo = useEnsemble((s) => s.repo)
   const devices = useEnsemble((s) => s.devices)
-  const loggedIn = useEnsemble((s) => s.localStatus?.loggedIn ?? false)
   const { ready, total } = useCloudCount()
-  const here = accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt && usableHere(a, secrets, device) && (!a.existingLogin || loggedIn))
   const phone = Object.values(devices).some((d) => d.kind === 'android')
   const items: Item[] = [
-    { done: here.length > 0, label: t('setup.claude'), hint: here.length ? here.map((a) => a.name).join(', ') : t('setup.claudeMissing'), screen: 'accounts' },
+    { done: !!names, label: t('setup.claude'), hint: names || t('setup.claudeMissing'), screen: 'accounts' },
     { done: !!repo, label: t('setup.repo'), hint: repo?.name ?? t('setup.repoMissing'), screen: 'sync' },
     { done: total > 0 && ready === total, label: t('setup.cloud'), hint: total ? t('setup.cloudCount', { n: ready, m: total }) : t('setup.cloudMissing'), screen: 'accounts' },
     { done: phone, label: t('setup.phone'), hint: phone ? t('setup.phoneDone') : t('setup.phoneMissing'), screen: 'sync' },

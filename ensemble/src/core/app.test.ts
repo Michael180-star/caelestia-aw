@@ -9,9 +9,9 @@ import { FakeGitHub } from './github/fake'
 import { RepoRefused } from './github/setup'
 import { readPairing } from './pairing'
 import { readSetupFile, type SetupFile } from './setupFile'
-import type { BackgroundConfig, BackgroundReport, CodexBridge, Platform } from '../platform/types'
+import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, LocalBridge, LocalRunRequest, LoginRef, Platform } from '../platform/types'
 import type { Routine, Task, UsageSnapshot } from './types'
-import { account, spend, usage } from './testkit'
+import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
 import { briefPrompt, checkinPrompt } from './prompts'
 import { utcDay } from './time'
@@ -56,6 +56,33 @@ function platform(h: Harness = {}): Platform {
     onQuit: h.onQuit,
   }
 }
+
+class FakeClaude {
+  started: LocalRunRequest[] = []
+  asked: (string | null)[] = []
+  probed: (string | null)[] = []
+  answer: ClaudeLogin | null = null
+  constructor(public list: ClaudeLogin[] = []) {}
+  bridge = {
+    status: async () => ({ binary: 'claude', version: '1', state: 'ready', progress: 1, error: null }),
+    install: async () => ({ binary: 'claude', version: '1', state: 'ready', progress: 1, error: null }),
+    onStatus: () => () => undefined,
+    onEvent: () => () => undefined,
+    onToolCall: () => () => undefined,
+    start: async (req: LocalRunRequest) => (this.started.push(req), 'started'),
+    probe: async (_kind: string, _secret: string | null, who: LoginRef | null) => (this.probed.push(who?.email ?? null), null),
+    logins: async () => this.list,
+    login: async (email: string | null) => {
+      this.asked.push(email)
+      const done = this.answer ?? login({ email: email ?? 'alex@example.test' })
+      this.list = [...this.list.filter((l) => l.source === 'pc' || l.email !== done.email), done]
+      return done
+    },
+    logout: async (who: LoginRef) => void (this.list = this.list.filter((l) => l.source === 'pc' || l.email !== who.email)),
+  } as unknown as LocalBridge
+}
+
+const liveAccounts = () => store.get().accounts.filter((a) => !a.deletedAt)
 
 function routine(id: string, over: Partial<Routine>): Routine {
   return { id, title: id, prompt: 'tu was', schedule: { type: 'daily', time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] }, runOn: 'pc', enabled: true, threadId: 'main', lastRunAt: null, createdAt: now - 2 * 24 * HOUR, updatedAt: now - 2 * 24 * HOUR, ...over }
@@ -343,6 +370,16 @@ describe('pairing and setup', () => {
     expect(store.get().accounts.map((a) => a.id)).toEqual([login.id, second.id])
   })
 
+  it('a setup file can name the account by its e-mail, and one from this PC takes the e-mail over', async () => {
+    const claude = new FakeClaude([login({ source: 'pc' })])
+    app = new Ensemble({ ...platform({ fake: new FakeGitHub({ 'README.md': 'Daten' }) }), local: claude.bridge }, text)
+    await app.start()
+    await app.importSetup(setup({ claude: [{ name: 'Pro', email: 'mia@example.test', existingLogin: false }, { name: 'Hier', existingLogin: true }] }))
+    expect(liveAccounts()).toMatchObject([{ name: 'Pro', email: 'mia@example.test' }, { name: 'Hier', email: 'alex@example.test', org: 'org-1' }])
+    await app.importSetup(setup({ claude: [{ email: 'Mia@example.test', existingLogin: false, allowPct: 70 }] }))
+    expect(liveAccounts()).toMatchObject([{ name: 'Pro', weeklyReservePct: 30 }, { name: 'Hier' }])
+  })
+
   it('a secret that cannot be stored leaves no half account behind', async () => {
     const p = platform()
     p.secrets.set = async () => {
@@ -369,13 +406,154 @@ describe('pairing and setup', () => {
 describe('ChatGPT on this PC', () => {
   it('reads the limits of each ChatGPT login here and notices one that is gone', async () => {
     const limits: Record<string, UsageSnapshot | null> = { gpt: { five_hour: { utilization: 30, resets_at: new Date(now + HOUR).toISOString() } }, old: null }
-    const codex = { limits: async (id: string) => limits[id] ?? null } as unknown as CodexBridge
-    store.set({ deviceId: 'pc', accounts: [account({ id: 'gpt', kind: 'chatgpt', existingLogin: true, device: 'pc' }), account({ id: 'old', kind: 'chatgpt', existingLogin: true, device: 'pc' }), account({ id: 'far', kind: 'chatgpt', existingLogin: true, device: 'laptop' })] })
+    const codex = { limits: async (id: string) => limits[id] ?? null, signedIn: async () => ['gpt', 'old'], status: async () => ({ state: 'ready' }) } as unknown as CodexBridge
+    store.set({ accounts: ['gpt', 'old', 'far'].map((id) => account({ id, kind: 'chatgpt', existingLogin: true, device: 'laptop' })) })
     app = new Ensemble({ ...platform(), codex }, text)
-    await app.probeLimits()
+    await app.start()
+    await vi.waitFor(() => expect(store.get().chatgpt).toEqual(['gpt']))
     expect(store.get().usage.gpt).toMatchObject({ fiveHour: { utilization: 30, resetsAt: now + HOUR }, error: null })
-    expect(store.get().usage.old.error).toBe('login')
     expect(store.get().usage.far).toBeUndefined()
+  })
+})
+
+describe('signing in by e-mail', () => {
+  const ref = { email: 'alex@example.test', org: 'org-1' }
+
+  async function start(claude: FakeClaude, secrets: Record<string, string> = {}) {
+    app = new Ensemble({ ...platform({ secrets }), local: claude.bridge }, text)
+    await app.start()
+    return app
+  }
+
+  it('signs the account in on this PC, and work that waited for it goes on at once', async () => {
+    store.set({ accounts: [account({ id: 'pro', ...ref })], usage: { pro: usage({ error: 'authentication_failed', errorUntil: now + HOUR, errors: 4 }) } })
+    const claude = new FakeClaude([login({ ended: true })])
+    const a = await start(claude)
+    a.runner.send('main', 'Hallo')
+    await vi.waitFor(() => expect(Object.values(store.get().jobs)[0].state).toBe('waiting'))
+    expect(await a.signIn(liveAccounts()[0], '')).toMatchObject({ id: 'pro', ...ref })
+    expect(claude.asked).toEqual(['alex@example.test'])
+    await vi.waitFor(() => expect(claude.started).toHaveLength(1))
+    expect(claude.started[0]).toMatchObject({ kind: 'subscription', secret: null, login: ref })
+    expect(store.get().usage.pro.error).toBeNull()
+    await vi.waitFor(() => expect(claude.probed).toContain('alex@example.test'))
+  })
+
+  it('a sign-in with another e-mail goes to its own account and leaves the first one alone', async () => {
+    store.set({ accounts: [account({ id: 'pro', ...ref })] })
+    const claude = new FakeClaude([login()])
+    claude.answer = login({ email: 'mia@example.test', org: 'org-2' })
+    const a = await start(claude)
+    const other = await a.signIn(liveAccounts()[0], 'alex@example.test')
+    expect(other).toMatchObject({ email: 'mia@example.test', org: 'org-2', name: 'subscription' })
+    expect(other.id).not.toBe('pro')
+    expect(liveAccounts().find((x) => x.id === 'pro')).toMatchObject(ref)
+    expect(await a.signIn(null, 'mia@example.test')).toMatchObject({ id: other.id })
+    expect(liveAccounts()).toHaveLength(2)
+  })
+
+  it('a new account is only kept once the sign-in worked, with the settings chosen for it', async () => {
+    const claude = new FakeClaude()
+    const a = await start(claude)
+    const draft = account({ id: 'neu', name: 'Arbeit', weeklyReservePct: 40 })
+    claude.bridge.login = async () => Promise.reject(new Error('Die Anmeldung wurde abgebrochen.'))
+    await expect(a.signIn(draft, 'mia@example.test')).rejects.toThrow('abgebrochen')
+    expect(liveAccounts()).toEqual([])
+    claude.bridge = new FakeClaude().bridge
+    app!.stop()
+    const again = await start(new FakeClaude())
+    expect(await again.signIn(draft, 'mia@example.test')).toMatchObject({ id: 'neu', name: 'Arbeit', weeklyReservePct: 40, email: 'mia@example.test' })
+    expect(await again.signIn(account({ id: 'doppelt' }), 'mia@example.test')).toMatchObject({ id: 'neu' })
+    expect(liveAccounts()).toHaveLength(1)
+  })
+
+  it('signing in to an account without an e-mail joins it with the one that has it already', async () => {
+    store.set({ accounts: [account({ id: 'pro', order: 0, createdAt: 1, ...ref }), account({ id: 'alt', order: 1, createdAt: 2, existingLogin: true, device: 'laptop' })] })
+    const a = await start(new FakeClaude())
+    expect(await a.signIn(liveAccounts()[1], '')).toMatchObject({ id: 'pro' })
+    expect(liveAccounts()).toHaveLength(1)
+  })
+
+  it('ChatGPT signed in on this PC works at once and shows whose account it is', async () => {
+    const signedIn: string[] = []
+    const codex = { limits: async () => null, signedIn: async () => signedIn, status: async () => ({ state: 'ready' }) } as unknown as CodexBridge
+    app = new Ensemble({ ...platform(), codex }, text)
+    await app.start()
+    signedIn.push('gpt')
+    await app.chatgptSignedIn(account({ id: 'gpt', kind: 'chatgpt' }), 'alex@example.test')
+    expect(liveAccounts()).toMatchObject([{ id: 'gpt', email: 'alex@example.test' }])
+    expect(store.get().chatgpt).toEqual(['gpt'])
+  })
+
+  it('accounts from before learn their e-mail from Claude Code on this PC, and twins become one', async () => {
+    const legacy = { existingLogin: true, weeklyReservePct: 20 }
+    store.set({
+      deviceId: 'pc',
+      accounts: [
+        account({ id: 'laptop', order: 0, createdAt: 1, ...legacy, device: 'laptop', ...ref, enabled: false }),
+        account({ id: 'pc', order: 1, createdAt: 2, ...legacy, device: 'pc', cloud: { routineId: 'trig_1', startsPerDay: 5 } }),
+        account({ id: 'far', order: 2, createdAt: 3, ...legacy, device: 'tower' }),
+      ],
+    })
+    await start(new FakeClaude([login({ source: 'pc' })]), { 'routine:pc': 'sk-ant-oat01-routine' })
+    expect(liveAccounts().map((a) => a.id)).toEqual(['laptop', 'far'])
+    expect(liveAccounts()[0]).toMatchObject({ ...ref, enabled: true, cloud: { routineId: 'trig_1' } })
+    expect(liveAccounts()[1].email).toBeUndefined()
+    expect(store.get().secrets['routine:laptop']).toBe(true)
+    app!.tick()
+    expect(store.get().devices.pc.freeSubscription).toBe(true)
+  })
+
+  it('one e-mail in two organisations stays two accounts', async () => {
+    store.set({ accounts: [account({ id: 'own', ...ref }), account({ id: 'team', email: ref.email, org: 'org-2' })] })
+    await start(new FakeClaude([login()]))
+    expect(liveAccounts()).toHaveLength(2)
+  })
+
+  it('signing out counts only here, removing the account signs out every device', async () => {
+    store.set({ accounts: [account({ id: 'pro', ...ref })] })
+    const claude = new FakeClaude([login()])
+    const a = await start(claude)
+    await a.signOut('pro')
+    expect(claude.list).toEqual([])
+    expect(liveAccounts()).toHaveLength(1)
+    claude.list = [login()]
+    store.set({ accounts: [account({ id: 'pro', ...ref, deletedAt: now })] })
+    await a.refreshLogins()
+    expect(claude.list).toEqual([])
+  })
+
+  it('reminds once a day when a login ends soon or has ended', async () => {
+    store.set({ settings: { ...settings, notify: { ...settings.notify, 'needs-you': true } }, accounts: [account({ id: 'pro', ...ref })] })
+    const claude = new FakeClaude([login({ expiresAt: now + 30 * 24 * HOUR })])
+    const a = await start(claude)
+    const notes: string[] = []
+    a.platform.notify = async (n) => void notes.push(n.title)
+    vi.stubGlobal('document', { visibilityState: 'hidden', hasFocus: () => false })
+    try {
+      claude.list = [login({ expiresAt: now + 3 * 24 * HOUR })]
+      await a.refreshLogins()
+      a.tick()
+      a.tick()
+      expect(notes).toEqual(['loginSoon'])
+      vi.setSystemTime(now + 24 * HOUR)
+      a.tick()
+      claude.list = [login({ ended: true })]
+      await a.refreshLogins()
+      a.tick()
+      a.tick()
+      expect(notes).toEqual(['loginSoon', 'loginSoon', 'loginEnded'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('a token whose account another device already merged moves to the account that stayed', async () => {
+    const secrets: Record<string, string> = { gone: 'sk-ant-oat01-same' }
+    store.set({ accounts: [account({ id: 'kept', createdAt: 1, fingerprint: 'f1' }), account({ id: 'gone', createdAt: 2, fingerprint: 'f1', deletedAt: now })] })
+    await start(new FakeClaude(), secrets)
+    expect(secrets).toEqual({ kept: 'sk-ant-oat01-same' })
+    expect(store.get().secrets).toMatchObject({ kept: true, gone: false })
   })
 })
 

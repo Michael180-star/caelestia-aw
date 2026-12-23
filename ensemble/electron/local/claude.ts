@@ -2,7 +2,7 @@ import { app, net } from 'electron'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync } from 'node:fs'
-import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -35,20 +35,24 @@ export function binary(): string | null {
   return path && existsSync(path) ? path : bundled()
 }
 
-async function loggedIn() {
-  try {
-    return Boolean(JSON.parse(await readFile(join(homedir(), '.claude.json'), 'utf8')).oauthAccount)
-  } catch {
-    return false
-  }
+export function claudeHome() {
+  const dir = process.env.CLAUDE_CONFIG_DIR
+  return dir ? { dir, config: join(dir, '.claude.json') } : { dir: join(homedir(), '.claude'), config: join(homedir(), '.claude.json') }
 }
 
-let current: LocalStatus = { binary: null, version: manifest.version, state: 'missing', progress: 0, error: null, loggedIn: false }
+export function claudeEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: `ensemble/${app.getVersion()}` }
+  delete env.ANTHROPIC_API_KEY
+  delete env.ANTHROPIC_AUTH_TOKEN
+  delete env.CLAUDE_CODE_OAUTH_TOKEN
+  return env
+}
+
+let current: LocalStatus = { binary: null, version: manifest.version, state: 'missing', progress: 0, error: null }
 
 export async function status(): Promise<LocalStatus> {
   const path = binary()
   if (current.state !== 'downloading') current = { ...current, binary: path, state: path ? 'ready' : current.error ? 'error' : 'missing' }
-  current.loggedIn = await loggedIn()
   return current
 }
 

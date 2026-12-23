@@ -1,6 +1,7 @@
 import { SessionGone, type EngineAdapter, type EngineRun, type EngineStart } from '../runner'
 import type { Connector, RunEvent, Settings, ToolCall } from '../types'
 import type { LocalBridge } from '../../platform/types'
+import { loginRef } from '../accounts'
 import { TOOL_SPECS } from '../tools'
 import { uid } from '../ids'
 import { isFinal } from './sdkEvents'
@@ -41,7 +42,8 @@ export class LocalEngine implements EngineAdapter {
       .start({
         runId,
         kind: req.account.kind === 'api' ? 'api' : 'subscription',
-        secret: req.account.existingLogin ? null : req.secret,
+        secret: req.secret,
+        login: loginRef(req.account),
         prompt: req.prompt,
         resume: req.resume,
         budgetUsd: req.account.kind === 'api' ? req.budgetUsd : null,

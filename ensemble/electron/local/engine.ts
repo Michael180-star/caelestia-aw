@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import { getSessionInfo, query, type CanUseTool, type EffortLevel, type McpServerConfig, type Options, type Query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
@@ -10,8 +9,9 @@ import { CodexLimit, CodexLogin, type CodexHost, type DynamicTool, type StdioSer
 import { LOCKED_TOOLS, sandboxFor, toolSchema } from '../codex/map'
 import { desktopServers, ownPlugins } from '../pc'
 import { browserOutput, browserServer, claimProfile, findBrowser } from './browser'
-import { binary } from './claude'
+import { binary, claudeEnv } from './claude'
 import { recordSpend, spentIn } from './costs'
+import type { Logins } from './logins'
 import { nativeTools } from './native'
 import { captureScreen } from './screen'
 import { ensembleServer } from './tools'
@@ -56,6 +56,7 @@ interface Run {
 type Executor = NonNullable<LocalRunRequest['executor']>
 
 const DENIED = 'Der Mensch hat das abgelehnt.'
+const SIGNED_OUT = 'Dieses Konto ist hier nicht angemeldet.'
 const NO_BROWSER = 'Der Browser ist auf diesem PC noch nicht eingerichtet, es gibt weder Chrome noch Chromium. Braucht eine Aufgabe ihn, bitte den Menschen, ihn in Ensemble unter „Dieser PC“ zu installieren.'
 const PLANNER =
   'ChatGPT arbeitet hier als dein Ausführer. Du planst, entscheidest und prüfst. Dateien schreiben, Befehle und Bildschirm übernimmt ChatGPT über das Werkzeug ausfuehren. Den Browser bedienst du selbst, wenn du seine Werkzeuge hast, sonst auch ChatGPT. Lesen und Suchen darfst du selbst. Gib jeden Auftrag vollständig, denn ChatGPT kennt das Gespräch nicht. Prüf das Ergebnis, bevor du dem Menschen antwortest, und schick bei Fehlern einen genauen Folgeauftrag.'
@@ -65,15 +66,6 @@ const SEE_SCREEN: DynamicTool = {
   name: 'see_screen',
   description: 'Macht ein Bildschirmfoto dieses PCs. Nur nutzen, wenn du wirklich sehen musst, was gerade auf dem Bildschirm ist.',
   inputSchema: { type: 'object', properties: { screen: { type: 'string', enum: ['active', 'all'], description: 'active: der Bildschirm mit dem Fokus, all: alle' } }, additionalProperties: false },
-}
-
-function authEnv(kind: LocalRunRequest['kind'], secret: string | null) {
-  const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: `ensemble/${app.getVersion()}` }
-  delete env.ANTHROPIC_API_KEY
-  delete env.ANTHROPIC_AUTH_TOKEN
-  delete env.CLAUDE_CODE_OAUTH_TOKEN
-  if (secret) env[kind === 'api' ? 'ANTHROPIC_API_KEY' : 'CLAUDE_CODE_OAUTH_TOKEN'] = secret
-  return env
 }
 
 function requireBinary() {
@@ -141,6 +133,7 @@ export class LocalRuns {
     private emit: (runId: string, e: RunEvent) => void,
     private callTool: (runId: string, call: Omit<ToolCall, 'threadId'>) => Promise<string>,
     private outputDir: () => Promise<string>,
+    private logins: Logins,
     private codex: CodexHost | null = null,
   ) {}
 
@@ -148,6 +141,11 @@ export class LocalRuns {
     const out = await this.outputDir()
     const [cwd = out, ...more] = req.folders
     if (req.resume && !(await getSessionInfo(req.resume, { dir: cwd }).catch(() => undefined))) return 'gone'
+    const access = await this.logins.access(req)
+    if (!access) {
+      setImmediate(() => this.emit(req.runId, { type: 'error', message: SIGNED_OUT, account: 'authentication_failed' }))
+      return 'started'
+    }
     const run: Run = { inbox: new Inbox(), abort: new AbortController(), held: [], approvals: new Map(), plugins: new Set([...req.plugins, ...(await ownPlugins()).filter((p) => p.skillsOnly).map((p) => p.path)]) }
     const ask: CanUseTool = (name, input, { toolUseID, signal }) =>
       new Promise((resolve) => {
@@ -169,7 +167,7 @@ export class LocalRuns {
       execute: exec ? (task) => this.execute(req, run, exec, { cwd, roots, task }) : undefined,
     })
     const executable = requireBinary()
-    const connectors = await connectorServers(req.connectors)
+    const connectors = { ...(access.own ? await this.logins.servers(cwd) : {}), ...(await connectorServers(req.connectors)) }
     const base = await spentIn(req.resume)
     const found = req.browser ? await findBrowser() : null
     const browser = req.browser && found?.ready && !(exec && mode?.browser) ? await browserServer(found, await this.claimProfile(req.runId), req.browser.visible) : null
@@ -177,7 +175,7 @@ export class LocalRuns {
       pathToClaudeCodeExecutable: executable,
       cwd,
       additionalDirectories: [...(req.folders.length ? [...more, out] : []), ...(browser ? [browserOutput()] : [])],
-      env: authEnv(req.kind, req.secret),
+      env: { ...claudeEnv(), ...access.env },
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code', append: [req.system, found && !found.ready ? NO_BROWSER : '', exec ? PLANNER : ''].filter(Boolean).join('\n\n') },
       includePartialMessages: true,
@@ -316,10 +314,11 @@ export class LocalRuns {
   }
 }
 
-export async function probe(kind: LocalRunRequest['kind'], secret: string | null): Promise<UsageSnapshot | null> {
-  if (kind === 'api') return null
+export async function probe(logins: Logins, req: Pick<LocalRunRequest, 'kind' | 'secret' | 'login'>): Promise<UsageSnapshot | null> {
+  const access = req.kind === 'api' ? null : await logins.access(req)
+  if (!access) return null
   const inbox = new Inbox()
-  const q = query({ prompt: inbox, options: { pathToClaudeCodeExecutable: requireBinary(), env: authEnv(kind, secret), settingSources: [], persistSession: false } })
+  const q = query({ prompt: inbox, options: { pathToClaudeCodeExecutable: requireBinary(), env: { ...claudeEnv(), ...access.env }, settingSources: [], persistSession: false } })
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('Zeitüberschreitung beim Abfragen der Limits')), 30_000)))
   try {

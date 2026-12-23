@@ -28,11 +28,12 @@ export function LimitNotice({ message }: { message: Message }) {
     )
   }
   if (!waiting) return <div className="notice notice--past">{t('limit.over')}</div>
-  const until = job.waitUntil && reason === 'limits' ? clockTime(job.waitUntil, lang) : null
+  const time = job.waitUntil ? clockTime(job.waitUntil, lang) : ''
+  const text = reason === 'limits' ? t(time ? 'limit.until' : 'limit.soon', { time }) : reason === 'retry' ? t('limit.retry', { time }) : t(reason === 'accounts' ? 'limit.accounts' : 'limit.noEngine')
   return (
     <div className="notice notice--live">
       <Hourglass size={16} />
-      <span>{reason === 'limits' ? (until ? t('limit.until', { time: until }) : t('limit.soon')) : t(reason === 'accounts' ? 'limit.accounts' : 'limit.noEngine')}</span>
+      <span>{text}</span>
       {reason !== 'limits' && (
         <button className="notice__action" onClick={() => ui.set({ screen: 'accounts' })}>
           {t('limit.openAccounts')}

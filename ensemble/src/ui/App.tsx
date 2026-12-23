@@ -5,6 +5,7 @@ import { Chat } from './chat/Chat'
 import { Ask } from './components/Ask'
 import { Composer } from './components/Composer'
 import { Header } from './components/Header'
+import { LoginBanner } from './components/LoginBanner'
 import { Orb } from './components/Orb'
 import { TabBar } from './components/TabBar'
 import { Make } from './make/Make'
@@ -79,6 +80,7 @@ function Shell() {
       )}
       <main className="main">
         <Header />
+        <LoginBanner />
         <div className="stage">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={tab} className="stage__view" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.18 }}>

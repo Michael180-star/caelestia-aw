@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initialState, store } from './store'
 import { cloudBubbleId, planExecution, Runner, SessionGone, type CloudView, type EngineAdapter, type EngineStart, type Plan, type PlanContext, type RunnerDeps } from './runner'
-import { account, usage } from './testkit'
+import { account, login, usage } from './testkit'
 import { approvalFor } from './activity'
 import { appendMessage, createTask, patchMessage, patchSettings, patchTask, upsertJob, upsertRoutine, upsertThread } from './actions'
 import { mainThread } from './defaults'
@@ -35,6 +35,7 @@ class FakeEngine implements EngineAdapter {
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
+const pauses = () => Object.values(store.get().messages).filter((m) => m.kind === 'limit').map((m) => m.text)
 const cloudPro = () => account({ id: 'pro', cloud: { routineId: 'trig_pro', startsPerDay: 5 } })
 const CLOUD_SECRETS = { pro: true, 'routine:pro': true }
 
@@ -79,8 +80,8 @@ beforeEach(() => {
 })
 
 describe('ChatGPT as executor', () => {
-  const gpt = () => account({ id: 'gpt', kind: 'chatgpt', order: 2, existingLogin: true, device: 'pc' })
-  beforeEach(() => store.set((s) => ({ accounts: [...s.accounts, gpt()] })))
+  const gpt = () => account({ id: 'gpt', kind: 'chatgpt', order: 2 })
+  beforeEach(() => store.set((s) => ({ accounts: [...s.accounts, gpt()], chatgpt: ['gpt'] })))
 
   it('gives a local run a free ChatGPT account to execute', async () => {
     const { runner, local } = setup()
@@ -120,13 +121,16 @@ describe('ChatGPT as executor', () => {
   })
 
   it('lets Claude go on alone when the ChatGPT login is gone', async () => {
-    const { runner, local } = setup()
+    const checked: string[] = []
+    const { runner, local } = setup({ recheck: async (id) => void checked.push(id) })
     runner.startTask(createTask({ title: 'Bericht', goal: 'Schreiben' }).id)
     await flush()
     local.emit({ type: 'session', sessionId: 'sess-1' })
     local.emit({ type: 'executor-lost', account: 'gpt', error: 'login' })
+    expect(local.stopped).toBe(1)
     await flush()
-    expect(store.get().usage.gpt.error).toBe('login')
+    expect(checked).toEqual(['gpt'])
+    expect(store.get().usage.gpt).toMatchObject({ error: 'login', errorUntil: clock + 60_000 })
     expect(store.get().usage.pro?.error ?? null).toBeNull()
     expect(local.starts[1]).toMatchObject({ resume: 'sess-1', account: { id: 'pro' }, executor: null })
   })
@@ -156,16 +160,80 @@ describe('runner', () => {
     expect(store.get().usage.pro.blockedUntil).toBe(clock + 2 * HOUR)
   })
 
-  it('a rejected login marks the account and moves the job to the next one', async () => {
+  it('a rejected login pauses the account and moves the job to the next one', async () => {
     const { runner, local } = setup()
     const task = createTask({ title: 'Mails', goal: 'Sortieren' })
     runner.startTask(task.id)
     await flush()
     local.emit({ type: 'error', message: 'Not logged in', account: 'authentication_failed' })
     await flush()
-    expect(store.get().usage.pro.error).toBe('authentication_failed')
+    expect(store.get().usage.pro).toMatchObject({ error: 'authentication_failed', errorUntil: clock + 60_000 })
     expect(local.starts[1].account.id).toBe('max')
     expect(store.get().tasks[task.id].status).toBe('running')
+  })
+
+  it('a rejected login with no other account is tried again by itself, and the chat says so once', async () => {
+    patchSettings({ verifyTasks: false })
+    store.set({ accounts: [account({ id: 'pro' })] })
+    const { runner, local } = setup()
+    const task = createTask({ title: 'Mails', goal: 'Sortieren' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 'sess-1' })
+    const refuse = async () => {
+      local.emit({ type: 'error', message: 'Not logged in', account: 'authentication_failed' })
+      await flush()
+    }
+    const later = async (min: number) => {
+      clock += min * 60_000
+      runner.tick()
+      await flush()
+    }
+    await refuse()
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'waiting', waitUntil: clock + 60_000 })
+    await later(1)
+    expect(local.starts[1]).toMatchObject({ resume: 'sess-1', prompt: continuePrompt(), account: { id: 'pro' } })
+    await refuse()
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'waiting', waitUntil: clock + 5 * 60_000 })
+    expect(pauses()).toEqual(['retry'])
+    await later(5)
+    local.emit({ type: 'done', text: 'Sortiert' })
+    await flush()
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'done', summary: 'Sortiert' })
+    expect(store.get().usage.pro.error).toBeNull()
+  })
+
+  it('a login that has ended asks for a new sign-in, and the work goes on right after it', async () => {
+    store.set({ accounts: [account({ id: 'pro', email: 'alex@example.test' })], secrets: {}, logins: [login()] })
+    const { runner, local } = setup({ recheck: async () => store.set({ logins: [login({ ended: true })] }) })
+    const task = createTask({ title: 'Mails', goal: 'Sortieren' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'error', message: 'Login expired', account: 'authentication_failed' })
+    await flush()
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'waiting', waitUntil: null })
+    expect(pauses()).toEqual(['accounts'])
+    runner.wake()
+    await flush()
+    expect(local.starts).toHaveLength(1)
+    store.set({ logins: [login()], usage: {} })
+    runner.wake()
+    await flush()
+    expect(local.starts[1]).toMatchObject({ account: { id: 'pro' } })
+    expect(pauses()).toEqual(['accounts'])
+  })
+
+  it('a waiting job changes its notice instead of adding one when the reason changes', async () => {
+    store.set({ accounts: [account({ id: 'pro', email: 'alex@example.test' })], secrets: {}, logins: [login()], usage: { pro: usage({ blockedUntil: clock + HOUR }) } })
+    const { runner } = setup()
+    runner.startTask(createTask({ title: 'Mails', goal: 'Sortieren' }).id)
+    await flush()
+    expect(pauses()).toEqual(['limits'])
+    store.set({ logins: [] })
+    clock += HOUR
+    runner.tick()
+    await flush()
+    expect(pauses()).toEqual(['accounts'])
   })
 
   it('limit-hit with no account sets waiting with earliest reset and resumes on its own', async () => {

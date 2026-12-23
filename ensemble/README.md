@@ -23,8 +23,8 @@ Ein Tag `ensemble-v*` hängt alle Pakete zusätzlich an ein Release.
 
 ## Erster Start
 
-1. **PC:** Claude-Abo verbinden. Ensemble übernimmt die Claude-Code-Anmeldung dieses Rechners und lädt dafür Claude Code
-   (etwa 300 MB). Weitere Abos fügst du mit dem Token aus `claude setup-token` hinzu.
+1. **PC:** Mit der E-Mail deines Claude-Abos anmelden. Ensemble lädt dafür Claude Code (etwa 300 MB) und öffnet den
+   Browser. Weitere Abos meldest du genauso an.
 2. **Abgleich & Cloud:** ein privates Repo `ensemble-daten` anlegen, ein Token nur für dieses Repo erstellen und beides
    einfügen. Ensemble führt mit vorbefüllten Links durch.
 3. **Pro Abo „In der Cloud arbeiten“:** in claude.ai eine Routine anlegen, ID und Token einfügen und testen. Dann
@@ -39,6 +39,19 @@ löscht.
 Schlüssel bleiben verschlüsselt auf deinen Geräten: am PC im Schlüsselbund des Systems (unter KDE Plasma KWallet, sonst
 zum Beispiel `gnome-keyring`), auf Android im gesicherten Speicher. Das Handy bekommt Repo-Token und Cloud-Zugänge über
 den Code vom PC. Abo-Anmeldungen bleiben am PC.
+
+## Anmeldung
+
+- **Mit E-Mail:** Die Anmeldung macht das offizielle Claude Code in deinem Browser. Ensemble sieht weder Passwort noch
+  Token.
+- **Jedes Gerät für sich:** PC und Laptop melden sich einzeln an, auch mit demselben Abo. In Ensemble ist es trotzdem
+  ein Konto, erkannt an der E-Mail.
+- **Getrennt vom Terminal:** Meldest du dich in Claude Code ab oder um, bleibt Ensemble angemeldet. Skills, Plugins,
+  Verbindungen und Sitzungen teilen sich beide weiterhin.
+- **Nach etwa 30 Tagen** beendet Claude eine Anmeldung von sich aus. Ensemble erinnert dich fünf Tage vorher, neu
+  anmelden dauert einen Klick.
+- **Kurze Störung:** Nimmt Claude die Anmeldung einmal nicht an, versucht es Ensemble nach 1, 5, 15 und 60 Minuten von
+  selbst noch einmal.
 
 ## Konten und Limits
 

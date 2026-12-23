@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addSpend, applyRateLimit, applyUsageSnapshot, emptyUsage, normalizeRateLimit, spentThisMonth, spentToday } from './limits'
+import { accepted, addSpend, applyRateLimit, applyUsageSnapshot, emptyUsage, normalizeRateLimit, refused, spentThisMonth, spentToday } from './limits'
 
 const now = new Date('2026-12-11T10:00:00').getTime()
 const resetSec = Math.floor((now + 2 * 3_600_000) / 1000)
@@ -49,6 +49,24 @@ describe('limits', () => {
   it('snapshot below the five-hour limit clears a block', () => {
     const blocked = { ...emptyUsage(), blockedUntil: now + 60_000 }
     expect(applyUsageSnapshot(blocked, { five_hour: { utilization: 10, resets_at: null } }, now).blockedUntil).toBeNull()
+  })
+
+  it('a refused login is tried again after a longer pause each time, up to an hour', () => {
+    let u = emptyUsage()
+    const pauses = [1, 2, 3, 4, 5].map(() => {
+      u = refused(u, 'authentication_failed', now)
+      return (u.errorUntil! - now) / 60_000
+    })
+    expect(pauses).toEqual([1, 5, 15, 60, 60])
+    expect(u).toMatchObject({ error: 'authentication_failed', checkedAt: null })
+    expect(accepted(u)).toEqual(emptyUsage())
+    expect(refused(accepted(u), 'authentication_failed', now).errorUntil).toBe(now + 60_000)
+  })
+
+  it('an answer from Claude proves the login works, a limit check does not', () => {
+    const u = refused(emptyUsage(), 'authentication_failed', now)
+    expect(applyUsageSnapshot(u, { five_hour: { utilization: 10, resets_at: null } }, now)).toMatchObject({ error: 'authentication_failed', errorUntil: now + 60_000 })
+    expect(applyRateLimit(u, normalizeRateLimit({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: resetSec }), now).error).toBeNull()
   })
 
   it('addSpend rolls over day and month per device and totals add up across devices', () => {

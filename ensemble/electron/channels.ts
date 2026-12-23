@@ -30,6 +30,11 @@ export const INVOKE = [
   'local:stop',
   'local:approve',
   'local:probe',
+  'local:logins',
+  'local:login',
+  'local:login-code',
+  'local:cancel-login',
+  'local:logout',
   'local:tool-result',
   'voice:status',
   'voice:prepare',
@@ -43,9 +48,10 @@ export const INVOKE = [
   'codex:account',
   'codex:limits',
   'codex:forget',
+  'codex:signed-in',
 ] as const
 
-export const EVENTS = ['local:event', 'local:tool-call', 'local:status', 'app:resume', 'app:quit', 'app:setup', 'voice:status', 'codex:status'] as const
+export const EVENTS = ['local:event', 'local:tool-call', 'local:status', 'local:login-progress', 'app:resume', 'app:quit', 'app:setup', 'voice:status', 'codex:status'] as const
 
 export type InvokeChannel = (typeof INVOKE)[number]
 export type EventChannel = (typeof EVENTS)[number]

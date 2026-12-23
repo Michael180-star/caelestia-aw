@@ -1,17 +1,17 @@
-import type { BackgroundConfig, BackgroundReport, Platform } from '../platform/types'
+import type { BackgroundConfig, BackgroundReport, LoginRef, Platform } from '../platform/types'
 import { Runner, type RunnerText } from './runner'
-import { availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, newAccount, pcOnline, routineSecret, usableHere } from './accounts'
+import { availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, loginRef, newAccount, pcOnline, renewals, routineSecret, sameLogin, usableHere } from './accounts'
 import { heartbeat, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
 import type { Account, Job, NotifyKind, Output } from './types'
 import { fingerprint, uid } from './ids'
-import { addCloudStart, applyUsageSnapshot, emptyUsage } from './limits'
+import { accepted, addCloudStart, applyUsageSnapshot, emptyUsage } from './limits'
 import { importSections, renderForPrompt } from './memory'
 import { clearPersisted, loadPersisted, persistChanges, snapshot } from './persist'
 import { briefPrompt, checkinPrompt, probePrompt, systemPrompt } from './prompts'
 import { previousRun } from './schedule'
 import { store, type State, type SyncProblem } from './store'
-import { inQuietHours, utcDay } from './time'
+import { dayKey, inQuietHours, utcDay } from './time'
 import { createGitHub, GitHubError } from './github/api'
 import { checkRepo, installCloudFiles } from './github/setup'
 import { RepoSync } from './github/sync'
@@ -36,7 +36,8 @@ const PROBE_MS = 10 * 60_000
 const CATCH_UP_MS = 24 * 3_600_000
 const BACKGROUND_MS = 3_000
 
-export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | 'subscription' | 'reply' | RunnerText, vars?: Record<string, string>) => string
+type LoginText = 'loginSoon' | 'loginSoonBody' | 'loginEnded' | 'loginEndedBody'
+export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | 'subscription' | 'reply' | LoginText | RunnerText, vars?: Record<string, string>) => string
 
 export interface SetupResult {
   accounts: number
@@ -46,6 +47,8 @@ export interface SetupResult {
 
 const open = (j: Job) => j.state === 'pending' || j.state === 'running' || j.state === 'waiting'
 const urgent = (key: string) => key.startsWith('/relay/')
+const identity = (l: LoginRef) => ({ email: l.email, org: l.org ?? undefined })
+const subscriptions = () => store.get().accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt)
 const seenCount = (s: State) => Object.values(s.cloudSeen).reduce((n, x) => n + x.results.length, 0)
 
 export function syncProblem(e: unknown): SyncProblem {
@@ -86,6 +89,9 @@ export class Ensemble {
   private beatAt = 0
   private expiredDay = ''
   private installed = false
+  private checking: Promise<unknown> = Promise.resolve()
+  private signingIn = false
+  private reminded = new Set<string>()
 
   constructor(
     readonly platform: Platform,
@@ -109,6 +115,7 @@ export class Ensemble {
       store.set({ localStatus: await local.status() })
       local.onStatus((localStatus) => store.set({ localStatus }))
     }
+    await this.refreshLogins(false)
     this.hub = new CloudHub({
       repo: () => this.repo,
       fetch: this.platform.fetch,
@@ -138,6 +145,7 @@ export class Ensemble {
       notify: (kind, title, body, tag) => this.notify(kind, title, body, tag),
       text: this.text,
       memory: () => renderForPrompt(store.get().memory),
+      recheck: () => this.refreshLogins(),
       claim: (key, at) => this.claim(key, at),
       cloud: this.hub,
       dirs: pc ? { output: await pc.outputDir(), plugins: await pc.pluginsDir() } : undefined,
@@ -150,7 +158,7 @@ export class Ensemble {
     this.every(CHECK_MS, () => {
       if (this.syncDue(Date.now())) void this.sync()
     })
-    if (local) this.every(PROBE_MS, () => void this.probeLimits())
+    if (local) this.every(PROBE_MS, () => void this.checkLogins())
     this.stopWatch = store.subscribe((next, prev) => {
       if (next.dirty !== prev.dirty && next.dirty.some(urgent)) this.soon()
       const inputs = next.repo !== prev.repo || next.secrets !== prev.secrets || next.accounts !== prev.accounts || next.settings !== prev.settings || next.memory !== prev.memory
@@ -159,13 +167,14 @@ export class Ensemble {
     this.platform.onResume(() => {
       this.tick()
       void this.sync()
+      void this.refreshLogins()
       void this.configureBackground(true)
     })
     this.platform.onQuit?.(() => this.quit())
     void this.configureBackground(true)
     this.tick()
     void this.sync()
-    void this.probeLimits()
+    void this.checkLogins()
     void this.refreshConnectors()
   }
 
@@ -190,6 +199,7 @@ export class Ensemble {
     const now = Date.now()
     void this.runDueRoutines(now)
     this.beat(now)
+    this.remind(now)
     this.runner.tick()
   }
 
@@ -220,7 +230,7 @@ export class Ensemble {
     return (
       this.platform.kind === 'desktop' &&
       s.localStatus?.state === 'ready' &&
-      s.accounts.some((a) => a.kind === 'subscription' && !a.deletedAt && availability(a, s.usage[a.id], 'local', now, usableHere(a, s.secrets, s.deviceId)).ok)
+      subscriptions().some((a) => availability(a, s.usage[a.id], 'local', now, usableHere(a, s)).ok)
     )
   }
 
@@ -238,6 +248,19 @@ export class Ensemble {
     const s = store.get()
     heartbeat({ id: s.deviceId, name: this.platform.name, kind: this.platform.kind, seenAt: Date.now(), freeSubscription: false })
     await this.repo?.push().catch(() => undefined)
+  }
+
+  private remind(now: number) {
+    const s = store.get()
+    if (inQuietHours(s.settings.quietFrom, s.settings.quietTo, now)) return
+    for (const { account, login } of renewals(s.accounts, s, now)) {
+      const key = `${account.id}:${login.ended}:${dayKey(now)}`
+      if (this.reminded.has(key)) continue
+      this.reminded.add(key)
+      const vars = { email: login.email }
+      if (login.ended) this.notify('needs-you', this.text('loginEnded'), this.text('loginEndedBody', vars), `login-${account.id}`)
+      else this.notify('needs-you', this.text('loginSoon'), this.text('loginSoonBody', vars), `login-${account.id}`)
+    }
   }
 
   private notify(kind: NotifyKind, title: string, body: string, tag?: string) {
@@ -432,25 +455,26 @@ export class Ensemble {
   async importSetup(file: SetupFile): Promise<SetupResult> {
     const problem = file.github ? await this.connectRepo(file.github.repo, file.github.token) : null
     for (const c of file.claude) await this.importClaude(c)
-    if (file.claude.some((c) => c.existingLogin) && store.get().localStatus?.state === 'missing') void this.platform.local?.install().catch(() => undefined)
+    if (file.claude.some((c) => c.email || c.existingLogin) && store.get().localStatus?.state === 'missing') void this.platform.local?.install().catch(() => undefined)
     return { accounts: file.claude.length, cloud: file.claude.filter((c) => c.routine).length, problem }
   }
 
   private async importClaude(c: ClaudeSetup): Promise<void> {
     const s = store.get()
     const print = c.setupToken ? await fingerprint(c.setupToken) : null
-    const live = s.accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt)
-    const same = live.find((a) => (c.existingLogin && a.existingLogin && a.device === s.deviceId) || (print !== null && a.fingerprint === print) || (!!c.routine && a.cloud?.routineId === c.routine.id))
-    const taken = new Set(live.map((a) => a.name))
-    const base = c.name ?? this.text('subscription')
-    let name = base
-    for (let n = 2; !same && taken.has(name); n++) name = `${base} ${n}`
+    const pc = c.existingLogin ? s.logins.find((l) => l.source === 'pc') : undefined
+    const who = c.email ? { email: c.email } : pc ? identity(pc) : {}
+    const same = subscriptions().find(
+      (a) => sameLogin(a, who) || (c.existingLogin && !a.email && a.existingLogin && a.device === s.deviceId) || (print !== null && a.fingerprint === print) || (!!c.routine && a.cloud?.routineId === c.routine.id),
+    )
+    const name = same ? (c.name ?? same.name) : this.freeName(c.name)
     const account = same ?? newAccount('subscription', name, s.accounts)
     if (c.setupToken) await this.platform.secrets.set(account.id, c.setupToken)
     if (c.routine) await this.platform.secrets.set(routineSecret(account.id), c.routine.token)
     upsertAccount({
       ...account,
-      name: same && !c.name ? account.name : name,
+      ...(sameLogin(account, who) ? {} : who),
+      name,
       existingLogin: c.existingLogin || (account.existingLogin && !c.setupToken),
       device: c.existingLogin ? s.deviceId : account.device,
       share: c.share ?? account.share,
@@ -458,6 +482,74 @@ export class Ensemble {
     })
     if (c.setupToken) await this.saveSecret(account.id, c.setupToken)
     if (c.routine) await this.saveCloudAccess(account.id, c.routine.id, c.routine.token, c.routine.startsPerDay)
+  }
+
+  private freeName(wanted?: string): string {
+    const taken = new Set(subscriptions().map((a) => a.name))
+    const base = wanted ?? this.text('subscription')
+    let name = base
+    for (let n = 2; taken.has(name); n++) name = `${base} ${n}`
+    return name
+  }
+
+  refreshLogins(check = true): Promise<void> {
+    const next = this.checking.then(() => this.readLogins(check))
+    this.checking = next.catch(() => undefined)
+    return next
+  }
+
+  private async readLogins(check: boolean): Promise<void> {
+    const { local, codex } = this.platform
+    const known = store.get()
+    const [logins, chatgpt] = await Promise.all([local ? local.logins(check).catch(() => known.logins) : [], codex ? codex.signedIn().catch(() => known.chatgpt) : []])
+    store.set({ logins, chatgpt })
+    const pc = logins.find((l) => l.source === 'pc')
+    if (pc) for (const a of subscriptions()) if (!a.email && a.existingLogin && a.device === store.get().deviceId) upsertAccount({ ...a, ...identity(pc) })
+    await this.dedupeAccounts()
+    if (this.signingIn) return
+    for (const l of logins) {
+      const mine = store.get().accounts.filter((a) => a.kind === 'subscription' && sameLogin(a, l))
+      if (l.source === 'ensemble' && mine.length && mine.every((a) => a.deletedAt)) await this.logout(l)
+    }
+  }
+
+  private async checkLogins(): Promise<void> {
+    await this.refreshLogins()
+    await this.probeLimits()
+  }
+
+  async signIn(wanted: Account | null, email: string): Promise<Account> {
+    this.signingIn = true
+    const login = await this.platform.local!.login(email.trim() || wanted?.email || null).finally(() => (this.signingIn = false))
+    const stored = subscriptions().find((a) => a.id === wanted?.id)
+    const asked = stored ?? wanted
+    const fits = asked && (!asked.email || sameLogin(asked, login)) ? asked : null
+    const known = stored && fits ? stored : subscriptions().find((a) => sameLogin(a, login))
+    upsertAccount({ ...(known ?? fits ?? newAccount('subscription', this.freeName(), store.get().accounts)), ...identity(login) })
+    await this.refreshLogins()
+    const account = subscriptions().find((a) => sameLogin(a, login))!
+    setUsage(account.id, accepted, emptyUsage())
+    this.runner.wake()
+    void this.probeLimits(account.id)
+    return account
+  }
+
+  async chatgptSignedIn(account: Account, email: string | null): Promise<void> {
+    upsertAccount({ ...account, email: email ?? undefined })
+    setUsage(account.id, accepted, emptyUsage())
+    await this.refreshLogins()
+    this.runner.wake()
+    void this.probeLimits(account.id)
+  }
+
+  async signOut(accountId: string): Promise<void> {
+    const who = subscriptions().filter((a) => a.id === accountId).map(loginRef)[0]
+    if (who) await this.logout(who)
+  }
+
+  private async logout(who: LoginRef): Promise<void> {
+    await this.platform.local?.logout(who)
+    store.set((s) => ({ logins: s.logins.filter((l) => l.source === 'pc' || !sameLogin(l, who)) }))
   }
 
   async saveCloudAccess(accountId: string, routineId: string, token: string, startsPerDay?: number): Promise<void> {
@@ -471,6 +563,7 @@ export class Ensemble {
     const changed = account.cloud?.routineId !== id
     upsertAccount({ ...account, cloud: { routineId: id, startsPerDay: startsPerDay ?? account.cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS, testedAt: changed ? undefined : account.cloud?.testedAt } })
     setUsage(accountId, (u) => ({ ...u, cloudError: null, cloudBlockedUntil: null }), emptyUsage())
+    this.runner?.wake()
   }
 
   async removeCloudAccess(accountId: string): Promise<void> {
@@ -491,20 +584,24 @@ export class Ensemble {
   }
 
   private async dedupeAccounts() {
-    for (const twin of store.get().accounts) {
+    for (const { id } of store.get().accounts) {
       const s = store.get()
-      if (twin.deletedAt || !twin.fingerprint) continue
+      const twin = s.accounts.find((a) => a.id === id)!
+      if (twin.deletedAt && !s.secrets[id] && !s.secrets[routineSecret(id)]) continue
       const keeper = s.accounts
-        .filter((a) => !a.deletedAt && a.fingerprint === twin.fingerprint)
+        .filter((a) => !a.deletedAt && ((!!a.fingerprint && a.fingerprint === twin.fingerprint) || (a.kind === 'subscription' && twin.kind === 'subscription' && sameLogin(a, twin))))
         .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))[0]
-      if (keeper.id === twin.id) continue
-      const secret = s.secrets[twin.id] && !s.secrets[keeper.id] ? await this.platform.secrets.get(twin.id) : null
+      if (!keeper || keeper.id === id) continue
+      const secret = s.secrets[id] && !s.secrets[keeper.id] ? await this.platform.secrets.get(id) : null
       if (secret) await this.saveSecret(keeper.id, secret)
       await this.moveCloudAccess(twin, keeper)
-      await this.platform.secrets.remove(twin.id)
-      setUsage(keeper.id, (u) => ({ ...u, spend: { ...s.usage[twin.id]?.spend, ...u.spend } }), emptyUsage())
-      removeAccount(twin.id)
-      store.set((st) => ({ secrets: { ...st.secrets, [twin.id]: false } }))
+      await this.platform.secrets.remove(id)
+      store.set((st) => ({ secrets: { ...st.secrets, [id]: false } }))
+      if (twin.deletedAt) continue
+      const kept = store.get().accounts.find((a) => a.id === keeper.id)!
+      upsertAccount({ ...kept, email: kept.email ?? twin.email, org: kept.org ?? twin.org, enabled: kept.enabled || twin.enabled })
+      setUsage(keeper.id, (u) => ({ ...u, spend: { ...s.usage[id]?.spend, ...u.spend } }), emptyUsage())
+      removeAccount(id)
     }
   }
 
@@ -525,16 +622,14 @@ export class Ensemble {
     const { local, codex } = this.platform
     const s = store.get()
     for (const a of s.accounts) {
-      if ((only && a.id !== only) || !a.enabled || a.deletedAt || !usableHere(a, s.secrets, s.deviceId)) continue
+      if ((only && a.id !== only) || !a.enabled || a.deletedAt || !usableHere(a, s)) continue
       if (a.kind === 'chatgpt' && codex) {
         const snapshot = await codex.limits(a.id).catch(() => undefined)
         if (snapshot) setUsage(a.id, (u) => applyUsageSnapshot(u, snapshot, Date.now()), emptyUsage())
-        else if (snapshot === null) setUsage(a.id, (u) => ({ ...u, error: 'login', checkedAt: Date.now() }), emptyUsage())
+        else if (snapshot === null) store.set((st) => ({ chatgpt: st.chatgpt.filter((id) => id !== a.id) }))
       }
       if (a.kind !== 'subscription' || !local || s.localStatus?.state !== 'ready') continue
-      const secret = a.existingLogin ? null : await this.platform.secrets.get(a.id)
-      if (!a.existingLogin && !secret) continue
-      const snapshot = await local.probe('subscription', secret).catch(() => null)
+      const snapshot = await local.probe('subscription', await this.platform.secrets.get(a.id), loginRef(a)).catch(() => null)
       if (snapshot) setUsage(a.id, (u) => applyUsageSnapshot(u, snapshot, Date.now()), emptyUsage())
     }
   }
@@ -550,10 +645,11 @@ export class Ensemble {
     const secret = value.trim()
     await this.platform.secrets.set(accountId, secret)
     store.set((s) => ({ secrets: { ...s.secrets, [accountId]: true } }))
-    setUsage(accountId, (u) => ({ ...u, error: null }), emptyUsage())
+    setUsage(accountId, accepted, emptyUsage())
     const print = await fingerprint(secret)
     const account = store.get().accounts.find((a) => a.id === accountId)
     if (account && account.fingerprint !== print) upsertAccount({ ...account, fingerprint: print })
+    this.runner?.wake()
   }
 
   async refreshConnectors(): Promise<void> {
@@ -599,7 +695,10 @@ export class Ensemble {
   async resetAll(): Promise<void> {
     this.stop()
     await this.platform.background?.(null).catch(() => undefined)
-    for (const key of Object.keys(store.get().secrets)) await this.platform.secrets.remove(key)
+    const { secrets, logins, chatgpt } = store.get()
+    for (const key of Object.keys(secrets)) await this.platform.secrets.remove(key)
+    for (const l of logins) if (l.source === 'ensemble') await this.platform.local?.logout(l).catch(() => undefined)
+    for (const id of chatgpt) await this.platform.codex?.forget(id).catch(() => undefined)
     await clearPersisted()
   }
 
