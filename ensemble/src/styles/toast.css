@@ -4,6 +4,7 @@
   bottom: calc(150px + env(safe-area-inset-bottom, 0px));
   translate: -50% 0;
   z-index: 70;
+  width: max-content;
   max-width: min(90vw, 460px);
   padding: 10px 16px;
   border-radius: 14px;

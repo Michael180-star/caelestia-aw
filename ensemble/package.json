@@ -2,7 +2,7 @@
   "name": "ensemble",
   "productName": "Ensemble",
   "desktopName": "ensemble.desktop",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Proaktiver Claude-Agent für Desktop und Android",
   "private": true,
   "type": "module",
