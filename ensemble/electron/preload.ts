@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { EVENTS, INVOKE, type DesktopApi, type EventChannel, type InvokeChannel } from './channels'
 
 const invoke = new Set<string>(INVOKE)
@@ -6,6 +6,7 @@ const events = new Set<string>(EVENTS)
 
 const api: DesktopApi = {
   platform: process.platform,
+  pathFor: (file: File) => webUtils.getPathForFile(file),
   invoke: (channel: InvokeChannel, ...args: unknown[]) =>
     invoke.has(channel)
       ? ipcRenderer.invoke(channel, ...args).catch((e: unknown) => {

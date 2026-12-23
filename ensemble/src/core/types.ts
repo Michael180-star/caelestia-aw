@@ -105,6 +105,13 @@ export interface Approval {
   state: 'pending' | 'allowed' | 'denied'
 }
 
+export interface Attachment {
+  id: string
+  name: string
+  type: string
+  size: number
+}
+
 type MessageKind = 'brief' | 'checkin' | 'task-update' | 'question' | 'limit' | 'approval' | 'error'
 
 export interface Message {
@@ -122,6 +129,7 @@ export interface Message {
   pending?: boolean
   accountId?: string
   voice?: boolean
+  files?: Attachment[]
   deletedAt?: number
 }
 
@@ -170,6 +178,7 @@ export interface Task {
   session?: { engine: Engine; sessionId: string; accountId: string; url?: string }
   startedAt?: number
   cancelledAt?: number
+  files?: Attachment[]
   deletedAt?: number
 }
 

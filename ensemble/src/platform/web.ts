@@ -1,3 +1,4 @@
+import { idbFiles } from './files'
 import type { Platform } from './types'
 import { browserVoice } from './voice/browser'
 
@@ -8,6 +9,7 @@ export function webPlatform(): Platform {
     kind: 'web',
     name: 'Browser',
     fetch: (input, init) => fetch(input, init),
+    files: idbFiles(),
     secrets: {
       get: async (key) => localStorage.getItem(PREFIX + key),
       set: async (key, value) => localStorage.setItem(PREFIX + key, value),

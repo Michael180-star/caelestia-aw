@@ -1,4 +1,4 @@
-import type { OutputKind, Routine, Schedule, Settings, TaskStatus, ToolCall, ToolSpec } from './types'
+import type { Attachment, OutputKind, Routine, Schedule, Settings, TaskStatus, ToolCall, ToolSpec } from './types'
 import { addOutput, appendMessage, createTask, patchSettings, patchTask, setMemoryDoc, upsertRoutine } from './actions'
 import { forget, remember, topicPath, TOPICS, type Topic } from './memory'
 import { ALL_DAYS, nextRun } from './schedule'
@@ -125,6 +125,7 @@ export interface ToolDeps {
   asked(question: string): void
   device: string
   origin: string
+  files?(goal: string): Attachment[]
   onTaskCreated?(id: string): void
 }
 
@@ -227,7 +228,8 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
   const s = store.get()
   switch (call.name) {
     case 'create_task': {
-      const task = createTask({ title: str(i.title) || 'Aufgabe', goal: str(i.goal) || str(i.title), threadId: call.threadId, status: i.start === false ? 'saved' : 'queued' })
+      const goal = str(i.goal) || str(i.title)
+      const task = createTask({ title: str(i.title) || 'Aufgabe', goal, threadId: call.threadId, files: deps.files?.(goal), status: i.start === false ? 'saved' : 'queued' })
       deps.onTaskCreated?.(task.id)
       if (i.start !== false) deps.startTask(task.id)
       return `Aufgabe ${task.id} angelegt${i.start === false ? ' und gespeichert' : ' und gestartet'}.`

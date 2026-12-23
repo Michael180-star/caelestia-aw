@@ -39,6 +39,8 @@ export interface GitHub {
   commit(sha: string): Promise<{ tree: string; parents: string[]; date: number }>
   tree(sha: string, recursive?: boolean): Promise<TreeEntry[]>
   blob(sha: string): Promise<string>
+  blobBytes(sha: string): Promise<Uint8Array>
+  createBlob(data: Uint8Array): Promise<string>
   file(path: string, ref: string): Promise<string | null>
   fileBytes(path: string, ref: string): Promise<Uint8Array | null>
   createTree(base: string | null, changes: TreeChange[]): Promise<string>
@@ -109,6 +111,12 @@ export function createGitHub(o: { repo: string; token: string; fetch: typeof fet
     return res
   }
 
+  async function rawBlob(sha: string): Promise<Response> {
+    const res = await raw(`/git/blobs/${sha}`)
+    if (!res) throw new GitHubError(404, `blob ${sha} missing`)
+    return res
+  }
+
   return {
     repo: o.repo,
     async repoInfo() {
@@ -140,10 +148,10 @@ export function createGitHub(o: { repo: string; token: string; fetch: typeof fet
       if (data.truncated) throw new GitHubError(413, 'tree truncated')
       return data.tree
     },
-    async blob(sha) {
-      const res = await raw(`/git/blobs/${sha}`)
-      if (!res) throw new GitHubError(404, `blob ${sha} missing`)
-      return res.text()
+    blob: async (sha) => (await rawBlob(sha)).text(),
+    blobBytes: async (sha) => new Uint8Array(await (await rawBlob(sha)).arrayBuffer()),
+    async createBlob(data) {
+      return (await json<{ sha: string }>('POST', '/git/blobs', { body: { content: toBase64(data), encoding: 'base64' } })).sha
     },
     async file(path, ref) {
       const res = await raw(`/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`)

@@ -1,9 +1,10 @@
 import type { BackgroundConfig, BackgroundReport, LoginRef, Platform } from '../platform/types'
 import { Runner, type RunnerText } from './runner'
 import { availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, loginRef, newAccount, pcOnline, renewals, routineSecret, sameLogin, usableHere } from './accounts'
-import { heartbeat, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
+import { heartbeat, openJob, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
-import type { Account, Job, NotifyKind, Output } from './types'
+import type { Account, NotifyKind, Output } from './types'
+import { Files, fileUse } from './files'
 import { fingerprint, uid } from './ids'
 import { accepted, addCloudStart, applyUsageSnapshot, emptyUsage } from './limits'
 import { importSections, renderForPrompt } from './memory'
@@ -45,7 +46,6 @@ export interface SetupResult {
   problem: SyncProblem | null
 }
 
-const open = (j: Job) => j.state === 'pending' || j.state === 'running' || j.state === 'waiting'
 const urgent = (key: string) => key.startsWith('/relay/')
 const identity = (l: LoginRef) => ({ email: l.email, org: l.org ?? undefined })
 const subscriptions = () => store.get().accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt)
@@ -67,6 +67,7 @@ export function repoName(input: string): string {
 }
 
 export class Ensemble {
+  readonly files: Files
   runner!: Runner
   hub!: CloudHub
   private repo: RepoSync | null = null
@@ -96,7 +97,9 @@ export class Ensemble {
   constructor(
     readonly platform: Platform,
     private text: AppText,
-  ) {}
+  ) {
+    this.files = new Files(platform.files, () => this.repo)
+  }
 
   async start(): Promise<void> {
     await loadPersisted()
@@ -145,6 +148,7 @@ export class Ensemble {
       notify: (kind, title, body, tag) => this.notify(kind, title, body, tag),
       text: this.text,
       memory: () => renderForPrompt(store.get().memory),
+      place: (text, engine) => this.files.place(text, engine),
       recheck: () => this.refreshLogins(),
       claim: (key, at) => this.claim(key, at),
       cloud: this.hub,
@@ -247,7 +251,12 @@ export class Ensemble {
     await this.runner.handOver().catch(() => 0)
     const s = store.get()
     heartbeat({ id: s.deviceId, name: this.platform.name, kind: this.platform.kind, seenAt: Date.now(), freeSubscription: false })
-    await this.repo?.push().catch(() => undefined)
+    if (this.repo) await this.push(this.repo).catch(() => undefined)
+  }
+
+  private async push(repo: RepoSync): Promise<void> {
+    await this.files.upload([...fileUse(store.get(), Date.now()).shared.values()])
+    await repo.push()
   }
 
   private remind(now: number) {
@@ -272,7 +281,7 @@ export class Ensemble {
 
   private syncDue(now: number): boolean {
     if (!this.repo || now < this.backoffUntil) return false
-    const busy = Object.values(store.get().jobs).some((j) => open(j) && (j.engine === 'cloud' || j.target === 'pc'))
+    const busy = Object.values(store.get().jobs).some((j) => openJob(j) && (j.engine === 'cloud' || j.target === 'pc'))
     if (now - this.pulledAt >= (busy ? BUSY_PULL_MS : PULL_MS)) return true
     return store.get().dirty.length > 0 && (this.pushSoon || now - this.pushedAt >= PUSH_MS)
   }
@@ -322,12 +331,17 @@ export class Ensemble {
       if (store.get().dirty.length && (this.pushSoon || now - this.pushedAt >= PUSH_MS)) {
         this.pushSoon = false
         await attempt(async () => {
-          await repo.push()
+          await this.push(repo)
           this.pushedAt = Date.now()
         })
       }
       await attempt(() => this.hub.collect())
-      if (this.expiredDay !== utcDay(now)) await attempt(async () => (await repo.expireClaims(now), (this.expiredDay = utcDay(now))))
+      if (this.expiredDay !== utcDay(now))
+        await attempt(async () => {
+          await repo.expireClaims(now)
+          await this.files.tidy(fileUse(store.get(), now), now)
+          this.expiredDay = utcDay(now)
+        })
     }
     if (repo !== this.repo) return
     if (failure) {
@@ -699,6 +713,7 @@ export class Ensemble {
     for (const key of Object.keys(secrets)) await this.platform.secrets.remove(key)
     for (const l of logins) if (l.source === 'ensemble') await this.platform.local?.logout(l).catch(() => undefined)
     for (const id of chatgpt) await this.platform.codex?.forget(id).catch(() => undefined)
+    await this.platform.files.remove(await this.platform.files.ids())
     await clearPersisted()
   }
 

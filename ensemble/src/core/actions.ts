@@ -14,6 +14,8 @@ function commit(update: (s: State) => Partial<State>, dirty: string[] = []): voi
 
 const now = () => Date.now()
 
+export const openJob = (j: Job) => j.state === 'pending' || j.state === 'running' || j.state === 'waiting'
+
 export function patchSettings(patch: Partial<Settings>): void {
   commit((s) => ({ settings: { ...s.settings, ...patch, updatedAt: now() } }), [paths.settings])
 }
@@ -66,7 +68,7 @@ export function patchMessage(id: string, patch: Partial<Message> | ((m: Message)
   commit((s) => ({ messages: { ...s.messages, [id]: next } }), [paths.messages(next.threadId, next.createdAt)])
 }
 
-export function createTask(input: Pick<Task, 'title' | 'goal'> & Partial<Pick<Task, 'id' | 'status' | 'threadId' | 'routineId'>>): Task {
+export function createTask(input: Pick<Task, 'title' | 'goal'> & Partial<Pick<Task, 'id' | 'status' | 'threadId' | 'routineId' | 'files'>>): Task {
   const t = now()
   const task: Task = {
     id: input.id ?? uid('t'),
@@ -75,6 +77,7 @@ export function createTask(input: Pick<Task, 'title' | 'goal'> & Partial<Pick<Ta
     status: input.status ?? 'queued',
     threadId: input.threadId ?? MAIN_THREAD,
     routineId: input.routineId,
+    files: input.files?.length ? input.files : undefined,
     createdAt: t,
     updatedAt: t,
     costUsd: 0,

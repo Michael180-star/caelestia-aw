@@ -28,6 +28,13 @@ export function desktopPlatform(api: DesktopApi): Platform {
     kind: 'desktop',
     name: NAMES[api.platform] ?? 'PC',
     fetch: proxyFetch,
+    files: {
+      put: (id, name, data) => invoke('files:put', id, name, data),
+      get: (id, name) => invoke<Uint8Array | null>('files:get', id, name),
+      path: (id, name) => invoke<string | null>('files:path', id, name),
+      ids: () => invoke<string[]>('files:ids'),
+      remove: (ids) => invoke('files:remove', ids),
+    },
     secrets: {
       get: (key) => invoke<string | null>('secrets:get', key),
       set: (key, value) => invoke('secrets:set', key, value),
@@ -81,6 +88,7 @@ export function desktopPlatform(api: DesktopApi): Platform {
       browser: () => invoke<BrowserStatus>('pc:browser'),
       installBrowser: () => invoke<BrowserStatus>('pc:browser-install'),
       pickFolder: () => invoke<string | null>('pc:pick-folder'),
+      pathFor: (file) => api.pathFor(file),
       openPath: (path) => invoke('pc:open-path', path),
       claudeMemory: () => invoke<string>('pc:claude-memory'),
       claudeConnectors: () => invoke<Connector[]>('pc:claude-connectors'),

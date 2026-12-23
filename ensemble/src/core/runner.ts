@@ -1,4 +1,4 @@
-import type { Account, AccountUsage, Activity, Device, Distribution, Effort, Engine, Job, JobState, Message, NotifyKind, PermissionLevel, RunEvent, Task, ToolCall, WorkWhere } from './types'
+import type { Account, AccountUsage, Activity, Attachment, Device, Distribution, Effort, Engine, Job, JobState, Message, NotifyKind, PermissionLevel, RunEvent, Task, ToolCall, WorkWhere } from './types'
 import type { CloudJob, RunInfo, RunResult, RunStep, RunTool } from './cloud/protocol'
 import { fileKind } from './cloud/protocol'
 import { HAND_OVER } from './activity'
@@ -22,6 +22,7 @@ import {
 } from './actions'
 import { store } from './store'
 import { uid } from './ids'
+import { filesIn, withFiles } from './attachments'
 import { currentModel } from './defaults'
 import { briefPrompt, checkinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
 import { firstParagraph, parseReply } from './brief'
@@ -84,6 +85,7 @@ export interface RunnerDeps {
   notify(kind: NotifyKind, title: string, body: string, tag?: string): void
   text(key: RunnerText, vars?: Record<string, string>): string
   memory(): string
+  place?(text: string, engine: Engine): Promise<string>
   recheck?(accountId: string): Promise<void>
   claim?(key: string, at: number): Promise<boolean>
   cloud?: CloudView
@@ -169,6 +171,7 @@ interface Running {
   refs: string[]
   answered: Set<string>
   stopped: boolean
+  placing: boolean
 }
 
 export class Runner {
@@ -186,9 +189,10 @@ export class Runner {
     return this.running.has(jobId)
   }
 
-  send(threadId: string, text: string, voice = false): string {
+  send(threadId: string, said: string, voice = false, files: Attachment[] = []): string {
     const now = this.now()
-    appendMessage({ threadId, role: 'user', text, createdAt: now, voice: voice || undefined })
+    const text = withFiles(said, files)
+    appendMessage({ threadId, role: 'user', text: said, files: files.length ? files : undefined, createdAt: now, voice: voice || undefined })
     const active = Object.values(store.get().jobs).find((j) => j.threadId === threadId && j.kind === 'chat' && OPEN.has(j.state) && this.ownsJob(j))
     if (active && !this.inCloud(active.id)) {
       if (!voice || active.voice) this.addNote(active, text)
@@ -207,17 +211,20 @@ export class Runner {
 
   private addNote(job: Job, text: string): void {
     const entry = this.running.get(job.id)
-    if (entry?.run) {
+    if (entry?.run && !entry.placing && !filesIn(text).length) {
       entry.steered.push(text)
       return entry.run.steer(text)
     }
     const notes = store.get().jobs[job.id]?.notes
     patchJob(job.id, { notes: notes ? `${notes}\n\n${text}` : text })
+    if (entry?.run) void this.flushNotes(job.id)
   }
 
-  startTask(taskId: string, prompt?: string): void {
+  startTask(taskId: string, message = '', files: Attachment[] = []): void {
     const task = store.get().tasks[taskId]
     if (!task || task.deletedAt) return
+    const prompt = withFiles(message, files)
+    if (files.length) patchTask(taskId, { files: [...(task.files ?? []), ...files] })
     const active = this.jobForTask(taskId)
     if (active && OPEN.has(active.state)) {
       if (!prompt) return
@@ -226,7 +233,7 @@ export class Runner {
       return this.addNote(active, prompt)
     }
     patchTask(taskId, { status: 'queued', waitUntil: null, startedAt: this.now() })
-    this.enqueue({ kind: 'task', threadId: task.threadId, taskId, prompt: prompt ?? '' })
+    this.enqueue({ kind: 'task', threadId: task.threadId, taskId, prompt })
   }
 
   runRoutine(routineId: string): void {
@@ -327,16 +334,25 @@ export class Runner {
       entry.answered.add(m.approval.id)
       entry.run.approve(m.approval.id, m.approval.state === 'allowed')
     }
-    this.flushNotes(jobId)
+    void this.flushNotes(jobId)
   }
 
-  private flushNotes(jobId: string): void {
+  private place(text: string, engine: Engine): Promise<string> {
+    return this.deps.place?.(text, engine) ?? Promise.resolve(text)
+  }
+
+  private async flushNotes(jobId: string): Promise<void> {
     const entry = this.running.get(jobId)
     const notes = store.get().jobs[jobId]?.notes
-    if (!entry?.run || !entry.session || !notes) return
+    if (!entry?.run || !entry.session || entry.placing || !notes) return
+    entry.placing = true
+    const placed = await this.place(notes, entry.engine).catch(() => null)
+    entry.placing = false
+    if (placed === null || this.running.get(jobId) !== entry) return
     entry.steered.push(notes)
-    entry.run.steer(notes)
-    patchJob(jobId, { notes: undefined })
+    entry.run.steer(placed)
+    patchJob(jobId, { notes: unsent(store.get().jobs[jobId]?.notes, notes) })
+    return this.flushNotes(jobId)
   }
 
   private stranded(job: Job, now: number): boolean {
@@ -581,6 +597,7 @@ export class Runner {
       refs: [],
       answered: new Set(),
       stopped: false,
+      placing: false,
     }
     this.running.set(job.id, entry)
     const attach = this.reattach.delete(job.id) && own
@@ -588,6 +605,8 @@ export class Runner {
     if (job.taskId) patchTask(job.taskId, { status: 'running', waitUntil: null })
     try {
       const secret = engine === 'local' ? await this.deps.secret(account.id) : null
+      const placed = await this.place(prompt, engine)
+      if (this.running.get(job.id) !== entry) return
       entry.run = await adapter.start(
         {
           jobId: job.id,
@@ -595,7 +614,7 @@ export class Runner {
           title: this.title(job),
           account,
           secret,
-          prompt,
+          prompt: placed,
           resume,
           attach,
           checkpoint: own ? job.checkpoint : undefined,
@@ -640,6 +659,15 @@ export class Runner {
       .sort((a, b) => a.createdAt - b.createdAt)
   }
 
+  private filesFor(job: Pick<Job | CloudJob, 'kind' | 'threadId' | 'createdAt'> | undefined, goal: string): Attachment[] {
+    if (!job) return []
+    const messages = this.threadMessages(job.threadId)
+    const sent = messages.filter((m) => job.kind === 'chat' && m.role === 'user' && m.createdAt >= job.createdAt).flatMap((m) => m.files ?? [])
+    const known = [...messages, ...Object.values(store.get().tasks).filter((t) => t.threadId === job.threadId)].flatMap((x) => x.files ?? [])
+    const named = known.filter((f) => goal.includes(f.name) || goal.includes(f.id))
+    return [...new Map([...sent, ...named].map((f) => [f.id, f])).values()]
+  }
+
   private onTool(jobId: string, call: ToolCall): Promise<string> {
     const job = store.get().jobs[jobId]
     return handleTool(
@@ -650,6 +678,7 @@ export class Runner {
         asked: (question) => this.deps.notify('needs-you', this.deps.text('needsYou'), question),
         device: store.get().deviceId,
         origin: job?.origin ?? store.get().deviceId,
+        files: (goal) => this.filesFor(job, goal),
         onTaskCreated: (id) => this.attachTaskRef(jobId, id),
       },
     )
@@ -770,6 +799,7 @@ export class Runner {
     entry.session = sessionId
     const cloud = entry.engine === 'cloud' ? { run: sessionId, account: entry.account.id, url: url ?? (job.cloud?.run === sessionId ? job.cloud.url : undefined), redo: job.cloud?.redo } : job.cloud
     patchJob(job.id, { sessionId, notes: unsent(store.get().jobs[job.id]?.notes, entry.sent), cloud })
+    entry.sent = undefined
     if (job.kind === 'chat') {
       if (entry.engine === 'cloud') this.cloudBubble(job, entry.account.id)
       const prev = store.get().threads[job.threadId]?.sessions[entry.engine]
@@ -834,6 +864,15 @@ export class Runner {
     const job = store.get().jobs[jobId]
     const entry = this.release(jobId)
     if (!job || !entry) return
+    this.conclude(job, entry, text)
+    const late = unsent(job.notes, entry.sent)
+    if (!late) return
+    if (job.kind === 'chat') this.enqueue({ kind: 'chat', threadId: job.threadId, prompt: late, voice: job.voice })
+    else if (job.taskId && !this.abandoned(job)) this.startTask(job.taskId, late)
+  }
+
+  private conclude(job: Job, entry: Running, text: string): void {
+    const jobId = job.id
     const now = this.now()
     if (job.phase === 'verifying' && job.taskId) this.endCheck(job.taskId, jobId, true)
     this.settle(job, 'done')
@@ -926,6 +965,7 @@ export class Runner {
         asked: (question) => this.deps.notify('needs-you', this.deps.text('needsYou'), question),
         device: store.get().deviceId,
         origin: job.origin,
+        files: (goal) => this.filesFor(job, goal),
         onTaskCreated: job.kind === 'chat' ? (id) => patchMessage(this.cloudBubble(job).id, (m) => ({ taskRefs: [...(m.taskRefs ?? []), id] })) : undefined,
       },
     )

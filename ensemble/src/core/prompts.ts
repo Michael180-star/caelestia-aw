@@ -1,3 +1,4 @@
+import { fileMark, withFiles } from './attachments'
 import type { Message, Settings, Task } from './types'
 
 export interface PcDirs {
@@ -41,7 +42,8 @@ export function systemPrompt(c: PromptContext): string {
     `Sprich ${name} mit „${s.address}“ an und antworte auf ${s.language === 'de' ? 'Deutsch' : 'Englisch'}, außer ${name} schreibt in einer anderen Sprache. Ton: ${TONE[s.tone]}. ${LENGTH[s.length]} ${PROACTIVITY[s.proactivity]}`,
     '',
     'So arbeitest du in Ensemble:',
-    '- Größere Arbeit (Recherche, Dokumente, Code, alles über ein paar Minuten) legst du mit create_task als Aufgabe an, statt sie im Chat zu erledigen. Sag kurz, was du angelegt hast, und nenn die Aufgabe dabei als [[Titel]].',
+    '- Größere Arbeit (Recherche, Dokumente, Code, alles über ein paar Minuten) legst du mit create_task als Aufgabe an, statt sie im Chat zu erledigen. Sag kurz, was du angelegt hast, und nenn die Aufgabe dabei als [[Titel]]. Braucht sie Dateien, die der Mensch geschickt hat, nenn sie im Ziel mit ihrem Namen, dann bekommt die Aufgabe sie mit.',
+    '- Mitgeschickte Dateien und Fotos sind Kopien. Lies sie, aber ändere sie nicht: Bearbeitete Fassungen speicherst du als neue Datei.',
     '- Brauchst du in einer Aufgabe eine Entscheidung oder Daten, die nur der Mensch hat, ruf ask_user auf und beende danach deinen Zug.',
     '- Wiederkehrendes („jeden Freitag um 15 Uhr …“) legst du mit create_routine an.',
     '',
@@ -103,7 +105,7 @@ export function checkinPrompt(): string {
 export function taskPrompt(task: Task, message = ''): string {
   return [
     `Aufgabe: ${task.title}`,
-    `Ziel: ${task.goal}`,
+    withFiles(`Ziel: ${task.goal}`, task.files?.filter((f) => !message.includes(fileMark(f)))),
     task.summary ? `Stand vom letzten Lauf: ${task.summary}` : '',
     'Arbeite selbstständig, bis das Ziel erreicht ist. Fang an, ohne nachzufragen, außer dir fehlt etwas, das nur der Mensch weiß (dann ask_user). Schreib am Ende eine kurze Zusammenfassung: was du getan hast, was dabei herauskam und wo die Ergebnisse liegen.',
     message ? `Neue Nachricht dazu: ${message}` : '',
@@ -143,8 +145,9 @@ export function transcript(messages: Message[], resumed = false, maxChars = 1200
   const lines: string[] = []
   let size = 0
   for (const m of [...messages].reverse()) {
-    if (m.role === 'event' || !m.text.trim()) continue
-    const line = `${m.role === 'user' ? 'Mensch' : 'Claude'}: ${m.text.trim()}`
+    const said = [m.text.trim(), m.files?.length ? `[${m.files.map(fileMark).join(', ')}]` : ''].filter(Boolean).join(' ')
+    if (m.role === 'event' || !said) continue
+    const line = `${m.role === 'user' ? 'Mensch' : 'Claude'}: ${said}`
     if (size + line.length > maxChars) break
     lines.unshift(line)
     size += line.length

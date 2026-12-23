@@ -7,7 +7,7 @@ import { appendMessage, createTask, patchMessage, patchSettings, patchTask, upse
 import { mainThread } from './defaults'
 import { continuePrompt, handOverPrompt, verifyPrompt, voicePrompt } from './prompts'
 import type { CloudJob, RunResult } from './cloud/protocol'
-import type { Device, RunEvent, Routine, WorkWhere } from './types'
+import type { Device, RunEvent, Routine, ToolCall, WorkWhere } from './types'
 
 const HOUR = 3_600_000
 let clock = new Date('2026-12-11T10:00:00').getTime()
@@ -15,6 +15,7 @@ let clock = new Date('2026-12-11T10:00:00').getTime()
 class FakeEngine implements EngineAdapter {
   starts: EngineStart[] = []
   emits: ((e: RunEvent) => void)[] = []
+  tools: ((call: ToolCall) => Promise<string>)[] = []
   steered: string[] = []
   approvals: [string, boolean][] = []
   gone = new Set<string>()
@@ -23,8 +24,9 @@ class FakeEngine implements EngineAdapter {
   available() {
     return this.ready
   }
-  async start(req: EngineStart, emit: (e: RunEvent) => void) {
+  async start(req: EngineStart, emit: (e: RunEvent) => void, onTool: (call: ToolCall) => Promise<string>) {
     this.starts.push(req)
+    this.tools.push(onTool)
     if (req.resume && this.gone.has(req.resume)) throw new SessionGone()
     this.emits.push(emit)
     return { steer: (t: string) => this.steered.push(t), stop: () => this.stopped++, approve: (id: string, allow: boolean) => this.approvals.push([id, allow]) }
@@ -141,6 +143,215 @@ describe('ChatGPT as executor', () => {
     await flush()
     local.emit({ type: 'usage', account: 'gpt', snapshot: { five_hour: { utilization: 42, resets_at: new Date(clock + HOUR).toISOString() } } })
     expect(store.get().usage.gpt.fiveHour).toEqual({ utilization: 42, resetsAt: clock + HOUR })
+  })
+})
+
+describe('files', () => {
+  const photo = { id: 'f1', name: 'Foto.jpg', type: 'image/jpeg', size: 3 }
+  const plan = { id: 'f2', name: 'Plan.pdf', type: 'application/pdf', size: 4 }
+  const HEAD = 'Angehängte Dateien (mit Read öffnen, auch Bilder und PDFs):'
+  const place = async (text: string, engine: string) => text.replace(/<uploads\/([^>]+)>/g, `${engine}:$1`)
+  const jobs = () => Object.values(store.get().jobs)
+
+  beforeEach(() => upsertThread(mainThread(clock, 'Ensemble')))
+
+  function slow() {
+    const gates: { open: () => void; fail: (e: Error) => void }[] = []
+    const fetching = (text: string, engine: string) =>
+      new Promise<string>((resolve, reject) => gates.push({ open: () => void place(text, engine).then(resolve), fail: reject }))
+    return { gates, place: (text: string, engine: string) => (text.includes('<uploads/') ? fetching(text, engine) : place(text, engine)) }
+  }
+
+  async function chatting(over: Partial<RunnerDeps>) {
+    const all = setup(over)
+    all.runner.send('main', 'Hallo')
+    await flush()
+    all.local.emit({ type: 'session', sessionId: 's' })
+    return all
+  }
+
+  it('a photo sent in the chat shows in the message and reaches Claude where the run can open it', async () => {
+    const { runner, local } = setup({ place })
+    runner.send('main', '', false, [photo])
+    await flush()
+    expect(Object.values(store.get().messages)).toMatchObject([{ role: 'user', text: '', files: [photo] }])
+    expect(local.starts[0].prompt).toBe(`${HEAD}\n- local:f1/Foto.jpg`)
+    expect(jobs()[0].prompt).toContain('<uploads/f1/Foto.jpg>')
+  })
+
+  it('a file sent into a running chat is fetched first, and what comes after it stays after it', async () => {
+    const { gates, place } = slow()
+    const { runner, local } = await chatting({ place })
+    runner.send('main', 'Schau', false, [photo])
+    runner.send('main', 'Und beeil dich')
+    await flush()
+    expect(local.steered).toEqual([])
+    gates[0].open()
+    await flush()
+    expect(local.steered).toEqual([`Schau\n\n${HEAD}\n- local:f1/Foto.jpg`, 'Und beeil dich'])
+    expect(jobs()[0].notes).toBeUndefined()
+    runner.send('main', 'Danke')
+    expect(local.steered[2]).toBe('Danke')
+  })
+
+  it('a file still on its way when the answer is done starts a new turn with it', async () => {
+    const { gates, place } = slow()
+    const { runner, local } = await chatting({ place })
+    runner.send('main', 'Schau', false, [photo])
+    await flush()
+    local.emit({ type: 'done', text: 'Hallo!' })
+    await flush()
+    gates[0].open()
+    gates[1].open()
+    await flush()
+    expect(local.steered).toEqual([])
+    expect(local.starts).toHaveLength(2)
+    expect(local.starts[1]).toMatchObject({ resume: 's', prompt: `Schau\n\n${HEAD}\n- local:f1/Foto.jpg` })
+    expect(jobs().filter((j) => j.state === 'running')).toHaveLength(1)
+  })
+
+  it('a file still on its way when a limit hits is sent once, on resume', async () => {
+    const { gates, place } = slow()
+    const { runner, local } = await chatting({ place })
+    runner.send('main', 'Schau', false, [photo])
+    await flush()
+    local.emit({ type: 'limit-hit', resetsAt: clock + HOUR })
+    await flush()
+    for (const gate of gates) gate.open()
+    await flush()
+    expect(local.steered).toEqual([])
+    expect(local.starts[1].prompt).toBe(`${continuePrompt()}\n\nSchau\n\n${HEAD}\n- local:f1/Foto.jpg`)
+  })
+
+  it('a file that cannot be fetched right now is tried again', async () => {
+    const { gates, place } = slow()
+    const { runner, local } = await chatting({ place })
+    runner.send('main', 'Schau', false, [photo])
+    await flush()
+    gates[0].fail(new Error('offline'))
+    await flush()
+    expect(local.steered).toEqual([])
+    runner.tick()
+    await flush()
+    gates[1].open()
+    await flush()
+    expect(local.steered).toEqual([`Schau\n\n${HEAD}\n- local:f1/Foto.jpg`])
+  })
+
+  it('a run whose files cannot be fetched waits and starts again later', async () => {
+    let online = false
+    const { runner, local } = setup({ place: async (text, engine) => (online ? place(text, engine) : Promise.reject(new Error('offline'))) })
+    runner.send('main', 'Schau', false, [photo])
+    await flush()
+    expect(local.starts).toHaveLength(0)
+    expect(jobs()[0]).toMatchObject({ state: 'waiting' })
+    online = true
+    clock += 60_000
+    runner.tick()
+    await flush()
+    expect(local.starts[0].prompt).toContain('local:f1/Foto.jpg')
+  })
+
+  it('files given with a task are listed for Claude, later ones join the task', async () => {
+    const { runner, local } = setup({ place })
+    const task = createTask({ title: 'Angebot', goal: 'Prüfen', files: [photo] })
+    runner.startTask(task.id)
+    await flush()
+    expect(local.starts[0].prompt).toContain(`Ziel: Prüfen\n\n${HEAD}\n- local:f1/Foto.jpg`)
+    local.emit({ type: 'session', sessionId: 's' })
+    runner.startTask(task.id, 'Und das hier', [plan])
+    await flush()
+    expect(store.get().tasks[task.id].files).toEqual([photo, plan])
+    expect(local.steered).toEqual([`Und das hier\n\n${HEAD}\n- local:f2/Plan.pdf`])
+  })
+
+  it('a finished task restarted with a new file names each file once', async () => {
+    const { runner, local } = setup({ place })
+    const task = createTask({ title: 'Angebot', goal: 'Prüfen', status: 'done', files: [photo] })
+    runner.startTask(task.id, 'Nimm die neue Fassung', [plan])
+    await flush()
+    const { prompt } = local.starts[0]
+    expect(prompt).toContain(`Ziel: Prüfen\n\n${HEAD}\n- local:f1/Foto.jpg\n\n`)
+    expect(prompt.endsWith(`Neue Nachricht dazu: Nimm die neue Fassung\n\n${HEAD}\n- local:f2/Plan.pdf`)).toBe(true)
+    expect(prompt.match(/Plan\.pdf/g)).toHaveLength(1)
+  })
+
+  it('a file sent while a task goes into its check goes along with the check', async () => {
+    const { gates, place } = slow()
+    const { runner, local } = setup({ place })
+    const task = createTask({ title: 'Angebot', goal: 'Prüfen' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 's' })
+    runner.startTask(task.id, 'Schau', [photo])
+    await flush()
+    local.emit({ type: 'done', text: 'Fertig.' })
+    await flush()
+    for (const gate of gates) gate.open()
+    await flush()
+    expect(local.steered).toEqual([])
+    expect(local.starts[1]).toMatchObject({ resume: 's' })
+    expect(local.starts[1].prompt).toBe(`${verifyPrompt()}\n\nSchau\n\n${HEAD}\n- local:f1/Foto.jpg`)
+  })
+
+  it('a new session learns which files came with the messages before', async () => {
+    const { runner, local } = setup({ place })
+    appendMessage({ threadId: 'main', role: 'user', text: 'Mein Garten', files: [photo], createdAt: clock - HOUR })
+    appendMessage({ threadId: 'main', role: 'user', text: '', files: [plan], createdAt: clock - HOUR + 1 })
+    runner.send('main', 'Was wächst da?')
+    await flush()
+    expect(local.starts[0].prompt).toContain('Mensch: Mein Garten [local:f1/Foto.jpg]\nMensch: [local:f2/Plan.pdf]')
+  })
+
+  it('a task Claude creates from the chat takes the files of that message along, and others it names', async () => {
+    const { runner, local } = setup({ place })
+    const old = { id: 'f3', name: 'Skizze.png', type: 'image/png', size: 5 }
+    appendMessage({ threadId: 'main', role: 'user', text: 'Skizze', files: [old, { ...old, id: 'f4', name: 'Anderes.png' }], createdAt: clock - HOUR })
+    runner.send('main', 'Mach daraus eine Aufgabe', false, [photo])
+    await flush()
+    clock += 1000
+    await local.tools[0]({ name: 'create_task', input: { title: 'Garten', goal: 'Plan nach Skizze.png zeichnen', start: false }, threadId: 'main' })
+    expect(Object.values(store.get().tasks)[0].files).toEqual([photo, old])
+  })
+
+  it('a task from a message without files gets none', async () => {
+    const { runner, local } = setup({ place })
+    appendMessage({ threadId: 'main', role: 'user', text: 'Skizze', files: [photo], createdAt: clock - HOUR })
+    runner.send('main', 'Und kauf Milch ein')
+    await flush()
+    await local.tools[0]({ name: 'create_task', input: { title: 'Milch', goal: 'Einkaufsliste', start: false }, threadId: 'main' })
+    expect(Object.values(store.get().tasks)[0].files).toBeUndefined()
+  })
+
+  it('a run cancelled while its files are on the way never starts', async () => {
+    const { gates, place } = slow()
+    const { runner, local } = setup({ place })
+    const task = createTask({ title: 'Angebot', goal: 'Prüfen', files: [photo] })
+    runner.startTask(task.id)
+    await flush()
+    runner.cancel(task.id)
+    gates[0].open()
+    await flush()
+    expect(local.starts).toHaveLength(0)
+    expect(store.get().tasks[task.id].status).toBe('cancelled')
+  })
+
+  it('a note is never cut because it starts like the one before', async () => {
+    store.set({ usage: { pro: usage({ blockedUntil: clock + HOUR }), max: usage({ blockedUntil: clock + HOUR }) } })
+    const { gates, place } = slow()
+    const { runner, local } = setup({ place })
+    runner.send('main', 'Hallo')
+    await flush()
+    runner.send('main', 'Schau')
+    clock += 2 * HOUR
+    runner.tick()
+    await flush()
+    local.emit({ type: 'session', sessionId: 's' })
+    runner.send('main', 'Schau mal', false, [photo])
+    local.emit({ type: 'session', sessionId: 's' })
+    gates[0].open()
+    await flush()
+    expect(local.steered).toEqual([`Schau mal\n\n${HEAD}\n- local:f1/Foto.jpg`])
   })
 })
 

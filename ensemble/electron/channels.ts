@@ -11,6 +11,11 @@ export const INVOKE = [
   'app:quit-ready',
   'setup:take',
   'setup:done',
+  'files:put',
+  'files:get',
+  'files:path',
+  'files:ids',
+  'files:remove',
   'pc:output-dir',
   'pc:plugins-dir',
   'pc:own-plugins',
@@ -58,6 +63,7 @@ export type EventChannel = (typeof EVENTS)[number]
 
 export interface DesktopApi {
   platform: string
+  pathFor(file: File): string
   invoke(channel: InvokeChannel, ...args: unknown[]): Promise<unknown>
   on(channel: EventChannel, cb: (...args: never[]) => void): () => void
 }

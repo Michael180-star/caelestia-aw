@@ -88,6 +88,7 @@ interface PcBridge {
   browser(): Promise<BrowserStatus>
   installBrowser(): Promise<BrowserStatus>
   pickFolder(): Promise<string | null>
+  pathFor(file: File): string
   openPath(path: string): Promise<void>
   claudeMemory(): Promise<string>
   claudeConnectors(): Promise<Connector[]>
@@ -193,10 +194,19 @@ export interface VoiceBridge {
   onStatus?(cb: (s: VoiceStatus) => void): () => void
 }
 
+export interface FileStore {
+  put(id: string, name: string, data: Uint8Array): Promise<void>
+  get(id: string, name: string): Promise<Uint8Array | null>
+  ids(): Promise<string[]>
+  remove(ids: string[]): Promise<void>
+  path?(id: string, name: string): Promise<string | null>
+}
+
 export interface Platform {
   kind: Device['kind']
   name: string
   fetch: typeof fetch
+  files: FileStore
   secrets: {
     get(key: string): Promise<string | null>
     set(key: string, value: string): Promise<void>

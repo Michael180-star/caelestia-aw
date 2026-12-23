@@ -9,6 +9,7 @@ import { FakeGitHub } from './github/fake'
 import { RepoRefused } from './github/setup'
 import { readPairing } from './pairing'
 import { readSetupFile, type SetupFile } from './setupFile'
+import { idbFiles } from '../platform/files'
 import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, LocalBridge, LocalRunRequest, LoginRef, Platform } from '../platform/types'
 import type { Routine, Task, UsageSnapshot } from './types'
 import { account, login, spend, usage } from './testkit'
@@ -48,6 +49,7 @@ function platform(h: Harness = {}): Platform {
     kind: 'desktop',
     name: 'PC',
     fetch: route,
+    files: idbFiles(filesDb),
     secrets: { get: async (k) => secrets[k] ?? null, set: async (k, v) => void (secrets[k] = v), remove: async (k) => void delete secrets[k] },
     notify: async () => undefined,
     openExternal: async () => undefined,
@@ -99,12 +101,14 @@ function linked(fake: FakeGitHub, secrets: Record<string, string> = {}): Record<
   return { github: fake.token, ...secrets }
 }
 
+const filesDb = createStore('ensemble-files', 'files')
 let app: Ensemble | null = null
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(now)
   await clear(createStore('ensemble', 'kv'))
+  await clear(filesDb)
   store.set({ ...initialState(), settings }, true)
 })
 
@@ -300,6 +304,69 @@ describe('app', () => {
     expect(routines.checkin.enabled).toBe(false)
     expect(routines.own.runOn).toBe('cloud')
     expect(migrations).toEqual(['repo-routines'])
+  })
+})
+
+describe('files and photos', () => {
+  const photo = new Uint8Array([255, 216, 0, 1])
+  const messages = (fake: FakeGitHub) => Object.entries(fake.files()).filter(([path, body]) => path.startsWith('state/messages/') && body.includes('Schau'))
+
+  async function sent(fake: FakeGitHub, over: Harness = {}) {
+    app = new Ensemble(platform({ fake, secrets: linked(fake), ...over }), text)
+    await app.start()
+    await app.sync()
+    vi.setSystemTime(now + 60_000)
+    const file = await app.files.add('Foto.jpg', 'image/jpeg', photo)
+    app.runner.send('main', 'Schau', false, [file])
+    return file
+  }
+
+  it('a photo is in the repo before the message that shows it', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const file = await sent(fake)
+    await app!.sync()
+    expect(fake.history().slice(0, 2)).toEqual(['ensemble: sync', 'ensemble: files'])
+    expect(fake.bytes(`uploads/${file.id}/Foto.jpg`)).toEqual(photo)
+    expect(messages(fake)[0][1]).toContain(file.id)
+  })
+
+  it('a message waits for its photo when the upload fails, and both follow later', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const file = await sent(fake)
+    fake.failures.push({ method: 'POST', path: /\/git\/blobs$/, status: 502, times: 1 })
+    await app!.sync()
+    expect(store.get().syncStatus).toBe('error')
+    expect(messages(fake)).toEqual([])
+    vi.setSystemTime(now + 120_000)
+    await app!.sync()
+    expect(fake.bytes(`uploads/${file.id}/Foto.jpg`)).toEqual(photo)
+    expect(messages(fake)).toHaveLength(1)
+  })
+
+  it('quitting the PC sends the photo along as well', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    let quit: (() => Promise<void>) | null = null
+    const file = await sent(fake, { onQuit: (cb) => (quit = cb) })
+    await quit!()
+    expect(fake.bytes(`uploads/${file.id}/Foto.jpg`)).toEqual(photo)
+    expect(messages(fake)).toHaveLength(1)
+  })
+
+  it('once a day the repo loses files nobody needs any more', async () => {
+    const id = `f${(now - 60 * 24 * HOUR).toString(36)}0123456789`
+    const fake = new FakeGitHub({ 'README.md': 'Daten', [`uploads/${id}/alt.jpg`]: 'alt' })
+    app = new Ensemble(platform({ fake, secrets: linked(fake) }), text)
+    await app.start()
+    await app.sync()
+    expect(fake.bytes(`uploads/${id}/alt.jpg`)).toBeNull()
+  })
+
+  it('a reset leaves no file behind on the device', async () => {
+    app = new Ensemble(platform(), text)
+    await app.start()
+    await app.files.add('Foto.jpg', 'image/jpeg', photo)
+    await app.resetAll()
+    expect(await idbFiles(filesDb).ids()).toEqual([])
   })
 })
 

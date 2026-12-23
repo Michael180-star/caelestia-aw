@@ -133,6 +133,7 @@ export class LocalRuns {
     private emit: (runId: string, e: RunEvent) => void,
     private callTool: (runId: string, call: Omit<ToolCall, 'threadId'>) => Promise<string>,
     private outputDir: () => Promise<string>,
+    private filesDir: () => Promise<string>,
     private logins: Logins,
     private codex: CodexHost | null = null,
   ) {}
@@ -174,7 +175,7 @@ export class LocalRuns {
     const options: Options = {
       pathToClaudeCodeExecutable: executable,
       cwd,
-      additionalDirectories: [...(req.folders.length ? [...more, out] : []), ...(browser ? [browserOutput()] : [])],
+      additionalDirectories: [...(req.folders.length ? [...more, out] : []), await this.filesDir(), ...(browser ? [browserOutput()] : [])],
       env: { ...claudeEnv(), ...access.env },
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code', append: [req.system, found && !found.ready ? NO_BROWSER : '', exec ? PLANNER : ''].filter(Boolean).join('\n\n') },

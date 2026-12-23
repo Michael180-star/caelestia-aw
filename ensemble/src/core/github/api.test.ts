@@ -54,6 +54,19 @@ describe('github client', () => {
     expect(await gh.file('memory/nope.md', 'main')).toBeNull()
   })
 
+  it('stores binary files as blobs, commits them by sha and reads them back unchanged', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'hi' })
+    const gh = client(fake)
+    const photo = new Uint8Array([0xff, 0xd8, 0, 255, 10, 13, 128])
+    const sha = await gh.createBlob(photo)
+    const head = fake.head()!
+    const next = await gh.createCommit('ensemble: files', await gh.createTree((await gh.commit(head)).tree, [{ path: 'uploads/f1/Foto 1.jpg', sha }]), [head])
+    expect(await gh.updateRef('main', next)).toBe(true)
+    expect(fake.bytes('uploads/f1/Foto 1.jpg')).toEqual(photo)
+    expect(await gh.blobBytes(sha)).toEqual(photo)
+    await expect(gh.blobBytes('0'.repeat(40))).rejects.toMatchObject({ status: 404 })
+  })
+
   it('creates a file only once', async () => {
     const fake = new FakeGitHub({ 'README.md': 'hi' })
     const gh = client(fake)

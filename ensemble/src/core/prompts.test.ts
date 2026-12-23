@@ -18,6 +18,14 @@ describe('system prompt', () => {
     for (const tool of ['remember', 'forget', 'update_settings']) expect(cloud).toContain(tool)
   })
 
+  it('says how files get into a new task', () => {
+    for (const where of ['pc', 'cloud'] as const) expect(prompt(where)).toContain('nenn sie im Ziel mit ihrem Namen')
+  })
+
+  it('protects the files a person sent along', () => {
+    for (const where of ['pc', 'cloud'] as const) expect(prompt(where)).toContain('sind Kopien. Lies sie, aber ändere sie nicht')
+  })
+
   it('follows the screen, browser and terminal switches', () => {
     const off = prompt('pc', { screen: false, browser: false, terminal: false })
     expect(off).not.toContain('see_screen')

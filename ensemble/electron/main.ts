@@ -8,6 +8,7 @@ import type { LocalRunRequest, LoginRef, SetupRequest, VoiceWant } from '../src/
 import type { EventChannel, InvokeChannel } from './channels'
 import { CodexHost } from './codex/host'
 import { CodexPackage, codexTarget } from './codex/package'
+import { diskFiles } from './files'
 import { abortFetch, proxyFetch, type ProxyRequest } from './http'
 import { passwordStore } from './keyring'
 import { findBrowser, installBrowser } from './local/browser'
@@ -178,7 +179,9 @@ const logins = new Logins({
   progress: (p) => send('local:login-progress', p),
 })
 
-const runs = new LocalRuns((runId: string, e: RunEvent) => send('local:event', runId, e), callTool, outputDir, logins, codex)
+const files = diskFiles(join(app.getPath('userData'), 'files'))
+
+const runs = new LocalRuns((runId: string, e: RunEvent) => send('local:event', runId, e), callTool, outputDir, files.folder, logins, codex)
 
 const voice = new VoiceHost({
   dir: join(app.getPath('userData'), 'voice'),
@@ -207,6 +210,11 @@ function registerIpc() {
   handle('app:quit-ready', () => quitReady?.())
   handle('setup:take', () => setup)
   handle('setup:done', setupDone)
+  handle('files:put', files.put)
+  handle('files:get', files.get)
+  handle('files:path', files.path)
+  handle('files:ids', files.ids)
+  handle('files:remove', files.remove)
   handle('pc:output-dir', outputDir)
   handle('pc:plugins-dir', pluginsDir)
   handle('pc:own-plugins', ownPlugins)

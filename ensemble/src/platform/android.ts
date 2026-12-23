@@ -5,7 +5,8 @@ import { Directory, Filesystem } from '@capacitor/filesystem'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import type { BackgroundReport, Platform } from './types'
-import { requestParts, toResponse } from './http'
+import { idbFiles } from './files'
+import { directBlobs, requestParts, toResponse } from './http'
 import { notificationId } from '../core/ids'
 import { androidVoice } from './voice/android'
 
@@ -48,7 +49,8 @@ export function androidPlatform(): Platform {
   return {
     kind: 'android',
     name: 'Handy',
-    fetch: nativeFetch,
+    fetch: directBlobs((input, init) => fetch(input, init), nativeFetch),
+    files: idbFiles(),
     secrets: {
       get: (key) => SecureStoragePlugin.get({ key }).then((r) => r.value, () => null),
       set: async (key, value) => void (await SecureStoragePlugin.set({ key, value })),

@@ -124,6 +124,11 @@ export class FakeGitHub {
     return out
   }
 
+  bytes(path: string, branch = this.defaultBranch): Uint8Array | null {
+    const file = this.flatten(this.treeOf(branch)).get(path)
+    return file ? this.blobs.get(file.sha)! : null
+  }
+
   history(branch = this.defaultBranch): string[] {
     const out: string[] = []
     for (let sha = this.head(branch); sha; sha = this.commits.get(sha)!.parents[0] ?? null) out.push(this.commits.get(sha)!.message)
@@ -230,6 +235,7 @@ export class FakeGitHub {
       const bytes = this.blobs.get(file.sha)!
       return raw ? reply(200, bytes) : reply(200, { sha: file.sha, content: toBase64(bytes), encoding: 'base64' })
     }
+    if (method === 'POST' && path === '/git/blobs') return reply(201, { sha: this.putBlob(body!.encoding === 'base64' ? fromBase64(body!.content as string) : utf8(body!.content as string)) })
     if (method === 'POST' && path === '/git/trees') {
       const flat = this.flatten((body!.base_tree as string | undefined) ?? null)
       for (const e of body!.tree as { path: string; mode: string; type: string; sha?: string | null; content?: string }[]) {
