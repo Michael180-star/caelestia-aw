@@ -1,3 +1,5 @@
+import type { Settings } from '../types'
+
 const SUBJECTS: Record<string, string[]> = {
   math: ['m', 'am', 'mat', 'mathe', 'mathematik', 'math', 'maths', 'mathematics'],
   german: ['d', 'deu', 'deutsch', 'german'],
@@ -53,6 +55,18 @@ function subjectKey(title: string): string {
 export function sameSubject(a: string, b: string): boolean {
   const key = subjectKey(a)
   return key !== '' && key === subjectKey(b)
+}
+
+const WORK = /(?<!\p{L})(?:(?:nach)?lernen|üben|vorbereiten|vorbereitung|wiederholen|verbessern|verbesserung|berichtigen|korrigieren|unterschreiben|unterschrift|zurückgeben|ausdrucken|anmelden|study|studying|revise|revision|learn|practi[cs]e|prepare|review|correct|sign|print|register)(?!\p{L})/iu
+
+export function isTest(title: string, lang: Settings['language']): boolean {
+  if (WORK.test(title)) return false
+  return title.split(/[\s/–—-]+/).some((word) => {
+    const bare = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    if (CODE.test(bare)) return true
+    const noun = NOUN.exec(bare)
+    return !!noun && (lang === 'en' ? !noun[1] : !/^(?:at|pro|con|la|grea|über)$/i.test(noun[1]))
+  })
 }
 
 export const isBig = (text: string): boolean => /schularbeit|klassenarbeit|schulaufgabe|klausur|(?<!über)prüfung|matura|abitur|midterm|\bexams?\b/iu.test(text) || /\b(?:SA|KA)\b/.test(text)
