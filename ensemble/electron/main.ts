@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { readFile, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { RunEvent, ToolCall } from '../src/core/types'
-import type { LocalRunRequest, LoginRef, SetupRequest, VoiceWant } from '../src/platform/types'
+import { askSchool, loadCalendar } from '../src/platform/request'
+import type { LocalRunRequest, LoginRef, RawRequest, SetupRequest, VoiceWant } from '../src/platform/types'
 import type { EventChannel, InvokeChannel } from './channels'
 import { CodexHost } from './codex/host'
 import { CodexPackage, codexTarget } from './codex/package'
@@ -16,6 +17,7 @@ import { binary, claudeEnv, claudeHome, install, status, upgrade } from './local
 import { LocalRuns, probe } from './local/engine'
 import { Logins } from './local/logins'
 import { claudeConnectors, claudeMemory, openSafely, outputDir, ownPlugins, pluginsDir, saveFile, setAutostart, trashPlugin } from './pc'
+import { send as request } from './request'
 import { secrets } from './secrets'
 import { VoiceHost, type SpeakRequest } from './voice/host'
 
@@ -203,6 +205,8 @@ function registerIpc() {
   handle('secrets:remove', (key: string) => secrets.remove(key))
   handle('http:fetch', (id: string, req: ProxyRequest) => proxyFetch(id, req))
   handle('http:abort', (id: string) => abortFetch(id))
+  handle('net:untis', (req: RawRequest) => askSchool(request, req))
+  handle('net:calendar', (url: string) => loadCalendar(request, url))
   handle('app:notify', notify)
   handle('app:open-external', openExternal)
   handle('app:tray', (on: boolean, labels: { open: string; quit: string }) => setTray(on, labels))

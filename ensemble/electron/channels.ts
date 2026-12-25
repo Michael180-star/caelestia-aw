@@ -4,6 +4,8 @@ export const INVOKE = [
   'secrets:remove',
   'http:fetch',
   'http:abort',
+  'net:untis',
+  'net:calendar',
   'app:notify',
   'app:open-external',
   'app:tray',

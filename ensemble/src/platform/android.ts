@@ -1,4 +1,4 @@
-import { CapacitorHttp } from '@capacitor/core'
+import { CapacitorCookies, CapacitorHttp } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { BackgroundRunner } from '@capacitor/background-runner'
 import { Directory, Filesystem } from '@capacitor/filesystem'
@@ -7,6 +7,7 @@ import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import type { BackgroundReport, Platform } from './types'
 import { idbFiles } from './files'
 import { directBlobs, requestParts, toResponse } from './http'
+import { askSchool, fromNative, loadCalendar, type Transport } from './request'
 import { notificationId } from '../core/ids'
 import { androidVoice } from './voice/android'
 
@@ -38,6 +39,13 @@ const nativeFetch: typeof fetch = async (input, init) => {
   return toResponse(res.status, res.headers, body)
 }
 
+// Android hängt gemerkte Cookies selbst an, zusammen mit dem eigenen Cookie-Kopf stünden sie doppelt in der Anfrage.
+const send: Transport = async ({ url, method, headers, body }) => {
+  const { origin } = new URL(url)
+  await Promise.all(['/', '/WebUntis/'].map((path) => CapacitorCookies.clearCookies({ url: origin + path })))
+  return fromNative(await CapacitorHttp.request({ url, method, headers, data: body, responseType: 'text', disableRedirects: true, connectTimeout: 10_000, readTimeout: 20_000 }))
+}
+
 let untagged = 1
 
 async function mayNotify(): Promise<boolean> {
@@ -63,6 +71,8 @@ export function androidPlatform(): Platform {
       await LocalNotifications.schedule({ notifications: [{ id: n.tag ? notificationId(n.tag) : untagged++, title: n.title, body: n.body }] })
     },
     openExternal: async (url) => void window.open(url, '_blank'),
+    untis: (req) => askSchool(send, req),
+    calendar: (url) => loadCalendar(send, url),
     async scan(instructions) {
       const { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } = await import('@capacitor/barcode-scanner')
       const result = await CapacitorBarcodeScanner.scanBarcode({ hint: CapacitorBarcodeScannerTypeHint.QR_CODE, scanInstructions: instructions }).catch(() => null)

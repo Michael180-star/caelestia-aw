@@ -1,7 +1,7 @@
 import type { DesktopApi, InvokeChannel } from '../../electron/channels'
 import type { ProxyResponse } from '../../electron/http'
 import type { Connector, RunEvent, ToolCall, UsageSnapshot } from '../core/types'
-import type { BrowserStatus, ChatgptLogin, ClaudeLogin, CodexInstall, LocalStatus, LoginProgress, OwnPlugin, Platform, SetupRequest } from './types'
+import type { BrowserStatus, ChatgptLogin, ClaudeLogin, CodexInstall, LocalStatus, LoginProgress, OwnPlugin, Platform, RawResponse, SetupRequest } from './types'
 import { uid } from '../core/ids'
 import { requestParts, toResponse } from './http'
 import { desktopVoice } from './voice/desktop'
@@ -42,6 +42,8 @@ export function desktopPlatform(api: DesktopApi): Platform {
     },
     notify: (n) => invoke('app:notify', n),
     openExternal: (url) => invoke('app:open-external', url),
+    untis: (req) => invoke<RawResponse>('net:untis', req),
+    calendar: (url) => invoke<RawResponse>('net:calendar', url),
     saveFile: (name, data) => invoke<string>('pc:save-file', name, data),
     onResume: (cb) => api.on('app:resume', cb),
     onQuit: (cb) => void api.on('app:quit', () => void cb().catch(() => undefined).then(() => invoke('app:quit-ready'))),
