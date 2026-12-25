@@ -124,11 +124,14 @@ Beim allerersten Start fragt Ensemble danach noch nach Name und Morgen-Brief. Da
 ## 8. Prüfen und Handy (Mensch)
 
 1. In Ensemble unter Konten & Limits jedes Abo öffnen, auf „Anmelden“ tippen und im Browser bestätigen. Beim ersten Mal
-   lädt Ensemble dafür Claude Code (etwa 300 MB). Jeder PC und Laptop meldet sich einmal selbst an, auch beim selben Abo.
+   lädt Ensemble dafür Claude Code (etwa 300 MB).
 2. Unter Einstellungen → Einrichtung haben alle Punkte außer „Handy“ einen Haken.
 3. Pro Abo unter Konten & Limits → Abo → „In der Cloud arbeiten“ auf „Testen“ tippen. Nach ein bis zwei Minuten steht
    dort „Bereit · getestet“.
 4. Handy: Ensemble installieren, öffnen und „Mit PC verbinden“ → „Code scannen“ wählen. Am PC zeigt Einstellungen →
    Abgleich & Cloud → „Code fürs Handy anzeigen“ den Code.
-5. Nur mit ChatGPT-Abo: Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Ensemble lädt dafür
+5. Zweiter PC oder Laptop: Ensemble installieren und mit derselben E-Mail anmelden. Repo und Cloud-Zugänge kommen mit
+   dem Code vom ersten PC: dort „Code fürs Handy anzeigen“ → „Code kopieren“, hier Einstellungen → Abgleich & Cloud →
+   „Code vom anderen PC einfügen“.
+6. Nur mit ChatGPT-Abo: Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Ensemble lädt dafür
    einmal Codex von OpenAI und öffnet die Anmeldung im Browser. Danach führt ChatGPT aus, was Claude plant.

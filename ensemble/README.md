@@ -45,9 +45,11 @@ den Code vom PC. Abo-Anmeldungen bleiben am PC.
 - **Mit E-Mail:** Die Anmeldung macht das offizielle Claude Code in deinem Browser. Ensemble sieht weder Passwort noch
   Token.
 - **Jedes Gerät für sich:** PC und Laptop melden sich einzeln an, auch mit demselben Abo. In Ensemble ist es trotzdem
-  ein Konto, erkannt an der E-Mail.
+  ein Konto, erkannt an der E-Mail. Steht bei einem Konto „Nur auf … angemeldet“, läuft dort noch eine ältere Version:
+  Nach dem Update auf diesem Gerät wird daraus ein gemeinsames Konto.
 - **Getrennt vom Terminal:** Meldest du dich in Claude Code ab oder um, bleibt Ensemble angemeldet. Skills, Plugins,
-  Verbindungen und Sitzungen teilen sich beide weiterhin.
+  Sitzungen und Verbindungen teilen sich beide weiterhin, auch die aus deinem Claude-Konto. Ausnahme: MCP-Server, bei
+  denen du dich in Claude Code im Browser angemeldet hast. Diese Anmeldung gilt nur im Terminal.
 - **Nach etwa 30 Tagen** beendet Claude eine Anmeldung von sich aus. Ensemble erinnert dich fünf Tage vorher, neu
   anmelden dauert einen Klick.
 - **Kurze Störung:** Nimmt Claude die Anmeldung einmal nicht an, versucht es Ensemble nach 1, 5, 15 und 60 Minuten von

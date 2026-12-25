@@ -25,7 +25,8 @@ type Tone = 'ok' | 'wait' | 'bad' | 'off'
 function cloudStatus(t: Translate, account: Account, usage: AccountUsage | undefined, hasToken: boolean, test: Test | null, now: number, lang: 'de' | 'en'): { text: string; tone: Tone } {
   const cloud = account.cloud
   const tested = cloud?.testedAt
-  if (!cloud || !hasToken) return { text: t('cloud.statusOff'), tone: 'off' }
+  if (!cloud) return { text: t('cloud.statusOff'), tone: 'off' }
+  if (!hasToken) return { text: t('cloud.statusNoToken'), tone: 'off' }
   if (usage?.cloudError === 'token') return { text: t('cloud.statusToken'), tone: 'bad' }
   if (usage?.cloudError === 'routine') return { text: t('cloud.statusRoutine'), tone: 'bad' }
   if (test && !(tested && tested > test.since - CLOCK_SLACK_MS)) return now - test.since > TEST_PATIENCE_MS ? { text: t('cloud.statusNoAnswer'), tone: 'bad' } : { text: t('cloud.statusTesting'), tone: 'wait' }
@@ -35,7 +36,7 @@ function cloudStatus(t: Translate, account: Account, usage: AccountUsage | undef
 }
 
 export function cloudHint(t: Translate, account: Account, usage: AccountUsage | undefined, hasToken: boolean, now: number, lang: 'de' | 'en'): string {
-  return account.cloud && hasToken ? cloudStatus(t, account, usage, hasToken, null, now, lang).text : t('cloud.offHint')
+  return account.cloud ? cloudStatus(t, account, usage, hasToken, null, now, lang).text : t('cloud.offHint')
 }
 
 export function CloudSetup({ accountId }: { accountId: string }) {
@@ -159,6 +160,11 @@ export function CloudSetup({ accountId }: { accountId: string }) {
           {account.cloud && <small>{t('cloud.starts', { n: cloudStartsToday(usage, now), max: account.cloud.startsPerDay })}</small>}
         </span>
         {test?.url && <WebLink href={test.url}>{t('cloud.viewSession')}</WebLink>}
+        {account.cloud && !hasToken && (
+          <button className="link-btn" onClick={() => ui.set({ screen: 'sync' })}>
+            {t('cloud.fetchToken')}
+          </button>
+        )}
       </div>
       {!repo && (
         <div className="cloud-needs">

@@ -114,6 +114,6 @@ export function PairPhone({ onDone }: { onDone?: () => void }) {
   )
 }
 
-export function usePhoneCloudGap(): number {
-  return useEnsemble((s) => s.accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt && a.cloud && !cloudReady(a, s.secrets)).length)
+export function useCloudGap(): number {
+  return useEnsemble((s) => s.accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt && a.cloud && (!cloudReady(a, s.secrets) || s.usage[a.id]?.cloudError === 'token')).length)
 }

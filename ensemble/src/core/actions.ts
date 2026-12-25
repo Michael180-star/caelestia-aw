@@ -25,6 +25,11 @@ export function upsertAccount(account: Account): void {
   commit((s) => ({ accounts: [...s.accounts.filter((a) => a.id !== account.id), next].sort((a, b) => a.order - b.order) }), [paths.accounts])
 }
 
+// + 1: Automatisches Ergänzen verliert gegen alles, was ein Mensch inzwischen woanders geändert hat.
+export function amendAccount(id: string, patch: Partial<Account>): void {
+  commit((s) => ({ accounts: s.accounts.map((a) => (a.id === id ? { ...a, ...patch, updatedAt: a.updatedAt + 1 } : a)) }), [paths.accounts])
+}
+
 export function removeAccount(id: string): void {
   commit((s) => ({ accounts: s.accounts.map((a) => (a.id === id ? { ...a, enabled: false, deletedAt: now(), updatedAt: now() } : a)) }), [paths.accounts])
 }

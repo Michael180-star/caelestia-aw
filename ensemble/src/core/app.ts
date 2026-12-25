@@ -1,7 +1,7 @@
 import type { BackgroundConfig, BackgroundReport, LoginRef, Platform } from '../platform/types'
 import { Runner, type RunnerText } from './runner'
-import { availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, loginRef, newAccount, pcOnline, renewals, routineSecret, sameLogin, usableHere } from './accounts'
-import { heartbeat, openJob, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
+import { around, availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, loginRef, newAccount, onlyOn, pcOnline, renewals, routineSecret, sameLogin, usableHere } from './accounts'
+import { amendAccount, heartbeat, openJob, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
 import type { Account, NotifyKind, Output } from './types'
 import { Files, fileUse } from './files'
@@ -49,6 +49,8 @@ export interface SetupResult {
 const urgent = (key: string) => key.startsWith('/relay/')
 const identity = (l: LoginRef) => ({ email: l.email, org: l.org ?? undefined })
 const subscriptions = () => store.get().accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt)
+// Beim Zusammenführen bleibt das älteste Konto. Das soll das sein, das die E-Mail zuerst hatte.
+const named = (a: Account, l: LoginRef): Account => ({ ...a, ...identity(l), createdAt: a.email ? a.createdAt : Date.now() })
 const seenCount = (s: State) => Object.values(s.cloudSeen).reduce((n, x) => n + x.results.length, 0)
 
 export function syncProblem(e: unknown): SyncProblem {
@@ -109,6 +111,7 @@ export class Ensemble {
     if (!s.threads[MAIN_THREAD]) upsertThread(mainThread(now, this.text('mainThread')))
     this.migrate()
     if (s.settings.onboarded) this.ensureBuiltins()
+    this.retryCloud(Object.keys(s.usage))
     await this.refreshSecrets()
     this.stopPersist = persistChanges()
     await this.openRepo()
@@ -243,14 +246,18 @@ export class Ensemble {
     const free = this.freeHere(now)
     if (s.devices[s.deviceId]?.freeSubscription === free && now - this.beatAt < BEAT_MS) return
     this.beatAt = now
-    heartbeat({ id: s.deviceId, name: this.platform.name, kind: this.platform.kind, seenAt: now, freeSubscription: free })
+    this.report(free)
+  }
+
+  private report(freeSubscription: boolean) {
+    const { name, kind } = this.platform
+    heartbeat({ id: store.get().deviceId, name, kind, seenAt: Date.now(), freeSubscription, version: __APP_VERSION__ })
   }
 
   private async quit(): Promise<void> {
     if (!this.runner) return
     await this.runner.handOver().catch(() => 0)
-    const s = store.get()
-    heartbeat({ id: s.deviceId, name: this.platform.name, kind: this.platform.kind, seenAt: Date.now(), freeSubscription: false })
+    this.report(false)
     if (this.repo) await this.push(this.repo).catch(() => undefined)
   }
 
@@ -326,6 +333,7 @@ export class Ensemble {
     await attempt(() => repo.pull())
     if (!failure) {
       this.pulledAt = now
+      this.adoptLogin()
       await attempt(() => this.dedupeAccounts())
       if (!this.installed) await attempt(async () => (this.installed = (await installCloudFiles(repo.gh, repo), true)))
       if (store.get().dirty.length && (this.pushSoon || now - this.pushedAt >= PUSH_MS)) {
@@ -365,6 +373,7 @@ export class Ensemble {
     this.repoKey = key
     this.repo = config && token ? new RepoSync(createGitHub({ repo: config.name, token, fetch: this.platform.fetch }), storeHost(), config.branch) : null
     this.installed = false
+    this.pulledAt = 0
     this.failures = 0
     this.backoffUntil = 0
     store.set({ syncStatus: this.repo ? 'idle' : 'off', syncError: null })
@@ -463,7 +472,12 @@ export class Ensemble {
     const problem = await this.connectRepo(p.repo, p.github)
     for (const [id, token] of Object.entries(p.routines)) await this.platform.secrets.set(routineSecret(id), token)
     store.set((s) => ({ secrets: { ...s.secrets, ...Object.fromEntries(Object.keys(p.routines).map((id) => [routineSecret(id), true])) } }))
+    this.retryCloud(Object.keys(p.routines))
     return problem
+  }
+
+  private retryCloud(ids: string[]) {
+    for (const id of ids) if (store.get().usage[id]?.cloudError === 'token') setUsage(id, (u) => ({ ...u, cloudError: null }), emptyUsage())
   }
 
   async importSetup(file: SetupFile): Promise<SetupResult> {
@@ -517,14 +531,19 @@ export class Ensemble {
     const known = store.get()
     const [logins, chatgpt] = await Promise.all([local ? local.logins(check).catch(() => known.logins) : [], codex ? codex.signedIn().catch(() => known.chatgpt) : []])
     store.set({ logins, chatgpt })
-    const pc = logins.find((l) => l.source === 'pc')
-    if (pc) for (const a of subscriptions()) if (!a.email && a.existingLogin && a.device === store.get().deviceId) upsertAccount({ ...a, ...identity(pc) })
-    await this.dedupeAccounts()
+    this.adoptLogin()
+    if (!store.get().repo || this.pulledAt) await this.dedupeAccounts().catch(() => undefined)
     if (this.signingIn) return
     for (const l of logins) {
       const mine = store.get().accounts.filter((a) => a.kind === 'subscription' && sameLogin(a, l))
-      if (l.source === 'ensemble' && mine.length && mine.every((a) => a.deletedAt)) await this.logout(l)
+      if (l.source === 'ensemble' && mine.length && mine.every((a) => a.deletedAt)) await this.logout(l).catch(() => undefined)
     }
+  }
+
+  private adoptLogin() {
+    const { logins, deviceId } = store.get()
+    const pc = logins.find((l) => l.source === 'pc')
+    if (pc) for (const a of subscriptions()) if (!a.email && a.existingLogin && a.device === deviceId) amendAccount(a.id, named(a, pc))
   }
 
   private async checkLogins(): Promise<void> {
@@ -536,10 +555,10 @@ export class Ensemble {
     this.signingIn = true
     const login = await this.platform.local!.login(email.trim() || wanted?.email || null).finally(() => (this.signingIn = false))
     const stored = subscriptions().find((a) => a.id === wanted?.id)
-    const asked = stored ?? wanted
+    const asked = stored && onlyOn(stored, store.get(), Date.now()) ? null : (stored ?? wanted)
     const fits = asked && (!asked.email || sameLogin(asked, login)) ? asked : null
     const known = stored && fits ? stored : subscriptions().find((a) => sameLogin(a, login))
-    upsertAccount({ ...(known ?? fits ?? newAccount('subscription', this.freeName(), store.get().accounts)), ...identity(login) })
+    upsertAccount(named(known ?? fits ?? newAccount('subscription', this.freeName(), store.get().accounts), login))
     await this.refreshLogins()
     const account = subscriptions().find((a) => sameLogin(a, login))!
     setUsage(account.id, accepted, emptyUsage())
@@ -576,15 +595,19 @@ export class Ensemble {
     store.set((s) => ({ secrets: { ...s.secrets, [key]: true } }))
     const changed = account.cloud?.routineId !== id
     upsertAccount({ ...account, cloud: { routineId: id, startsPerDay: startsPerDay ?? account.cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS, testedAt: changed ? undefined : account.cloud?.testedAt } })
-    setUsage(accountId, (u) => ({ ...u, cloudError: null, cloudBlockedUntil: null }), emptyUsage())
+    setUsage(accountId, (u) => ({ ...u, cloudError: null, cloudBlockedUntil: null, cloudCheckedAt: Date.now() }), emptyUsage())
     this.runner?.wake()
   }
 
   async removeCloudAccess(accountId: string): Promise<void> {
     const account = store.get().accounts.find((a) => a.id === accountId)
-    await this.platform.secrets.remove(routineSecret(accountId))
-    store.set((s) => ({ secrets: { ...s.secrets, [routineSecret(accountId)]: false } }))
+    await this.dropSecret(routineSecret(accountId))
     if (account?.cloud) upsertAccount({ ...account, cloud: undefined })
+  }
+
+  private async dropSecret(key: string) {
+    await this.platform.secrets.remove(key)
+    store.set((s) => ({ secrets: { ...s.secrets, [key]: false } }))
   }
 
   async testCloud(accountId: string): Promise<string | null> {
@@ -598,22 +621,22 @@ export class Ensemble {
   }
 
   private async dedupeAccounts() {
+    const { devices, deviceId } = store.get()
+    const behind = Object.values(devices).some((d) => d.id !== deviceId && d.kind === 'desktop' && !d.version && around(d, Date.now()))
     for (const { id } of store.get().accounts) {
       const s = store.get()
       const twin = s.accounts.find((a) => a.id === id)!
-      if (twin.deletedAt && !s.secrets[id] && !s.secrets[routineSecret(id)]) continue
+      if (twin.deletedAt ? !s.secrets[id] && !s.secrets[routineSecret(id)] : behind) continue
       const keeper = s.accounts
         .filter((a) => !a.deletedAt && ((!!a.fingerprint && a.fingerprint === twin.fingerprint) || (a.kind === 'subscription' && twin.kind === 'subscription' && sameLogin(a, twin))))
         .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))[0]
       if (!keeper || keeper.id === id) continue
-      const secret = s.secrets[id] && !s.secrets[keeper.id] ? await this.platform.secrets.get(id) : null
-      if (secret) await this.saveSecret(keeper.id, secret)
+      const secret = s.secrets[id] ? await this.platform.secrets.get(id) : null
+      if (secret && !s.secrets[keeper.id]) await this.saveSecret(keeper.id, secret)
+      if (secret) await this.dropSecret(id)
       await this.moveCloudAccess(twin, keeper)
-      await this.platform.secrets.remove(id)
-      store.set((st) => ({ secrets: { ...st.secrets, [id]: false } }))
       if (twin.deletedAt) continue
-      const kept = store.get().accounts.find((a) => a.id === keeper.id)!
-      upsertAccount({ ...kept, email: kept.email ?? twin.email, org: kept.org ?? twin.org, enabled: kept.enabled || twin.enabled })
+      amendAccount(keeper.id, { email: keeper.email ?? twin.email, org: keeper.org ?? twin.org, enabled: keeper.enabled || twin.enabled })
       setUsage(keeper.id, (u) => ({ ...u, spend: { ...s.usage[id]?.spend, ...u.spend } }), emptyUsage())
       removeAccount(id)
     }
@@ -622,14 +645,14 @@ export class Ensemble {
   private async moveCloudAccess(twin: Account, keeper: Account) {
     const s = store.get()
     const [from, to] = [routineSecret(twin.id), routineSecret(keeper.id)]
-    const token = s.secrets[from] && !s.secrets[to] ? await this.platform.secrets.get(from) : null
-    if (token) {
+    const cloud = keeper.cloud ?? (twin.deletedAt ? undefined : twin.cloud)
+    const token = s.secrets[from] ? await this.platform.secrets.get(from) : null
+    if (token && !s.secrets[to] && cloud && cloud.routineId === twin.cloud?.routineId) {
       await this.platform.secrets.set(to, token)
       store.set((st) => ({ secrets: { ...st.secrets, [to]: true } }))
     }
-    if (twin.cloud && !keeper.cloud) upsertAccount({ ...store.get().accounts.find((a) => a.id === keeper.id)!, cloud: twin.cloud })
-    await this.platform.secrets.remove(from)
-    store.set((st) => ({ secrets: { ...st.secrets, [from]: false } }))
+    if (cloud && !keeper.cloud) amendAccount(keeper.id, { cloud })
+    if (token) await this.dropSecret(from)
   }
 
   async probeLimits(only?: string): Promise<void> {

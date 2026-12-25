@@ -1,6 +1,6 @@
 import type { State } from '../store'
 import type { Account, AccountUsage, Device, Job, Message, Output, Routine, Settings, Task, Thread } from '../types'
-import { accepted } from '../limits'
+import { shared } from '../limits'
 import { dayKey } from '../time'
 import { mergeById, mergeLines, mergeMessage, mergeRecords, mergeTask, mergeUsage, newer, theirs } from './merge'
 
@@ -66,7 +66,7 @@ export function buildDoc(path: string, s: State): string | null {
   if (path === paths.threads) return json(values(s.threads))
   if (path === paths.routines) return json(values(s.routines))
   if (path === paths.outputs) return json(values(s.outputs))
-  if (path === paths.accounts) return json({ accounts: s.accounts, usage: Object.fromEntries(Object.entries(s.usage).map(([id, u]) => [id, accepted(u)])) } satisfies AccountsDoc)
+  if (path === paths.accounts) return json({ accounts: s.accounts, usage: Object.fromEntries(Object.entries(s.usage).map(([id, u]) => [id, shared(u)])) } satisfies AccountsDoc)
   if (path === paths.settings) return json(Object.fromEntries(SHARED_SETTINGS.map((k) => [k, s.settings[k]])))
   const parts = path.split('/')
   if (parts[1] === 'messages') {

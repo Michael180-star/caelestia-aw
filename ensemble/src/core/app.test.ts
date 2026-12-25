@@ -11,7 +11,7 @@ import { readPairing } from './pairing'
 import { readSetupFile, type SetupFile } from './setupFile'
 import { idbFiles } from '../platform/files'
 import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, LocalBridge, LocalRunRequest, LoginRef, Platform } from '../platform/types'
-import type { Routine, Task, UsageSnapshot } from './types'
+import type { Account, Device, Routine, Task, UsageSnapshot } from './types'
 import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
 import { briefPrompt, checkinPrompt } from './prompts'
@@ -621,6 +621,156 @@ describe('signing in by e-mail', () => {
     await start(new FakeClaude(), secrets)
     expect(secrets).toEqual({ kept: 'sk-ant-oat01-same' })
     expect(store.get().secrets).toMatchObject({ kept: true, gone: false })
+  })
+})
+
+describe('one subscription on several devices', () => {
+  const ref = { email: 'alex@example.test', org: 'org-1' }
+  const here = { existingLogin: true, device: 'pc' }
+  const cloud = (routineId: string) => ({ routineId, startsPerDay: 5 })
+  const shared = (accounts: Account[]) => ({ 'README.md': 'Daten', 'state/accounts.json': JSON.stringify({ accounts, usage: {} }) })
+  const inRepo = (fake: FakeGitHub) => (JSON.parse(fake.files()['state/accounts.json']) as { accounts: Account[] }).accounts
+  const seen = (id: string, over: Partial<Device> = {}): Device => ({ id, name: 'Laptop', kind: 'desktop', seenAt: now - HOUR, freeSubscription: false, ...over })
+
+  async function start(p: Platform) {
+    store.set({ deviceId: 'pc' })
+    app = new Ensemble(p, text)
+    await app.start()
+    return app
+  }
+
+  it('what was changed on the phone while the PC was off survives the first start after the update', async () => {
+    const changed = account({ id: 'pro', ...here, name: 'Privat', weeklyReservePct: 50, cloud: cloud('trig_1'), updatedAt: now - HOUR })
+    const fake = new FakeGitHub(shared([changed]))
+    store.set({ accounts: [account({ id: 'pro', ...here, name: 'Claude-Abo', updatedAt: now - 24 * HOUR })] })
+    const a = await start({ ...platform({ fake, secrets: linked(fake) }), local: new FakeClaude([login({ source: 'pc' })]).bridge })
+    await a.sync()
+    await a.refreshLogins()
+    expect(liveAccounts()).toMatchObject([{ ...ref, name: 'Privat', weeklyReservePct: 50, cloud: { routineId: 'trig_1' } }])
+    vi.setSystemTime(now + 60_000)
+    await a.sync()
+    expect(inRepo(fake)).toMatchObject([{ ...ref, name: 'Privat', weeklyReservePct: 50, cloud: { routineId: 'trig_1' } }])
+  })
+
+  it('works on this PC before the first sync, twins wait for it', async () => {
+    const fake = new FakeGitHub(shared([]))
+    const gate = held(fake)
+    store.set({ accounts: [account({ id: 'pro', createdAt: 1, ...ref }), account({ id: 'alt', createdAt: 2, ...here })] })
+    const a = await start({ ...platform({ github: gate.fetch, secrets: linked(fake) }), local: new FakeClaude([login({ source: 'pc' })]).bridge })
+    expect(liveAccounts()).toMatchObject([{ id: 'pro', ...ref }, { id: 'alt', ...ref }])
+    gate.release()
+    await a.sync()
+    expect(liveAccounts().map((x) => x.id)).toEqual(['pro'])
+  })
+
+  it('twins also wait while a locked keyring keeps the repo closed', async () => {
+    const fake = new FakeGitHub(shared([]))
+    const base = platform({ fake, secrets: linked(fake) })
+    store.set({ accounts: [account({ id: 'pro', createdAt: 1, ...ref }), account({ id: 'alt', createdAt: 2, ...ref })] })
+    await start({ ...base, local: new FakeClaude().bridge, secrets: { ...base.secrets, get: async () => null } })
+    expect(liveAccounts()).toHaveLength(2)
+  })
+
+  it('a cloud token never ends up at the routine of another device', async () => {
+    const secrets: Record<string, string> = { 'routine:alt': 'sk-ant-oat01-laptop' }
+    store.set({ accounts: [account({ id: 'pro', createdAt: 1, ...ref, cloud: cloud('trig_1') }), account({ id: 'alt', createdAt: 2, ...ref, cloud: cloud('trig_2') })] })
+    await start({ ...platform({ secrets }), local: new FakeClaude().bridge })
+    expect(liveAccounts()).toMatchObject([{ id: 'pro', cloud: { routineId: 'trig_1' } }])
+    expect(secrets).toEqual({})
+    expect(store.get().secrets).toMatchObject({ 'routine:pro': false, 'routine:alt': false })
+  })
+
+  it('cloud access that was removed does not come back with a device that was away', async () => {
+    const secrets: Record<string, string> = { 'routine:alt': 'sk-ant-oat01-laptop' }
+    store.set({ accounts: [account({ id: 'pro', createdAt: 1, ...ref }), account({ id: 'alt', createdAt: 2, ...ref, cloud: cloud('trig_1'), deletedAt: now - HOUR })] })
+    await start({ ...platform({ secrets }), local: new FakeClaude().bridge })
+    expect(liveAccounts()[0].cloud).toBeUndefined()
+    expect(secrets).toEqual({})
+  })
+
+  it('secrets the keyring does not give out now stay and move once it does', async () => {
+    const secrets: Record<string, string> = { alt: 'sk-ant-oat01-same', 'routine:alt': 'sk-ant-oat01-routine' }
+    const saved = { ...secrets }
+    let locked = true
+    const p = (): Platform => {
+      const base = platform({ secrets })
+      return { ...base, local: new FakeClaude().bridge, secrets: { ...base.secrets, get: (key) => (locked ? Promise.resolve(null) : base.secrets.get(key)) } }
+    }
+    store.set({ accounts: [account({ id: 'pro', createdAt: 1, ...ref }), account({ id: 'alt', createdAt: 2, ...ref, cloud: cloud('trig_1') })] })
+    await start(p())
+    expect(secrets).toEqual(saved)
+    app!.stop()
+    locked = false
+    await start(p())
+    expect(secrets).toEqual({ pro: 'sk-ant-oat01-same', 'routine:pro': 'sk-ant-oat01-routine' })
+    expect(liveAccounts()).toMatchObject([{ id: 'pro', cloud: { routineId: 'trig_1' } }])
+  })
+
+  it('starts even when nothing can be stored', async () => {
+    const full = async () => Promise.reject(new Error('ENOSPC: no space left on device'))
+    const base = platform({ secrets: { alt: 'sk-ant-oat01-same' } })
+    store.set({ accounts: [account({ id: 'pro', createdAt: 1, ...ref }), account({ id: 'alt', createdAt: 2, ...ref })] })
+    await start({ ...base, local: new FakeClaude().bridge, secrets: { ...base.secrets, set: full, remove: full } })
+    expect(store.get().ready).toBe(true)
+  })
+
+  it('an account another device still needs stays until that device is up to date', async () => {
+    const twins = [account({ id: 'pro', createdAt: 1, ...ref, updatedAt: 1 }), account({ id: 'laptop', createdAt: 2, ...ref, existingLogin: true, device: 'laptop', updatedAt: 1 })]
+    const others = { laptop: seen('laptop'), alt: seen('alt', { seenAt: now - 30 * 24 * HOUR }), handy: seen('handy', { kind: 'android' }) }
+    const fake = new FakeGitHub({ ...shared(twins), ...Object.fromEntries(Object.entries(others).map(([id, d]) => [`state/devices/${id}.json`, JSON.stringify(d)])) })
+    const a = await start({ ...platform({ fake, secrets: linked(fake) }), local: new FakeClaude([login()]).bridge })
+    await a.sync()
+    expect(liveAccounts().map((x) => x.id)).toEqual(['pro', 'laptop'])
+    fake.write({ 'state/devices/laptop.json': JSON.stringify(seen('laptop', { version: '0.5.0' })) })
+    await a.sync()
+    expect(liveAccounts().map((x) => x.id)).toEqual(['pro'])
+  })
+
+  it('signing in at the entry of another computer uses the account with that e-mail and leaves the entry alone', async () => {
+    const old = account({ id: 'laptop', createdAt: 1, existingLogin: true, device: 'laptop', name: 'Laptop' })
+    store.set({ devices: { laptop: seen('laptop') }, accounts: [old, account({ id: 'pro', createdAt: 2, ...ref })] })
+    const a = await start({ ...platform(), local: new FakeClaude().bridge })
+    expect(await a.signIn(old, ref.email)).toMatchObject({ id: 'pro' })
+    const other = await a.signIn(old, 'mia@example.test')
+    expect(other).toMatchObject({ email: 'mia@example.test' })
+    expect(liveAccounts().map((x) => x.id).sort()).toEqual(['laptop', 'pro', other.id].sort())
+    expect(liveAccounts().find((x) => x.id === 'laptop')).toEqual(old)
+  })
+
+  it('an entry whose computer is gone can be taken over', async () => {
+    const old = account({ id: 'laptop', createdAt: 1, existingLogin: true, device: 'laptop', weeklyReservePct: 40 })
+    store.set({ devices: { laptop: seen('laptop', { seenAt: now - 8 * 24 * HOUR }) }, accounts: [old] })
+    const a = await start({ ...platform(), local: new FakeClaude().bridge })
+    expect(await a.signIn(old, ref.email)).toMatchObject({ id: 'laptop', ...ref, weeklyReservePct: 40 })
+  })
+
+  it('an old entry joins the account that already has the e-mail of this PC, not the other way round', async () => {
+    const fake = new FakeGitHub(shared([account({ id: 'mia', createdAt: 2, email: 'mia@example.test', org: 'org-2', name: 'Mia', weeklyReservePct: 40 })]))
+    store.set({ accounts: [account({ id: 'alt', createdAt: 1, ...here, name: 'Alex' })] })
+    const a = await start({ ...platform({ fake, secrets: linked(fake) }), local: new FakeClaude([login({ source: 'pc', email: 'mia@example.test', org: 'org-2' })]).bridge })
+    expect(liveAccounts()).toMatchObject([{ id: 'alt', email: 'mia@example.test' }])
+    await a.sync()
+    expect(liveAccounts()).toMatchObject([{ id: 'mia', name: 'Mia', weeklyReservePct: 40 }])
+  })
+
+  it('a cloud token refused before gets another try after a restart, after pairing and when the access is saved again', async () => {
+    const fake = new FakeGitHub(shared([]))
+    const refused = { pro: usage({ cloudError: 'token', cloudCheckedAt: 1 }) }
+    store.set({ accounts: [account({ id: 'pro', ...ref, cloud: cloud('trig_1') })], usage: refused })
+    const a = await start(platform({ fake }))
+    expect(store.get().usage.pro.cloudError).toBeNull()
+    store.set({ usage: refused })
+    await a.pair({ repo: fake.repo, github: fake.token, routines: { pro: 'sk-ant-oat01-routine' } })
+    expect(store.get().usage.pro.cloudError).toBeNull()
+    store.set({ usage: { pro: usage({ cloudError: 'routine', cloudCheckedAt: 1 }) } })
+    await a.saveCloudAccess('pro', 'trig_2', 'sk-ant-oat01-routine')
+    expect(store.get().usage.pro).toMatchObject({ cloudError: null, cloudCheckedAt: now })
+  })
+
+  it('tells the others which version it runs', async () => {
+    await start(platform())
+    app!.tick()
+    expect(store.get().devices.pc.version).toMatch(/^\d+\.\d+\.\d+$/)
   })
 })
 

@@ -16,6 +16,7 @@ export const routineSecret = (accountId: string) => `routine:${accountId}`
 export const DEFAULT_CLOUD_STARTS = 5
 const PC_FRESH_MS = 5 * 60_000
 const RENEW_MS = 5 * 86_400_000
+const AWAY_MS = 7 * 86_400_000
 
 const blocked = (reason: Availability['reason'], until: number | null = null): Availability => ({ ok: false, reason, until })
 const OK: Availability = { ok: true, reason: null, until: null }
@@ -51,6 +52,13 @@ export function loginFor(a: Account, logins: ClaudeLogin[]): ClaudeLogin | undef
 export function usableHere(a: Account, s: Access): boolean {
   if (a.kind === 'chatgpt') return s.chatgpt.includes(a.id)
   return s.secrets[a.id] === true || loginFor(a, s.logins)?.ended === false
+}
+
+export const around = (d: Device, now: number) => now - d.seenAt < AWAY_MS
+
+export function onlyOn(a: Account, s: { devices: Record<string, Device>; deviceId: string }, now: number): Device | null {
+  const own = a.kind === 'subscription' && a.existingLogin && !a.email && a.device && a.device !== s.deviceId ? s.devices[a.device] : undefined
+  return own && around(own, now) ? own : null
 }
 
 export function renewals(accounts: Account[], s: Access, now: number): { account: Account; login: ClaudeLogin }[] {

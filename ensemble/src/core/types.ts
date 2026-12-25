@@ -285,6 +285,7 @@ export interface Device {
   kind: 'desktop' | 'android' | 'web'
   seenAt: number
   freeSubscription: boolean
+  version?: string
 }
 
 export type NotifyKind = 'needs-you' | 'done' | 'brief' | 'checkin' | 'limit'

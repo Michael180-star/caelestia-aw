@@ -24,6 +24,10 @@ export function accepted(u: AccountUsage): AccountUsage {
   return { ...rest, error: null }
 }
 
+export function shared(u: AccountUsage): AccountUsage {
+  return u.cloudError === 'token' ? { ...accepted(u), cloudError: null } : accepted(u)
+}
+
 export function normalizeRateLimit(raw: RawRateLimit): RateLimitInfo {
   const type = raw.rateLimitType ?? ''
   const window = type === 'five_hour' ? 'five_hour' : type.startsWith('seven_day') ? 'weekly' : 'other'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availability, cloudReady, executorFor, loginFor, pickAccount, renewals, routineSecret, usableHere, type Access, type ExecutorOptions, type PickOptions } from './accounts'
+import { availability, cloudReady, executorFor, loginFor, onlyOn, pickAccount, renewals, routineSecret, usableHere, type Access, type ExecutorOptions, type PickOptions } from './accounts'
 import { account, login, spend, usage } from './testkit'
 
 const now = new Date('2026-12-11T10:00:00').getTime()
@@ -85,6 +85,19 @@ describe('signed in here', () => {
     expect(loginFor(pro, [ended, own])).toBe(own)
     expect(loginFor(pro, [own, login()])).toEqual(login())
     expect(loginFor(pro, [ended])).toBe(ended)
+  })
+
+  it('an entry from before the e-mail login belongs to its own computer as long as that one is around', () => {
+    const laptop = { id: 'laptop', name: 'Laptop', kind: 'desktop' as const, seenAt: now - hour, freeSubscription: true }
+    const old = account({ id: 'old', existingLogin: true, device: 'laptop' })
+    const s = { devices: { laptop }, deviceId: 'pc' }
+    expect(onlyOn(old, s, now)).toBe(laptop)
+    expect(onlyOn({ ...old, email: 'alex@example.test' }, s, now)).toBeNull()
+    expect(onlyOn({ ...old, device: 'pc' }, s, now)).toBeNull()
+    expect(onlyOn({ ...old, existingLogin: false }, s, now)).toBeNull()
+    expect(onlyOn({ ...old, kind: 'chatgpt' }, s, now)).toBeNull()
+    expect(onlyOn(old, { ...s, devices: {} }, now)).toBeNull()
+    expect(onlyOn(old, s, now + 7 * 24 * hour)).toBeNull()
   })
 
   it('a saved token or key works without a login', () => {

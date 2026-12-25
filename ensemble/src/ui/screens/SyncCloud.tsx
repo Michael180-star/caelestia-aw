@@ -13,18 +13,19 @@ import { connectError } from '../errors'
 import { relative } from '../format'
 import { useCloudCount, useNow } from '../hooks'
 import { ui } from '../state'
-import { PairPhone, ShowPairing, usePhoneCloudGap } from './Pairing'
+import { PairPhone, ShowPairing, useCloudGap } from './Pairing'
 
 export function SyncCloud() {
   const t = useT()
   const app = useApp()
   const repo = useEnsemble((s) => s.repo)
   const [editing, setEditing] = useState(false)
+  const gap = useCloudGap()
   const phone = app.platform.kind !== 'desktop'
   return (
     <Page title={t('screen.sync')} onBack={() => ui.set({ screen: null })}>
       <p className="page__intro">{t(phone ? 'sync.introPhone' : 'sync.intro')}</p>
-      {phone && !repo && <PairSection connected={false} />}
+      {!repo && <PairSection phone={phone} connected={false} gap={gap} />}
       {repo && !editing ? (
         <Connected name={repo.name} onChange={() => setEditing(true)} />
       ) : phone && !editing ? (
@@ -35,24 +36,24 @@ export function SyncCloud() {
         <Connect initial={repo?.name ?? ''} onDone={() => setEditing(false)} onCancel={repo || phone ? () => setEditing(false) : undefined} />
       )}
       {repo && <WorkPlace />}
-      {repo && (phone ? <PairSection connected /> : <ShowPairing />)}
+      {repo && !phone && <ShowPairing />}
+      {repo && (phone || gap > 0) && <PairSection phone={phone} connected gap={gap} />}
       <Devices />
     </Page>
   )
 }
 
-function PairSection({ connected }: { connected: boolean }) {
+function PairSection({ phone, connected, gap }: { phone: boolean; connected: boolean; gap: number }) {
   const t = useT()
-  const gap = usePhoneCloudGap()
-  const [open, setOpen] = useState(!connected)
+  const [open, setOpen] = useState(phone && !connected)
   return (
-    <Section title={t('pair.phoneTitle')} note={connected && gap ? t('pair.gap', { n: gap }) : t('pair.phoneNote')}>
+    <Section title={t(phone ? 'pair.phoneTitle' : 'pair.pcTitle')} note={connected && gap && !open ? t('pair.gap', { n: gap }) : t(phone ? 'pair.phoneNote' : 'pair.pcNote')}>
       {open ? (
         <div className="card__pad">
           <PairPhone onDone={connected ? () => setOpen(false) : undefined} />
         </div>
       ) : (
-        <Row label={t('pair.repair')} hint={t('pair.repairHint')} onClick={() => setOpen(true)} />
+        <Row label={t(phone ? 'pair.repair' : 'pair.pcCode')} hint={t(phone ? 'pair.repairHint' : 'pair.pcHint')} onClick={() => setOpen(true)} />
       )}
     </Section>
   )
@@ -178,7 +179,7 @@ function Devices() {
   return (
     <Section title={t('settings.devices')} note={synced ? t('settings.devicesHint') : t('settings.noSync')}>
       {list.map((d) => (
-        <Row key={d.id} label={d.id === me ? `${d.name} · ${t('settings.thisDevice')}` : d.name} hint={relative(d.seenAt, now, lang)} />
+        <Row key={d.id} label={d.id === me ? `${d.name} · ${t('settings.thisDevice')}` : d.name} hint={[relative(d.seenAt, now, lang), d.version].filter(Boolean).join(' · ')} />
       ))}
     </Section>
   )

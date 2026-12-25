@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { ChevronRight, ChevronUp, Cloud, Plus, RefreshCw } from 'lucide-react'
-import { availability, cloudReady, loginFor, usableFor } from '../../core/accounts'
+import { availability, cloudReady, loginFor, onlyOn, usableFor } from '../../core/accounts'
 import { spentThisMonth, spentToday } from '../../core/limits'
 import { patchSettings, upsertAccount } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
@@ -143,7 +143,7 @@ function CloudLine() {
   )
 }
 
-function statusText(t: Translate, av: Availability, ended: boolean, now: number, lang: 'de' | 'en'): string {
+function statusText(t: Translate, av: Availability, ended: boolean, device: string | undefined, now: number, lang: 'de' | 'en'): string {
   const when = av.until ? stamp(av.until, now, lang, { yesterday: t('time.yesterday') }) : ''
   switch (av.reason) {
     case null:
@@ -153,7 +153,7 @@ function statusText(t: Translate, av: Availability, ended: boolean, now: number,
     case 'no-secret':
       return t('accounts.noKey')
     case 'login':
-      return t(ended ? 'login.ended' : 'login.notHere')
+      return device ? t('login.onlyOn', { device }) : t(ended ? 'login.ended' : 'login.notHere')
     case 'account':
       return t('login.retry', { when })
     case 'engine':
@@ -182,6 +182,7 @@ function AccountCard({ account, onOpen, onUp }: { account: Account; onOpen: () =
   const engine = app.platform.local ? 'local' : 'cloud'
   const usable = useEnsemble((s) => usableFor(engine, account, s))
   const ended = useEnsemble((s) => loginFor(account, s.logins)?.ended === true)
+  const device = useEnsemble((s) => onlyOn(account, s, now)?.name)
   const cloud = useEnsemble((s) => cloudReady(account, s.secrets) && !s.usage[account.id]?.cloudError)
   const av = availability(account, usage, engine, now, usable)
   return (
@@ -196,7 +197,7 @@ function AccountCard({ account, onOpen, onUp }: { account: Account; onOpen: () =
           )}
         </span>
         {account.email && <span className="account__email">{account.email}</span>}
-        <span className={`account__status${av.ok ? ' is-ok' : ''}`}>{statusText(t, av, ended, now, lang)}</span>
+        <span className={`account__status${av.ok ? ' is-ok' : ''}`}>{statusText(t, av, ended, device, now, lang)}</span>
         {account.kind === 'api' ? <ApiMeters account={account} usage={usage} /> : <SubscriptionMeters account={account} usage={usage} now={now} />}
         {account.kind !== 'api' && usage?.checkedAt && <span className="account__asof">{t('accounts.asOf', { when: relative(usage.checkedAt, now, lang) })}</span>}
       </button>

@@ -57,6 +57,19 @@ describe('merge', () => {
     expect(mergeUsage(undefined, refused)).toEqual(usage({ checkedAt: at }))
   })
 
+  it('a refused cloud token stays with the device that holds it, a routine that is gone concerns everyone', () => {
+    const fine = usage({ cloudCheckedAt: at })
+    const refused = usage({ cloudCheckedAt: at + 5, cloudError: 'token' })
+    const gone = { ...refused, cloudError: 'routine' }
+    const pushed = (u: typeof fine) => JSON.parse(buildDoc(paths.accounts, { ...initialState(), usage: { pro: u } })!).usage.pro.cloudError
+    expect([pushed(refused), pushed(gone)]).toEqual([null, 'routine'])
+    expect(mergeUsage(fine, refused).cloudError).toBeNull()
+    expect(mergeUsage(undefined, refused).cloudError).toBeNull()
+    expect(mergeUsage(refused, { ...fine, cloudCheckedAt: at + 9 }).cloudError).toBe('token')
+    expect(mergeUsage(fine, gone).cloudError).toBe('routine')
+    expect(mergeUsage(gone, { ...fine, cloudCheckedAt: at + 9 }).cloudError).toBeNull()
+  })
+
   it('memory lines from both sides survive', () => {
     expect(mergeLines('- a\n- c\n', '- a\n- b\n')).toBe('- a\n- b\n- c\n')
     expect(mergeLines('- a\n', '- a\n- b\n')).toBe('- a\n- b\n')
