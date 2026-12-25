@@ -245,6 +245,7 @@ export const de = {
   'voice.close': 'Sprachmodus beenden',
   'voice.denied': 'Ensemble darf das Mikrofon nicht nutzen. Erlaube es in den Einstellungen deines Geräts.',
   'voice.microphone': 'Vom Mikrofon kommt kein Ton. Prüfe in den Toneinstellungen, ob das richtige ausgewählt ist.',
+  'voice.offline': 'Die Spracherkennung ist gerade nicht erreichbar. Prüf deine Internetverbindung.',
   'voice.unavailable': 'Spracherkennung ist hier nicht verfügbar.',
   'voice.failed': 'Das habe ich nicht verstanden. Tippe, um es nochmal zu versuchen.',
   'voice.nothing': 'Ich habe nichts gehört. Versuch es nochmal oder prüfe dein Mikrofon.',

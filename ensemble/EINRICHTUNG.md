@@ -128,10 +128,13 @@ Beim allerersten Start fragt Ensemble danach noch nach Name und Morgen-Brief. Da
 2. Unter Einstellungen → Einrichtung haben alle Punkte außer „Handy“ einen Haken.
 3. Pro Abo unter Konten & Limits → Abo → „In der Cloud arbeiten“ auf „Testen“ tippen. Nach ein bis zwei Minuten steht
    dort „Bereit · getestet“.
-4. Handy: Ensemble installieren, öffnen und „Mit PC verbinden“ → „Code scannen“ wählen. Am PC zeigt Einstellungen →
-   Abgleich & Cloud → „Code fürs Handy anzeigen“ den Code.
+4. Handy: Am PC in Ensemble Einstellungen → Handy öffnen. Der Mensch hält die Kamera seines Handys auf den Code, tippt
+   auf den Link und installiert die App. Android fragt dabei einmal, ob der Browser Apps installieren darf. Danach in
+   der App „Mit PC verbinden“ → „Code scannen“ wählen und am PC auf „Verbindungscode zeigen“ tippen.
 5. Zweiter PC oder Laptop: Ensemble installieren und mit derselben E-Mail anmelden. Repo und Cloud-Zugänge kommen mit
-   dem Code vom ersten PC: dort „Code fürs Handy anzeigen“ → „Code kopieren“, hier Einstellungen → Abgleich & Cloud →
-   „Code vom anderen PC einfügen“.
+   dem Code vom ersten PC: dort Einstellungen → Handy → „Verbindungscode zeigen“ → „Code kopieren“, hier Einstellungen →
+   Abgleich & Cloud → „Code vom anderen PC einfügen“.
 6. Nur mit ChatGPT-Abo: Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Ensemble lädt dafür
    einmal Codex von OpenAI und öffnet die Anmeldung im Browser. Danach führt ChatGPT aus, was Claude plant.
+7. Schule und Termine, wenn gewünscht: Tagesplan → „Plan einstellen“ (oben rechts) → WebUntis oder Kalender. Die
+   Zugangsdaten gibt der Mensch dort selbst ein, nie im Chat.

@@ -247,6 +247,7 @@ export const en: Record<Key, string> = {
   'voice.close': 'End voice mode',
   'voice.denied': 'Ensemble may not use the microphone. Allow it in your device settings.',
   'voice.microphone': 'No sound from the microphone. Check in the sound settings that the right one is selected.',
+  'voice.offline': 'Speech recognition cannot be reached right now. Check your internet connection.',
   'voice.unavailable': 'Speech recognition is not available here.',
   'voice.failed': "I didn't catch that. Tap to try again.",
   'voice.nothing': "I didn't hear anything. Try again or check your microphone.",

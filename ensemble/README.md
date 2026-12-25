@@ -1,6 +1,6 @@
 # Ensemble
 
-Ein Claude, der mitdenkt: Chat, Aufgaben, Routinen und ein Morgen-Brief, am PC und auf dem Handy. Ensemble nutzt
+Ein Claude, der mitdenkt: Chat, Aufgaben, Routinen, Morgen-Brief und dein Tagesplan, am PC und auf dem Handy. Ensemble nutzt
 beliebig viele Claude-Abos und API-Schlüssel gemeinsam, hält sich an deine Limits und macht von selbst weiter, sobald
 wieder etwas frei ist.
 
@@ -13,7 +13,7 @@ In einem Fork muss Actions dafür einmal eingeschaltet werden.
 
 | System | Datei | Installation |
 | --- | --- | --- |
-| Android | `Ensemble.apk` | Auf dem Handy öffnen und die Installation aus dieser Quelle erlauben. |
+| Android | `Ensemble.apk` | Am einfachsten vom PC aus: *Einstellungen → Handy*, den Code mit der Kamera scannen, laden, installieren. Oder die Datei am Handy öffnen. |
 | Arch Linux | `Ensemble-*.pacman` | `sudo pacman -U Ensemble-*.pacman` |
 | Debian / Ubuntu | `Ensemble-*.deb` | `sudo apt install ./Ensemble-*.deb` |
 | Jede Linux-Distribution | `Ensemble-*.AppImage` | `chmod +x Ensemble-*.AppImage` und starten |
@@ -29,16 +29,28 @@ Ein Tag `ensemble-v*` hängt alle Pakete zusätzlich an ein Release.
    einfügen. Ensemble führt mit vorbefüllten Links durch.
 3. **Pro Abo „In der Cloud arbeiten“:** in claude.ai eine Routine anlegen, ID und Token einfügen und testen. Dann
    arbeitet Ensemble weiter, wenn der PC aus ist.
-4. **Handy:** „Mit PC verbinden“ antippen und den Code scannen, den der PC unter *Abgleich & Cloud* zeigt.
+4. **Handy:** Am PC *Einstellungen → Handy* öffnen und den ersten Code mit der Handy-Kamera scannen. Er lädt die App.
+   Danach in der App „Mit PC verbinden“ antippen und den zweiten Code scannen.
 
 Schneller geht es mit Claude Code: unter *Einstellungen → Einrichtung* „Anleitung für Claude kopieren“ und in Claude
 Code einfügen (oder [`EINRICHTUNG.md`](EINRICHTUNG.md) direkt nehmen). Claude erledigt, was im Terminal geht, sagt dir,
 wo du selbst klicken musst, und schreibt eine Einrichtungsdatei, die `ensemble --setup <datei>` einliest und danach
 löscht.
 
-Schlüssel bleiben verschlüsselt auf deinen Geräten: am PC im Schlüsselbund des Systems (unter KDE Plasma KWallet, sonst
-zum Beispiel `gnome-keyring`), auf Android im gesicherten Speicher. Das Handy bekommt Repo-Token und Cloud-Zugänge über
-den Code vom PC. Abo-Anmeldungen bleiben am PC.
+Schlüssel bleiben auf deinen Geräten: am PC verschlüsselt im Schlüsselbund des Systems (unter KDE Plasma KWallet, sonst
+zum Beispiel `gnome-keyring`), auf Android im geschützten Speicher der App, an den andere Apps nicht herankommen. Das
+Handy bekommt Repo-Token und Cloud-Zugänge über den Code vom PC. Abo-Anmeldungen bleiben am PC.
+
+## Handy-App laden
+
+Unter *Einstellungen → Handy* zeigt der PC einen QR-Code mit einem Download-Link. Die App liegt dafür als Entwurf in deinem
+privaten Repo, der Link gilt nur ein paar Minuten und erneuert sich von selbst.
+
+- **Was Android fragt:** Der Browser warnt vor jeder App, die nicht aus dem Play Store kommt („Trotzdem herunterladen“),
+  und beim ersten Mal erlaubst du ihm, Apps zu installieren. Danach nicht mehr.
+- **Neue Version:** denselben Code noch einmal scannen. Sie kommt über die alte, deine Daten bleiben.
+- **Ohne Code:** „APK-Datei zeigen“ antippen und die Datei selbst aufs Handy kopieren.
+- **Symbol:** Fehlt es auf dem Startbildschirm, hilft in der App *Einstellungen → Auf den Startbildschirm legen*.
 
 ## Anmeldung
 
@@ -69,6 +81,36 @@ Kamera-App, am PC die Webcam.
 - **Auf allen Geräten:** Mit Abgleich liegen die Dateien etwa 30 Tage in deinem privaten Repo, damit Handy, PC und Cloud
   sie öffnen können.
 
+## Tagesplan und Wochenplan
+
+Beide stehen links unter *Routinen*. Tipp unten ein, was ansteht, und hak es ab:
+
+- **Einfach hinschreiben:** „Zahnarzt Do 15 Uhr“, „jeden Montag 18 Uhr Training“ oder nur „Referat vorbereiten“. Ensemble
+  erkennt Tag, Uhrzeit, Dauer und Wiederholung. Was noch keinen Tag hat, landet im *Eingang*. Mehrere Zeilen werden
+  mehrere Einträge.
+- **Claude plant mit:** „Planen“ teilt den Tag oder die Woche ein. Oder du sagst im Chat, was sich geändert hat, und
+  Claude räumt um. Schule und feste Termine bleiben stehen.
+- **Vorlieben:** Sag Claude zum Beispiel, dass du lieber abends ins Gym gehst. Das merkt sich Ensemble für alle Geräte,
+  nachlesen und ändern kannst du es unter *Plan einstellen*.
+- **Jede Woche:** Die Routine „Wochenplanung“ teilt auf Wunsch die neue Woche von selbst ein.
+
+### Schule, Tests und Kalender
+
+Unter *Tagesplan → Plan einstellen* (oben rechts):
+
+- **WebUntis:** Schule suchen, dann mit Passwort, mit dem Schlüssel aus deinem WebUntis-Profil (auch als QR-Code) oder über
+  den iCal-Link verbinden. Stundenplan, Ausfälle und Tests kommen von selbst in den Plan.
+- **Lernblöcke:** Vor jedem Test plant Ensemble Lernzeit ein, je nach Fach und Umfang auf die Tage davor verteilt.
+- **Kalender:** Termine aus Google, Outlook oder iCloud über einen Link. Ensemble liest nur mit.
+
+Zugangsdaten bleiben verschlüsselt auf deinen Geräten.
+
+### Streak
+
+Jeder Tag, an dem alles abgehakt ist, zählt. Nachholen geht bis 12 Uhr am nächsten Tag, Tage ohne Einträge schaden nicht.
+Sieben geschaffte Tage geben einen *Streak-Schutz*, der einen verpassten Tag auffängt, höchstens zwei auf Vorrat. Mit der
+Streak bekommen die kleinen Figuren neue Outfits. Ist abends noch etwas offen, erinnert dich Ensemble einmal.
+
 ## Konten und Limits
 
 - **Verteilung:** erst die Abos, nach Anteil oder in fester Reihenfolge (Konten & Limits).
@@ -93,7 +135,10 @@ Was Claude über dich weiß, liegt in vier Themen (Profil, Vorlieben, Arbeitswei
 Geräte. Mit Cloud wird es zwischen PC und Handy abgeglichen. Unter *Gedächtnis* kannst du alles lesen, ändern oder aus
 Claude Code und anderen Claude-Konten übernehmen.
 
-## Sprachmodus
+## Diktieren und Sprachmodus
+
+Das Mikrofon im Eingabefeld schreibt mit, was du sagst. Du liest es durch, änderst es und schickst es selbst ab. Das geht
+auch im Tagesplan.
 
 Der runde Knopf im Eingabefeld öffnet den Sprachmodus: Du sprichst, Claude antwortet laut, danach hört Ensemble wieder
 zu. Antippen unterbricht, das Mikrofon lässt sich stummschalten. Gesprochene Nachrichten stehen mit Mikrofon-Symbol im
@@ -137,5 +182,6 @@ npm run dev          # Oberfläche im Browser
 npm run electron:dev # Desktop-App
 npm test
 npm run dist:linux   # AppImage, pacman, deb in release/, pacman braucht bsdtar
-npm run android:apk  # braucht Node 24, JDK 21 und das Android-SDK
+npm run android:apk      # Handy-App zum Testen, braucht Node 24, JDK 21 und das Android-SDK
+npm run android:release  # Handy-App zum Weitergeben, vor dist:linux bauen: Sie liegt dann in den PC-Paketen
 ```
