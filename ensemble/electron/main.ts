@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, session, shell, Tray, utilityProcess } from 'electron'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readFile, rm, stat } from 'node:fs/promises'
+import { copyFile, readFile, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { RunEvent, ToolCall } from '../src/core/types'
 import { askSchool, loadCalendar } from '../src/platform/request'
@@ -17,7 +17,8 @@ import { binary, claudeEnv, claudeHome, install, status, upgrade } from './local
 import { LocalRuns, probe } from './local/engine'
 import { Logins } from './local/logins'
 import { claudeConnectors, claudeMemory, openSafely, outputDir, ownPlugins, pluginsDir, saveFile, setAutostart, trashPlugin } from './pc'
-import { send as request } from './request'
+import { PhoneShare } from './phone'
+import { send as request, upload } from './request'
 import { secrets } from './secrets'
 import { VoiceHost, type SpeakRequest } from './voice/host'
 
@@ -202,6 +203,17 @@ function handle(channel: InvokeChannel, fn: (...args: never[]) => unknown) {
   ipcMain.handle(channel, (_e, ...args) => (fn as (...a: unknown[]) => unknown)(...args))
 }
 
+const phoneApp = () => (app.isPackaged ? join(process.resourcesPath, 'phone', 'Ensemble.apk') : join(app.getAppPath(), 'android/app/build/outputs/apk/release/app-release.apk'))
+const phoneFile = `Ensemble-${app.getVersion()}.apk`
+const phone = new PhoneShare(phoneFile, () => readFile(phoneApp()).catch(() => null), { send: request, upload })
+
+async function savePhoneApp() {
+  const path = join(app.getPath('downloads'), phoneFile)
+  await copyFile(phoneApp(), path)
+  shell.showItemInFolder(path)
+  return path
+}
+
 function registerIpc() {
   handle('secrets:get', (key: string) => secrets.get(key))
   handle('secrets:set', (key: string, value: string) => secrets.set(key, value))
@@ -241,6 +253,9 @@ function registerIpc() {
   handle('pc:claude-memory', claudeMemory)
   handle('pc:claude-connectors', claudeConnectors)
   handle('pc:autostart', setAutostart)
+  handle('phone:app', () => stat(phoneApp()).then(({ size }) => ({ version: app.getVersion(), size })).catch(() => null))
+  handle('phone:link', (repo: string, token: string) => phone.link(repo, token, (share) => send('phone:progress', share)))
+  handle('phone:save-app', savePhoneApp)
   handle('local:status', status)
   handle('local:install', installClaude)
   handle('local:start', (req: LocalRunRequest) => runs.start(req))

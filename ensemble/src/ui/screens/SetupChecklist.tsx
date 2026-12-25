@@ -1,6 +1,7 @@
 import { Circle, CircleCheck } from 'lucide-react'
 import guide from '../../../EINRICHTUNG.md?raw'
 import { usableHere } from '../../core/accounts'
+import { older, phoneVersion } from '../../core/pairing'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { Row, Section } from '../components/Form'
@@ -23,14 +24,15 @@ export function SetupChecklist() {
       .join(', '),
   )
   const repo = useEnsemble((s) => s.repo)
-  const devices = useEnsemble((s) => s.devices)
+  const has = useEnsemble((s) => phoneVersion(s.devices))
+  const here = useEnsemble((s) => s.devices[s.deviceId]?.version)
   const { ready, total } = useCloudCount()
-  const phone = Object.values(devices).some((d) => d.kind === 'android')
+  const phone = has === null ? 'setup.phoneMissing' : here && older(has, here) ? 'setup.phoneOld' : 'setup.phoneDone'
   const items: Item[] = [
     { done: !!names, label: t('setup.claude'), hint: names || t('setup.claudeMissing'), screen: 'accounts' },
     { done: !!repo, label: t('setup.repo'), hint: repo?.name ?? t('setup.repoMissing'), screen: 'sync' },
     { done: total > 0 && ready === total, label: t('setup.cloud'), hint: total ? t('setup.cloudCount', { n: ready, m: total }) : t('setup.cloudMissing'), screen: 'accounts' },
-    { done: phone, label: t('setup.phone'), hint: phone ? t('setup.phoneDone') : t('setup.phoneMissing'), screen: 'sync' },
+    { done: phone === 'setup.phoneDone', label: t('setup.phone'), hint: t(phone), screen: 'phone' },
   ]
 
   const copy = async () => {
@@ -50,7 +52,7 @@ export function SetupChecklist() {
             </span>
           }
           hint={i.hint}
-          onClick={() => ui.set({ screen: i.screen })}
+          onClick={() => ui.set({ screen: i.screen, back: 'settings' })}
         />
       ))}
       <Row label={t('setup.copyGuide')} hint={t('setup.copyGuideHint')} onClick={() => void copy().catch(ui.fail)} />

@@ -30,6 +30,9 @@ export const INVOKE = [
   'pc:claude-memory',
   'pc:claude-connectors',
   'pc:autostart',
+  'phone:app',
+  'phone:link',
+  'phone:save-app',
   'local:status',
   'local:install',
   'local:start',
@@ -58,7 +61,7 @@ export const INVOKE = [
   'codex:signed-in',
 ] as const
 
-export const EVENTS = ['local:event', 'local:tool-call', 'local:status', 'local:login-progress', 'app:resume', 'app:note', 'app:quit', 'app:setup', 'voice:status', 'codex:status'] as const
+export const EVENTS = ['local:event', 'local:tool-call', 'local:status', 'local:login-progress', 'app:resume', 'app:note', 'app:quit', 'app:setup', 'phone:progress', 'voice:status', 'codex:status'] as const
 
 export type InvokeChannel = (typeof INVOKE)[number]
 export type EventChannel = (typeof EVENTS)[number]

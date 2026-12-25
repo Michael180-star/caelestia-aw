@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, Plus } from 'lucide-react'
 import { appendMessage, patchRoutine, patchSettings } from '../../core/actions'
@@ -8,26 +8,32 @@ import { useT } from '../../i18n'
 import { Field, Segmented } from '../components/Form'
 import { Orb } from '../components/Orb'
 import { useApp } from '../context'
-import { useUi } from '../state'
+import { ui, useUi } from '../state'
 import { AccountEditor } from './AccountEditor'
 import { ClaudeSignIn } from './ClaudeSignIn'
 import { PairPhone } from './Pairing'
 
-type Step = 'welcome' | 'accounts' | 'pair' | 'you'
+type Step = 'welcome' | 'accounts' | 'pair' | 'you' | 'home'
 
 export function Onboarding() {
   const app = useApp()
   const [step, setStep] = useState<Step>('welcome')
   const pc = !!app.platform.local
-  const steps: Step[] = pc ? ['welcome', 'accounts', 'you'] : step === 'you' ? ['welcome', 'pair', 'you'] : ['welcome', 'pair']
+  const { pinHome } = app.platform
+  const steps: Step[] = pc ? ['welcome', 'accounts', 'you'] : ['welcome', 'pair']
+  if (!pc && step === 'you') steps.push('you')
+  if (pinHome) steps.push('home')
+  const last = () => pinHome && setStep('home')
+  useEffect(() => ui.set({ settingUp: !!pinHome }), [pinHome])
   return (
     <div className="onboarding">
       <AnimatePresence mode="wait">
         <motion.div key={step} className="onboarding__step" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.22 }}>
           {step === 'welcome' && <Welcome onNext={() => setStep(pc ? 'accounts' : 'pair')} />}
           {step === 'accounts' && <Accounts onNext={() => setStep('you')} />}
-          {step === 'pair' && <Pair onNext={() => setStep('you')} />}
-          {step === 'you' && <You />}
+          {step === 'pair' && <Pair onNext={() => (useEnsemble.getState().settings.onboarded ? last() : setStep('you'))} />}
+          {step === 'you' && <You onNext={last} />}
+          {step === 'home' && pinHome && <Home pin={pinHome} />}
         </motion.div>
       </AnimatePresence>
       <div className="onboarding__dots">
@@ -106,12 +112,12 @@ function Pair({ onNext }: { onNext: () => void }) {
     <>
       <h1 className="onboarding__title">{t('onboarding.pairTitle')}</h1>
       <p className="onboarding__lead">{t('onboarding.pairLead')}</p>
-      <PairPhone onDone={() => !useEnsemble.getState().settings.onboarded && onNext()} />
+      <PairPhone onDone={onNext} />
     </>
   )
 }
 
-function You() {
+function You({ onNext }: { onNext: () => void }) {
   const t = useT()
   const app = useApp()
   const settings = useEnsemble((s) => s.settings)
@@ -127,6 +133,7 @@ function You() {
     const brief = useEnsemble.getState().routines.brief
     if (brief?.schedule.type === 'daily') patchRoutine('brief', { schedule: { ...brief.schedule, time: briefAt } })
     appendMessage({ threadId: MAIN_THREAD, role: 'assistant', text: t('onboarding.firstMessage', { name: name.trim() || t('onboarding.you'), time: briefAt }) })
+    onNext()
   }
 
   return (
@@ -144,6 +151,27 @@ function You() {
       <button className="btn btn--primary btn--wide" disabled={busy} onClick={() => void finish()}>
         {busy ? t('accounts.settingUp') : t('onboarding.finish')}
       </button>
+    </>
+  )
+}
+
+function Home({ pin }: { pin: () => Promise<boolean> }) {
+  const t = useT()
+  const [asked, setAsked] = useState<boolean | null>(null)
+  const open = () => ui.set({ settingUp: false })
+  return (
+    <>
+      <Orb state="idle" size={96} />
+      <h1 className="onboarding__title">{t('onboarding.homeTitle')}</h1>
+      <p className="onboarding__lead">{t(asked === null ? 'onboarding.homeLead' : asked ? 'home.asked' : 'home.refused')}</p>
+      <button className="btn btn--primary btn--wide" onClick={asked === null ? () => void pin().then(setAsked, () => setAsked(false)) : open}>
+        {t(asked === null ? 'home.pin' : 'onboarding.start')}
+      </button>
+      {asked === null && (
+        <button className="link-btn" onClick={open}>
+          {t('onboarding.homeSkip')}
+        </button>
+      )}
     </>
   )
 }

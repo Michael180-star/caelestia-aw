@@ -2,7 +2,7 @@
   "name": "ensemble",
   "productName": "Ensemble",
   "desktopName": "ensemble.desktop",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Proaktiver Claude-Agent für Desktop und Android",
   "private": true,
   "type": "module",
@@ -19,7 +19,7 @@
     "dist:linux": "npm run build && electron-builder --linux",
     "dist:win": "npm run build && electron-builder --win nsis",
     "android:sync": "vite build && cap sync android",
-    "android:apk": "npm run android:sync && cd android && ./gradlew :app:assembleDebug"
+    "android:apk": "npm run android:sync && cd android && ./gradlew :app:assembleRelease"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.354",

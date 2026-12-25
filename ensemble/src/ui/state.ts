@@ -4,7 +4,7 @@ import type { Attachment } from '../core/types'
 import type { Cheer } from './plan/cheer'
 
 export type Tab = 'chat' | 'tasks' | 'make'
-export type Screen = 'channels' | 'routines' | 'day' | 'week' | 'streak' | 'connections' | 'memory' | 'accounts' | 'sync' | 'settings' | 'pc'
+export type Screen = 'channels' | 'routines' | 'day' | 'week' | 'streak' | 'connections' | 'memory' | 'accounts' | 'sync' | 'phone' | 'settings' | 'pc'
 
 interface Question {
   text: string
@@ -50,6 +50,7 @@ export interface UiState {
   planDay: string | null
   planJob: string | null
   cheer: Cheer | null
+  settingUp: boolean
 }
 
 export const useUi = create<UiState>(() => ({
@@ -74,6 +75,7 @@ export const useUi = create<UiState>(() => ({
   planDay: null,
   planJob: null,
   cheer: null,
+  settingUp: false,
 }))
 
 export const useDraft = (key: string) => useUi((s) => s.drafts[key] ?? BLANK)

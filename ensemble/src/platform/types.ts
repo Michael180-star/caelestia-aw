@@ -114,6 +114,20 @@ export interface RawResponse {
   text: string
 }
 
+export interface PhoneLink {
+  url: string
+  until: number
+}
+
+export type PhoneProblem = 'missing' | 'token' | 'link' | 'offline'
+
+export interface PhoneBridge {
+  app(): Promise<{ version: string; size: number } | null>
+  link(repo: string, token: string): Promise<PhoneLink | { problem: PhoneProblem }>
+  onProgress(cb: (share: number) => void): () => void
+  saveApp(): Promise<string>
+}
+
 export interface SetupRequest {
   path: string
   text: string | null
@@ -236,6 +250,8 @@ export interface Platform {
   onResume(cb: () => void): () => void
   onBack?(back: () => boolean): () => void
   onNote?(open: (tag: string) => void): () => void
+  phone?: PhoneBridge
+  pinHome?(): Promise<boolean>
   onQuit?(cb: () => Promise<void>): void
   background?(config: BackgroundConfig | null): Promise<BackgroundReport | null>
   scan?(instructions: string): Promise<string | null>

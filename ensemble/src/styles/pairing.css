@@ -1,26 +1,80 @@
-.pairing {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 18px 16px 14px;
-  text-align: center;
+.qr {
+  align-self: stretch;
+  max-width: 480px;
+  text-align: left;
+  cursor: zoom-in;
 }
 
-.qr {
-  width: min(100%, 300px);
-  height: auto;
+.qr__box {
+  display: block;
+}
+
+.qr__box svg {
+  display: block;
   border-radius: 12px;
 }
 
-.pairing p {
-  color: var(--muted);
-  font-size: 14.5px;
-  max-width: 340px;
+.qr-large {
+  position: fixed;
+  inset: 0;
+  z-index: 52;
+  padding: 16px;
+  background: #fff;
+  cursor: zoom-out;
 }
 
-.pairing__actions {
+.qr-large .qr__box {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+.phone-guide {
+  gap: 28px;
+}
+
+.phone-guide .btn {
+  align-self: flex-start;
+}
+
+.phone-progress {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+.phone-asks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14.5px;
+}
+
+.phone-asks strong {
+  display: block;
+  font-weight: 600;
+}
+
+.phone-asks span {
+  color: var(--muted);
+}
+
+.phone-step__head {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.phone-actions {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 

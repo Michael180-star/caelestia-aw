@@ -27,6 +27,7 @@ export function Settings() {
   const s = useEnsemble((st) => st.settings)
   const set = (patch: Partial<SettingsT>) => patchSettings(patch)
   const desktop = app.platform.kind === 'desktop'
+  const { pinHome } = app.platform
 
   return (
     <Page title={t('screen.settings')} onBack={() => ui.set({ screen: null })}>
@@ -52,6 +53,7 @@ export function Settings() {
             <Row label={t('settings.shortcut')} hint={t('settings.shortcutHint')} onClick={() => ui.set({ screen: 'pc' })} />
           </>
         )}
+        {pinHome && <Row label={t('home.pin')} hint={t('home.hint')} onClick={() => void pinHome().then((asked) => ui.toast(t(asked ? 'home.asked' : 'home.refused'), 8000), ui.fail)} />}
       </Section>
 
       <Section title={t('settings.look')}>

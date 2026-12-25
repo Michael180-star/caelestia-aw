@@ -358,7 +358,7 @@ button.cloud-line:hover {
   font-size: 14.5px;
 }
 
-.guide-step__error {
+.guide-step__body > .guide-step__error {
   color: var(--danger);
   font-size: 14px;
 }

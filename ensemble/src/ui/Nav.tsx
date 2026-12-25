@@ -50,14 +50,14 @@ export function Nav() {
             <Hash size={18} /> {c.title}
           </button>
         ))}
-        <button className="nav__item nav__item--quiet" onClick={() => ui.set({ screen: 'channels', menu: false })}>
+        <button className="nav__item nav__item--quiet" onClick={() => ui.set({ screen: 'channels', back: null, menu: false })}>
           <Plus size={18} /> {t('nav.channels')}
         </button>
       </div>
       <div className="nav__group">
         {ITEMS.filter((i) => !i.desktop || app.platform.kind === 'desktop').map(({ screen: id, key, Icon }) => (
           <Fragment key={id}>
-            <button className={`nav__item${screen === id ? ' is-active' : ''}`} onClick={() => ui.set({ screen: id, menu: false, planDay: null })}>
+            <button className={`nav__item${screen === id ? ' is-active' : ''}`} onClick={() => ui.set({ screen: id, back: null, menu: false, planDay: null })}>
               <Icon size={18} /> {t(key)}
               {id === 'day' && left > 0 && <span className="nav__count">{left}</span>}
             </button>
@@ -65,7 +65,7 @@ export function Nav() {
           </Fragment>
         ))}
       </div>
-      <button className={`nav__sync nav__sync--${cloud ? sync : 'off'}`} onClick={() => ui.set({ screen: 'sync', menu: false })}>
+      <button className={`nav__sync nav__sync--${cloud ? sync : 'off'}`} onClick={() => ui.set({ screen: 'sync', back: null, menu: false })}>
         <span />
         {t(`sync.${cloud ? sync : 'off'}`)}
       </button>

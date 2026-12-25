@@ -4,7 +4,7 @@ export interface Reply extends RawResponse {
   location: string | null
 }
 
-export type Transport = (req: RawRequest) => Promise<Reply>
+export type Transport = (req: Omit<RawRequest, 'method'> & { method: string }) => Promise<Reply>
 
 const SCHOOL = /^(?:[a-z0-9-]+\.)+webuntis\.com$/
 const CALENDAR = /^\ufeff?\s*BEGIN:VCALENDAR/i

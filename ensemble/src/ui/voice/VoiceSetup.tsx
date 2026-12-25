@@ -13,7 +13,7 @@ export function VoiceSetup({ download, text, onStart }: { download: VoiceDownloa
       <p>{text}</p>
       {download.state === 'downloading' ? (
         <>
-          <div className="voice__progress">
+          <div className="progress">
             <span style={{ width: `${percent}%` }} />
           </div>
           <p>{t('voice.downloading', { percent })}</p>

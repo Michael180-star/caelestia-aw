@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { askSchool, fromNative, loadCalendar, type Reply } from './request'
+import { askSchool, fromNative, loadCalendar, type Reply, type Transport } from './request'
 import type { RawRequest } from './types'
 
 const web = (pages: Record<string, Partial<Reply>>) => {
-  const seen: RawRequest[] = []
-  return { seen, send: async (req: RawRequest): Promise<Reply> => (seen.push(req), { status: 200, cookies: [], text: '', location: null, ...pages[req.url] }) }
+  const seen: Parameters<Transport>[0][] = []
+  const send: Transport = async (req) => (seen.push(req), { status: 200, cookies: [], text: '', location: null, ...pages[req.url] })
+  return { seen, send }
 }
 const get = (url: string): RawRequest => ({ url, method: 'GET', headers: {} })
 const CAL = 'BEGIN:VCALENDAR\r\nEND:VCALENDAR'

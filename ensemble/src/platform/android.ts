@@ -1,4 +1,4 @@
-import { CapacitorCookies, CapacitorHttp } from '@capacitor/core'
+import { CapacitorCookies, CapacitorHttp, registerPlugin } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { BackgroundRunner } from '@capacitor/background-runner'
 import { Directory, Filesystem } from '@capacitor/filesystem'
@@ -11,6 +11,7 @@ import { askSchool, fromNative, loadCalendar, type Transport } from './request'
 import { notificationId } from '../core/ids'
 import { androidVoice } from './voice/android'
 
+const HomeShortcut = registerPlugin<{ pin(): Promise<{ asked: boolean }> }>('HomeShortcut')
 const decoder = new TextDecoder()
 
 function bytesToBase64(bytes: Uint8Array) {
@@ -98,6 +99,7 @@ export function androidPlatform(): Platform {
       ]
       return () => handles.forEach((handle) => void handle.then((h) => h.remove()))
     },
+    pinHome: async () => (await HomeShortcut.pin()).asked,
     voice: androidVoice(),
     async background(config) {
       if (config) await mayNotify()

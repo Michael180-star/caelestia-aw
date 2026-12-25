@@ -17,6 +17,7 @@ files:
   - node_modules/onnxruntime-node/bin/napi-v6/${os}/${arch}/onnxruntime_binding.node
   - node_modules/onnxruntime-node/bin/napi-v6/${os}/${arch}/libonnxruntime.so.1
   - node_modules/onnxruntime-node/bin/napi-v6/${os}32/${arch}/*
+beforePack: scripts/check-phone-app.mjs
 asarUnpack:
   - node_modules/onnxruntime-node/bin/**/*
 extraResources:
@@ -24,6 +25,8 @@ extraResources:
     to: browser/node_modules/@playwright/mcp
   - from: node_modules/playwright-core
     to: browser/node_modules/playwright-core
+  - from: android/app/build/outputs/apk/release/app-release.apk
+    to: phone/Ensemble.apk
 publish: null
 linux:
   target: [AppImage, pacman, deb]

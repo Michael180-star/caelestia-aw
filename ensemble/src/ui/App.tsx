@@ -36,6 +36,7 @@ export function App() {
   const ready = useEnsemble((s) => s.ready)
   const onboarded = useEnsemble((s) => s.settings.onboarded)
   const motionLevel = useEnsemble((s) => s.settings.motion)
+  const settingUp = useUi((s) => s.settingUp)
   useSetupFile(ready)
   useEffect(() => platform.onBack?.(goBack), [platform])
   useEffect(() => platform.onNote?.(ui.follow), [platform])
@@ -46,7 +47,7 @@ export function App() {
         <div className="boot">
           <Orb state="working" />
         </div>
-      ) : onboarded ? (
+      ) : onboarded && !settingUp ? (
         <Shell />
       ) : (
         <>

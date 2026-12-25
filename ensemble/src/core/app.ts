@@ -1,4 +1,4 @@
-import type { BackgroundConfig, BackgroundReport, LoginRef, Platform } from '../platform/types'
+import type { BackgroundConfig, BackgroundReport, LoginRef, PhoneLink, PhoneProblem, Platform } from '../platform/types'
 import { Runner, type RunnerText } from './runner'
 import { around, availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, loginRef, newAccount, onlyOn, pcOnline, renewals, routineSecret, sameLogin, usableHere } from './accounts'
 import { amendAccount, heartbeat, openJob, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
@@ -483,6 +483,12 @@ export class Ensemble {
     if (!s.repo || !github) return null
     const access = await Promise.all(FEED_IDS.map(async (id) => [id, await this.feeds.access(id)] as const))
     return pairingCode({ repo: s.repo.name, github, routines: await this.routineTokens(), ...(Object.fromEntries(access.filter(([, a]) => a)) as Pick<Pairing, 'untis' | 'calendar'>) })
+  }
+
+  async phoneLink(): Promise<PhoneLink | { problem: PhoneProblem } | null> {
+    const { repo } = store.get()
+    const token = repo ? await this.platform.secrets.get(GITHUB_SECRET) : null
+    return repo && token && this.platform.phone ? this.platform.phone.link(repo.name, token) : null
   }
 
   private async backgroundConfig(): Promise<BackgroundConfig | null> {

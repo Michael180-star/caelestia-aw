@@ -10,7 +10,7 @@ import { RepoRefused } from './github/setup'
 import { readPairing } from './pairing'
 import { readSetupFile, type SetupFile } from './setupFile'
 import { idbFiles } from '../platform/files'
-import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, LocalBridge, LocalRunRequest, LoginRef, Platform } from '../platform/types'
+import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, LocalBridge, LocalRunRequest, LoginRef, PhoneBridge, Platform } from '../platform/types'
 import type { Account, Device, PlanItem, Routine, Task, UsageSnapshot } from './types'
 import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
@@ -533,10 +533,24 @@ describe('pairing and setup', () => {
     await vi.waitFor(() => expect(store.get().feeds.untis.fetchedAt).toBeGreaterThanOrEqual(now + 2 * HOUR))
   })
 
+  const asked: string[][] = []
+  const link = { url: 'https://signed.example/1', until: now + 60_000 }
+  const phone: PhoneBridge = { app: async () => null, link: async (...args) => (asked.push(args), link), onProgress: () => () => undefined, saveApp: async () => '' }
+
   it('a PC without a connected repo has no code to show', async () => {
-    app = new Ensemble(platform(), text)
+    app = new Ensemble({ ...platform(), phone }, text)
     await app.start()
     expect(await app.pairingCode()).toBeNull()
+    expect(await app.phoneLink()).toBeNull()
+    expect(asked).toEqual([])
+  })
+
+  it('shares the phone app through the connected repo, with its own token', async () => {
+    const fake = new FakeGitHub()
+    app = new Ensemble({ ...platform({ fake, secrets: linked(fake) }), phone }, text)
+    await app.start()
+    expect(await app.phoneLink()).toEqual(link)
+    expect(asked).toEqual([[fake.repo, fake.token]])
   })
 
   const setup = (over: Partial<SetupFile> = {}): SetupFile => {

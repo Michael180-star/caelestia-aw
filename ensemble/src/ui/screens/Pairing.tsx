@@ -1,62 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ScanLine } from 'lucide-react'
 import { cloudReady } from '../../core/accounts'
 import { readPairing } from '../../core/pairing'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
-import { Row, Section } from '../components/Form'
-import { QrCode } from '../components/QrCode'
 import { useApp } from '../context'
 import { connectError } from '../errors'
-import { useCloudCount } from '../hooks'
 import { ui } from '../state'
-
-const SHOW_CODE_MS = 3 * 60_000
-
-export function ShowPairing() {
-  const t = useT()
-  const app = useApp()
-  const devices = useEnsemble((s) => s.devices)
-  const { ready, total } = useCloudCount()
-  const [code, setCode] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!code) return
-    const timer = setTimeout(() => setCode(null), SHOW_CODE_MS)
-    return () => clearTimeout(timer)
-  }, [code])
-
-  const show = async () => {
-    const next = await app.pairingCode()
-    if (next) setCode(next)
-    else ui.toast(t('problem.token'))
-  }
-  const copy = async () => {
-    await navigator.clipboard.writeText(code ?? '')
-    ui.toast(t('pair.copied'))
-  }
-  const phones = Object.values(devices).filter((d) => d.kind === 'android').length
-  return (
-    <Section title={t('pair.title')} note={code ? t('pair.secret') : ready < total ? t('pair.cloudFirst', { n: ready, m: total }) : t('pair.note')}>
-      {code ? (
-        <div className="pairing">
-          <QrCode text={code} label={t('pair.qrLabel')} />
-          <p>{t('pair.scanThis')}</p>
-          <span className="pairing__actions">
-            <button className="btn btn--ghost btn--small" onClick={() => void copy().catch(ui.fail)}>
-              {t('pair.copy')}
-            </button>
-            <button className="btn btn--ghost btn--small" onClick={() => setCode(null)}>
-              {t('pair.hide')}
-            </button>
-          </span>
-        </div>
-      ) : (
-        <Row label={t('pair.show')} hint={phones ? t('pair.again') : t('pair.showHint')} onClick={() => void show().catch(ui.fail)} />
-      )}
-    </Section>
-  )
-}
 
 export function PairPhone({ onDone }: { onDone?: () => void }) {
   const t = useT()

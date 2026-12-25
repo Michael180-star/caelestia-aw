@@ -13,7 +13,7 @@ import { connectError } from '../errors'
 import { relative } from '../format'
 import { useCloudCount, useNow } from '../hooks'
 import { ui } from '../state'
-import { PairPhone, ShowPairing, useCloudGap } from './Pairing'
+import { PairPhone, useCloudGap } from './Pairing'
 
 export function SyncCloud() {
   const t = useT()
@@ -36,7 +36,11 @@ export function SyncCloud() {
         <Connect initial={repo?.name ?? ''} onDone={() => setEditing(false)} onCancel={repo || phone ? () => setEditing(false) : undefined} />
       )}
       {repo && <WorkPlace />}
-      {repo && !phone && <ShowPairing />}
+      {repo && !phone && (
+        <Section>
+          <Row label={t('screen.phone')} hint={t('pair.showHint')} onClick={() => ui.set({ screen: 'phone', back: 'sync' })} />
+        </Section>
+      )}
       {repo && (phone || gap > 0) && <PairSection phone={phone} connected gap={gap} />}
       <Devices />
     </Page>
