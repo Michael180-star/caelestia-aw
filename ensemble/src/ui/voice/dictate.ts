@@ -1,0 +1,65 @@
+import { store } from '../../core/store'
+import { Field } from '../../core/voice/dictation'
+import { problemOf, type VoiceProblem } from '../../core/voice/reducer'
+import type { VoiceBridge } from '../../platform/types'
+import { ui } from '../state'
+
+interface Run {
+  key: string
+  stopped: boolean
+  quiet: boolean
+  over: Promise<unknown>
+}
+
+let running: Run | null = null
+
+function stop(voice: VoiceBridge, run: Run): void {
+  if (run.stopped) return
+  run.stopped = true
+  voice.stopListening()
+}
+
+async function listen(voice: VoiceBridge, run: Run): Promise<VoiceProblem | 'nothing' | null> {
+  const { language, voiceFast: fast, voiceName } = store.get().settings
+  const { key } = run
+  voice.stopSpeaking()
+  const status = await voice.status({ language, fast, voice: voiceName })
+  if (run.stopped) return null
+  if (!status.listen) {
+    if (status.download) ui.set({ dictateSetup: key })
+    return status.download ? null : 'unavailable'
+  }
+  const field = new Field(ui.draft(key).text)
+  const write = (heard: string) => ui.edit(key, { text: field.next(ui.draft(key).text, heard) })
+  const onPhase = (mic: boolean, writing: boolean) => void (running === run && ui.set({ dictation: { key, mic, writing } }))
+  const heard = await voice.listen({ language, fast, continuous: true, onPartial: write, onPhase })
+  write(heard)
+  return heard || run.quiet ? null : 'nothing'
+}
+
+export function dictate(voice: VoiceBridge, key: string): Promise<VoiceProblem | 'nothing' | null> {
+  if (running?.key === key) {
+    stop(voice, running)
+    return Promise.resolve(null)
+  }
+  const run: Run = { key, stopped: false, quiet: false, over: Promise.resolve() }
+  running = run
+  ui.set({ dictation: { key, mic: false, writing: false }, dictateSetup: null })
+  const result = listen(voice, run)
+    .catch(problemOf)
+    .finally(() => {
+      if (running !== run) return
+      running = null
+      ui.set({ dictation: null })
+    })
+  run.over = result
+  return result
+}
+
+export async function finishDictation(voice: VoiceBridge | undefined, key?: string): Promise<void> {
+  const run = running
+  if (!run || !voice || (key && run.key !== key)) return
+  run.quiet = true
+  stop(voice, run)
+  await run.over
+}

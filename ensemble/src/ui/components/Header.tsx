@@ -7,7 +7,7 @@ import { Orb, useOrbState } from './Orb'
 export function Header() {
   const t = useT()
   const name = useEnsemble((s) => s.settings.name)
-  const listening = useUi((s) => s.listening)
+  const listening = useUi((s) => !!s.dictation)
   const state = useOrbState(listening)
   const onOrb = () => (state === 'needs' ? ui.set({ tab: 'tasks' }) : ui.compose())
   return (

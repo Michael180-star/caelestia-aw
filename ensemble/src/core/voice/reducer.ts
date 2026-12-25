@@ -1,5 +1,9 @@
 export type VoicePhase = 'listening' | 'thinking' | 'cloud' | 'speaking' | 'idle' | 'closed'
-export type VoiceProblem = 'denied' | 'unavailable' | 'failed'
+export type VoiceProblem = 'denied' | 'microphone' | 'unavailable' | 'failed'
+
+const KNOWN = ['denied', 'microphone', 'unavailable'] as const
+
+export const problemOf = (e: unknown): VoiceProblem => KNOWN.find((k) => e instanceof Error && e.message.endsWith(k)) ?? 'failed'
 
 export interface VoiceState {
   phase: VoicePhase

@@ -1,8 +1,9 @@
-import { PauseDetector } from '../../core/voice/pause'
+import { PauseDetector, type PauseOptions } from '../../core/voice/pause'
 
 const RATE = 16000
 const FRAME_MS = 50
 const OPTIONS = { frameMs: FRAME_MS, startMs: 150, silenceMs: 1100, waitMs: 8000, maxMs: 60_000 }
+const DICTATION = { ...OPTIONS, waitMs: 20_000, maxMs: 28_000 }
 const BEFORE = 6
 const AFTER = 6
 const NO_SIGNAL_MS = 3000
@@ -27,38 +28,64 @@ export function speechOf(frames: Float32Array[], d: PauseDetector): Float32Array
   return out
 }
 
+export class Segmenter {
+  private frames: Float32Array[] = []
+  private detector: PauseDetector
+
+  constructor(
+    options: PauseOptions,
+    private onSpeech?: (audio: Float32Array) => void,
+  ) {
+    this.detector = new PauseDetector(options)
+  }
+
+  push(frame: Float32Array): boolean {
+    this.frames.push(frame)
+    const state = this.detector.push(rms(frame))
+    if (state !== 'done' || !this.onSpeech) return state !== 'done' && state !== 'nothing'
+    this.onSpeech(this.rest())
+    this.frames = []
+    this.detector.restart()
+    return true
+  }
+
+  rest(): Float32Array {
+    return speechOf(this.frames, this.detector)
+  }
+}
+
 async function microphone(): Promise<MediaStream> {
   try {
     return await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
   } catch (e) {
-    throw new Error(e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'denied' : 'unavailable')
+    throw new Error(e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'denied' : 'microphone')
   }
 }
 
-export function record(): Recording {
+export function record(onOpen: () => void, onSpeech?: (audio: Float32Array) => void): Recording {
   let end = () => {}
   let stopped = false
   const done = (async () => {
     const stream = await microphone()
     const ctx = new AudioContext({ sampleRate: RATE })
-    const detector = new PauseDetector(OPTIONS)
-    const frames: Float32Array[] = []
+    const cut = new Segmenter(onSpeech ? DICTATION : OPTIONS, onSpeech)
+    let signal = false
     try {
       await ctx.audioWorklet.addModule(new URL('voice/capture.js', document.baseURI).href)
       await ctx.resume()
       const source = ctx.createMediaStreamSource(stream)
       const node = new AudioWorkletNode(ctx, 'ensemble-capture')
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => !frames.length && reject(new Error('unavailable')), NO_SIGNAL_MS)
+        const timer = setTimeout(() => !signal && reject(new Error('microphone')), NO_SIGNAL_MS)
         end = () => {
           clearTimeout(timer)
           resolve()
         }
         if (stopped) return end()
         node.port.onmessage = (e: MessageEvent<Float32Array>) => {
-          frames.push(e.data)
-          const state = detector.push(rms(e.data))
-          if (state === 'done' || state === 'nothing') end()
+          if (!signal) onOpen()
+          signal = true
+          if (!cut.push(e.data)) end()
         }
         source.connect(node)
         node.connect(ctx.destination)
@@ -69,7 +96,7 @@ export function record(): Recording {
       stream.getTracks().forEach((t) => t.stop())
       void ctx.close()
     }
-    return speechOf(frames, detector)
+    return cut.rest()
   })()
   return {
     done,

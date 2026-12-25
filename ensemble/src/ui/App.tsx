@@ -24,6 +24,7 @@ import { Tasks } from './tasks/Tasks'
 import { useSetupFile } from './useSetupFile'
 import { useTheme } from './useTheme'
 import { useApp } from './context'
+import { DictateSetup } from './voice/Dictate'
 import { useReadAloud } from './voice/useReadAloud'
 import { VoiceMode } from './voice/VoiceMode'
 
@@ -75,6 +76,7 @@ function Shell() {
   const taskId = useUi((s) => s.taskId)
   const newTask = useUi((s) => s.newTask)
   const talking = useUi((s) => s.voice)
+  const dictateSetup = useUi((s) => s.dictateSetup)
   const camera = useUi((s) => s.camera)
   const viewer = useUi((s) => s.viewer)
   const voice = app.platform.voice
@@ -121,6 +123,7 @@ function Shell() {
         {taskId && <TaskDetail key={taskId} id={taskId} />}
         {newTask && <NewTask key="new-task" />}
         {talking && voice && <VoiceMode key="voice" voice={voice} />}
+        {dictateSetup && voice && <DictateSetup key="dictate-setup" voice={voice} target={dictateSetup} />}
         {camera && <Camera key="camera" target={camera} />}
         {viewer && <Viewer key="viewer" file={viewer} />}
       </AnimatePresence>

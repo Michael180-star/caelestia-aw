@@ -2,22 +2,21 @@ import { useCallback, useEffect, useMemo, useReducer } from 'react'
 import { motion } from 'motion/react'
 import { Mic, MicOff, X } from 'lucide-react'
 import { store, useEnsemble } from '../../core/store'
-import { initVoice, voiceReducer, type VoicePhase, type VoiceProblem } from '../../core/voice/reducer'
+import { initVoice, problemOf, voiceReducer, type VoicePhase } from '../../core/voice/reducer'
 import { translate, useT } from '../../i18n'
-import type { VoiceBridge, VoiceDownload } from '../../platform/types'
+import type { VoiceBridge } from '../../platform/types'
 import { useBack } from '../back'
 import { Orb, type OrbState } from '../components/Orb'
 import { useApp } from '../context'
 import { ui, useUi } from '../state'
 import { Conversation } from './conversation'
 import { useVoiceStatus } from './useVoiceStatus'
+import { megabytes, VoiceSetup } from './VoiceSetup'
 
 const ORB: Record<VoicePhase, OrbState> = { listening: 'listening', thinking: 'working', cloud: 'cloud', speaking: 'speaking', idle: 'idle', closed: 'idle' }
 const REPLYING = new Set<VoicePhase>(['thinking', 'cloud', 'speaking'])
 
-const problemOf = (e: unknown): VoiceProblem => (e instanceof Error && (e.message === 'denied' || e.message === 'unavailable') ? e.message : 'failed')
 const tail = (text: string, max = 240) => (text.length <= max ? text : `… ${text.slice(-max).replace(/^\S*\s/, '')}`)
-export const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`
 
 export function VoiceMode({ voice }: { voice: VoiceBridge }) {
   const t = useT()
@@ -86,7 +85,7 @@ export function VoiceMode({ voice }: { voice: VoiceBridge }) {
     <motion.div className="voice" role="dialog" aria-label={t('composer.voice')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
       <div className="voice__stage">
         {setup ? (
-          <VoiceSetup download={setup} onStart={prepare} />
+          <VoiceSetup download={setup} text={t('voice.setup', { size: megabytes(setup.size) })} onStart={prepare} />
         ) : (
           <>
             <Orb state={phase === 'idle' && state.muted ? 'paused' : ORB[phase]} size={152} onClick={tap} label={label} />
@@ -107,31 +106,5 @@ export function VoiceMode({ voice }: { voice: VoiceBridge }) {
         </button>
       </div>
     </motion.div>
-  )
-}
-
-function VoiceSetup({ download, onStart }: { download: VoiceDownload; onStart: () => void }) {
-  const t = useT()
-  const percent = Math.round(download.progress * 100)
-  return (
-    <div className="voice__setup">
-      <Orb state={download.state === 'downloading' ? 'working' : 'idle'} size={120} label={t('composer.voice')} />
-      <p>{t('voice.setup', { size: megabytes(download.size) })}</p>
-      {download.state === 'downloading' ? (
-        <>
-          <div className="voice__progress">
-            <span style={{ width: `${percent}%` }} />
-          </div>
-          <p>{t('voice.downloading', { percent })}</p>
-        </>
-      ) : (
-        <>
-          {download.state === 'error' && <p className="voice__error">{t('voice.downloadFailed', { error: download.error ?? '' })}</p>}
-          <button className="btn btn--primary" onClick={onStart}>
-            {t('voice.download')}
-          </button>
-        </>
-      )}
-    </div>
   )
 }

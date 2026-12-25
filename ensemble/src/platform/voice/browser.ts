@@ -37,17 +37,20 @@ export function browserVoice(recognize: boolean): VoiceBridge | undefined {
       synth.addEventListener('voiceschanged', changed)
       return () => synth.removeEventListener('voiceschanged', changed)
     },
-    listen({ language, onPartial }) {
+    listen({ language, continuous, onPartial, onPhase }) {
       finish?.()
       if (!Rec) return Promise.reject(new Error('unavailable'))
       return new Promise<string>((resolve, reject) => {
         const rec = new Rec()
         let last = ''
         let failure: Error | null = null
-        const end = () => rec.stop()
+        const end = () => {
+          onPhase?.(false, true)
+          rec.stop()
+        }
         rec.lang = speechTag(language)
         rec.interimResults = true
-        rec.continuous = false
+        rec.continuous = !!continuous
         rec.onresult = (e) => {
           last = Array.from(e.results, (r) => r[0]?.transcript ?? '').join('')
           onPartial(last)
@@ -62,6 +65,7 @@ export function browserVoice(recognize: boolean): VoiceBridge | undefined {
         }
         finish = end
         rec.start()
+        onPhase?.(true, false)
       })
     },
     stopListening: () => finish?.(),

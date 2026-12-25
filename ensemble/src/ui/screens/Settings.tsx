@@ -8,7 +8,7 @@ import { Choice, Row, Section, Segmented, Select, Slider, Toggle } from '../comp
 import { Page } from '../components/Page'
 import { useApp } from '../context'
 import { ui } from '../state'
-import { megabytes } from '../voice/VoiceMode'
+import { megabytes } from '../voice/VoiceSetup'
 import { useVoiceStatus } from '../voice/useVoiceStatus'
 import { SetupChecklist } from './SetupChecklist'
 

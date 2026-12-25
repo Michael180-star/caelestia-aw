@@ -1,17 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowUp, Camera, ListTodo, Mic, Paperclip, Plus, Repeat } from 'lucide-react'
+import { ArrowUp, Camera, ListTodo, Paperclip, Plus, Repeat } from 'lucide-react'
 import { createTask } from '../../core/actions'
-import { useEnsemble } from '../../core/store'
+import type { Attachment } from '../../core/types'
 import { useT } from '../../i18n'
 import { useBack } from '../back'
 import { useApp } from '../context'
 import { Tray } from '../files/Files'
 import { useAttach } from '../files/pick'
 import { titleFrom } from '../format'
-import { VoiceIcon } from '../icons'
+import { SpinnerIcon, VoiceIcon } from '../icons'
 import { BLANK, CHAT, ui, useDraft, useUi } from '../state'
-import { useVoiceStatus } from '../voice/useVoiceStatus'
+import { DictateButton, DictateState } from '../voice/Dictate'
+import { finishDictation } from '../voice/dictate'
 
 export function Composer() {
   const t = useT()
@@ -20,19 +21,14 @@ export function Composer() {
   const attach = useAttach(CHAT)
   const focus = useUi((s) => s.focus)
   const threadId = useUi((s) => s.threadId)
-  const listening = useUi((s) => s.listening)
-  const language = useEnsemble((s) => s.settings.language)
-  const fast = useEnsemble((s) => s.settings.voiceFast)
+  const dictating = useUi((s) => s.dictation?.key === CHAT)
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
-  const dictation = useRef(0)
   const [menu, setMenu] = useState(false)
+  const [sending, setSending] = useState(false)
   const voice = app.platform.voice
-  const [status] = useVoiceStatus(voice)
-  const canDictate = !!status?.listen
-  const canTalk = !!status && (status.listen || !!status.download)
   const text = draft.trim()
-  const busy = loading.length > 0
+  const busy = loading.length > 0 || sending
   const full = !!text || !!files.length || busy
   useBack(menu ? () => setMenu(false) : null)
 
@@ -63,24 +59,28 @@ export function Composer() {
     el.style.height = `${Math.min(el.scrollHeight, 168)}px`
   }, [draft])
 
-  const send = () => {
-    if (!full || busy) return
-    if (listening) {
-      dictation.current++
-      voice?.stopListening()
-      ui.set({ listening: false })
+  const take = async (use: (text: string, files: Attachment[]) => void) => {
+    if (dictating) {
+      setSending(true)
+      await finishDictation(voice)
+      setSending(false)
     }
-    app.runner.send(threadId, text, false, files)
+    const now = ui.draft(CHAT)
     ui.edit(CHAT, BLANK)
+    use(now.text.trim(), now.files)
+  }
+
+  const send = () => {
+    if (full && !busy) void take((said, attached) => app.runner.send(threadId, said, false, attached))
   }
 
   const asTask = () => {
     setMenu(false)
-    if (text) {
-      app.runner.startTask(createTask({ title: titleFrom(text), goal: text, threadId, files }).id)
+    void take((goal, attached) => {
+      if (!goal) return ui.openTask({ files: attached })
+      app.runner.startTask(createTask({ title: titleFrom(goal), goal, threadId, files: attached }).id)
       ui.set({ tab: 'tasks' })
-    } else ui.openTask({ files })
-    ui.edit(CHAT, BLANK)
+    })
   }
 
   const add = (pick: () => void) => {
@@ -93,27 +93,11 @@ export function Composer() {
     ui.set({ screen: 'routines' })
   }
 
-  const listen = async () => {
-    if (!voice) return
-    if (listening) return voice.stopListening()
-    const id = ++dictation.current
-    const before = draft ? `${draft} ` : ''
-    const mine = () => id === dictation.current
-    ui.set({ listening: true })
-    try {
-      const heard = await voice.listen({ language, fast, onPartial: (part) => mine() && ui.edit(CHAT, { text: before + part }) })
-      if (heard && mine()) ui.edit(CHAT, { text: before + heard })
-    } catch (e) {
-      if (e instanceof Error && e.message === 'denied') ui.toast(t('voice.denied'))
-    } finally {
-      if (mine()) ui.set({ listening: false })
-    }
-  }
-
-  const round = full ? send : listening ? () => voice?.stopListening() : canTalk ? () => ui.set({ voice: true }) : () => input.current?.focus()
+  const round = full ? send : voice ? () => ui.set({ voice: true }) : () => input.current?.focus()
 
   return (
     <div className="composer" ref={root}>
+      <DictateState target={CHAT} />
       <Tray target={CHAT} />
       <button className="icon-btn" onClick={() => setMenu((m) => !m)} aria-label={t('composer.more')} aria-expanded={menu}>
         <Plus size={22} strokeWidth={1.6} />
@@ -122,7 +106,8 @@ export function Composer() {
         ref={input}
         rows={1}
         value={draft}
-        placeholder={listening ? t('composer.listening') : t('composer.placeholder')}
+        placeholder={dictating ? '' : t('composer.placeholder')}
+        readOnly={sending}
         enterKeyHint="send"
         onChange={(e) => ui.edit(CHAT, { text: e.target.value })}
         onKeyDown={(e) => {
@@ -132,13 +117,9 @@ export function Composer() {
           }
         }}
       />
-      {canDictate && (
-        <button className={`icon-btn${listening ? ' is-listening' : ''}`} onClick={() => void listen()} aria-label={t('composer.dictate')} aria-pressed={listening}>
-          <Mic size={21} strokeWidth={1.6} />
-        </button>
-      )}
-      <button className={`composer__send${listening ? ' is-listening' : ''}`} onClick={round} disabled={busy} aria-label={full ? t('composer.send') : listening ? t('composer.dictate') : canTalk ? t('composer.voice') : t('composer.send')}>
-        {full || listening || !canTalk ? <ArrowUp size={18} strokeWidth={2} /> : <VoiceIcon size={20} />}
+      <DictateButton target={CHAT} />
+      <button className="composer__send" onClick={round} disabled={busy} aria-label={full || !voice ? t('composer.send') : t('composer.voice')}>
+        {sending ? <SpinnerIcon size={18} className="spin" /> : full || !voice ? <ArrowUp size={18} strokeWidth={2} /> : <VoiceIcon size={20} />}
       </button>
       <AnimatePresence>
         {menu && (

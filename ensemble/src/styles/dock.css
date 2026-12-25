@@ -60,10 +60,6 @@
   height: 36px;
 }
 
-.composer .icon-btn.is-listening {
-  color: var(--accent);
-}
-
 .composer__send {
   width: 36px;
   height: 36px;
@@ -78,18 +74,6 @@
 
 .composer__send:active {
   transform: scale(0.94);
-}
-
-.composer__send.is-listening {
-  background: var(--accent);
-  color: #fff;
-  animation: glow-btn 1.4s ease-in-out infinite;
-}
-
-@keyframes glow-btn {
-  50% {
-    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 22%, transparent);
-  }
 }
 
 .popover {

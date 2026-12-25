@@ -27,6 +27,13 @@ export class PauseDetector {
     return this.state === 'waiting' ? 0 : this.quiet
   }
 
+  restart(): void {
+    const speaking = this.state === 'done' && this.quiet * this.o.frameMs < this.o.silenceMs
+    this.state = speaking ? 'speaking' : 'waiting'
+    this.speechStart = speaking ? 0 : -1
+    this.frames = this.run = this.quiet = 0
+  }
+
   push(rms: number): PauseState {
     if (this.state === 'done' || this.state === 'nothing') return this.state
     if (this.floor < 0) this.floor = rms

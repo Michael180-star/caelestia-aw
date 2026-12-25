@@ -13,6 +13,7 @@ export class Whisper {
 
   async transcribe(dir: string, audio: Float32Array, model: string, language: string): Promise<string> {
     const asr = await this.load(dir, model)
+    if (!audio.length) return ''
     const long = audio.length > 30 * RATE ? { chunk_length_s: 30, stride_length_s: 5 } : {}
     const out = await asr(audio, { language: language === 'en' ? 'english' : 'german', task: 'transcribe', ...long })
     return clean((Array.isArray(out) ? out : [out]).map((o) => o.text).join(' '))

@@ -79,6 +79,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  align-self: center;
+  text-align: center;
   gap: 16px;
   max-width: 420px;
   color: var(--muted);
@@ -109,4 +111,35 @@
   margin-right: 6px;
   vertical-align: -2px;
   color: var(--faint);
+}
+
+.dictate.is-listening,
+.dictate.is-listening:hover {
+  background: var(--accent);
+  color: #fff;
+  animation: glow-btn 1.4s ease-in-out infinite;
+}
+
+@keyframes glow-btn {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+}
+
+.dictate__state {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.dictate__state.is-on::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
 }

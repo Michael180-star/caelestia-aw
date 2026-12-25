@@ -188,7 +188,9 @@ export interface VoiceWant {
 export interface ListenOptions {
   language: string
   fast: boolean
+  continuous?: boolean
   onPartial(text: string): void
+  onPhase?(mic: boolean, writing: boolean): void
 }
 
 export interface SpeakOptions {

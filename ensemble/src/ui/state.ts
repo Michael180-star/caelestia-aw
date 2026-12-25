@@ -32,7 +32,8 @@ export interface UiState {
   focus: number
   camera: string | null
   viewer: Attachment | null
-  listening: boolean
+  dictation: { key: string; mic: boolean; writing: boolean } | null
+  dictateSetup: string | null
   voice: boolean
   toast: { id: number; text: string } | null
   ask: Question | null
@@ -51,7 +52,8 @@ export const useUi = create<UiState>(() => ({
   focus: 0,
   camera: null,
   viewer: null,
-  listening: false,
+  dictation: null,
+  dictateSetup: null,
   voice: false,
   toast: null,
   ask: null,
