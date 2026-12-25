@@ -308,7 +308,7 @@ async function dispatch(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State, 
     const run: RunInfo = { run: fired.run, account: fired.account, device: c.device, firedAt: fired.at, keepAliveMin: v.settings?.cloudKeepAliveMin ?? 10, sessionId: fired.sessionId, sessionUrl: fired.sessionUrl }
     info ||= await ensure(gh, runInfoPath(fired.run), json(run))
     if (!info) return
-    const prompt = r.builtin ? c.prompts[r.builtin] : r.prompt
+    const prompt = (r.builtin && c.prompts[r.builtin]) || r.prompt
     const job: CloudJob = { id: p.job, run: fired.run, kind: 'routine', title: r.title, prompt, system: c.system, threadId: r.threadId, routineId: r.id, origin: c.device, createdAt: fired.at }
     if (!(await ensure(gh, jobPath(fired.run, p.job), json(job)))) return
     st.inbox[p.job] = { run: fired.run, sha: '' }

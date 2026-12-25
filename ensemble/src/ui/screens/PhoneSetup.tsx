@@ -54,9 +54,11 @@ export function PhoneSetup() {
       ) : (
         <>
           <p className="page__intro">{t('phone.needsRepo')}</p>
-          <button className="btn btn--primary" onClick={() => ui.set({ screen: 'sync' })}>
-            {t('phone.toSync')}
-          </button>
+          <p>
+            <button className="btn btn--primary" onClick={() => ui.set({ screen: 'sync' })}>
+              {t('phone.toSync')}
+            </button>
+          </p>
         </>
       )}
     </Page>

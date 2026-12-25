@@ -282,6 +282,16 @@ describe('background runner', () => {
     expect(p.shown).toMatchObject([{ title: 'Wochenplanung', body: 'Deine Woche steht.' }])
   })
 
+  it('plans the week with the text of the routine as long as the app was only updated and not opened', async () => {
+    const gh = repo({ routines: [routine({ id: 'week', title: 'Wochenplanung', builtin: 'week', prompt: 'PLANE' })] })
+    const p = phone(gh)
+    const { week, ...older } = config(gh).prompts
+    await p.configure(config(gh, { prompts: older as BackgroundConfig['prompts'] }))
+    await p.check()
+    expect(week).toBe('WEEK')
+    expect(JSON.parse(gh.files()[`cloud/inbox/${runOf(p.fired[0].text)}/${jobId('week', due)}.json`])).toMatchObject({ prompt: 'PLANE' })
+  })
+
   it('stays silent in quiet hours and for kinds switched off', async () => {
     const night = new Date('2026-12-21T23:00:00').getTime()
     vi.setSystemTime(night)
