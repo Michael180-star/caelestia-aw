@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import type { Activity } from '../../core/types'
 import { useT } from '../../i18n'
 import { CheckIcon, SpinnerIcon } from '../icons'
-import { activityLabel, activityText } from './activity'
+import { activityLabel, activityText, stepCount } from './activity'
 
 export function ActivityLine({ steps, live }: { steps: Activity[]; live?: string | null }) {
   const t = useT()
@@ -16,7 +16,7 @@ export function ActivityLine({ steps, live }: { steps: Activity[]; live?: string
       <button className="activity__head" onClick={() => setOpen((o) => !o)} disabled={!steps.length}>
         {current ? <SpinnerIcon size={14} className="spin" /> : <CheckIcon size={14} />}
         <span>
-          {t('activity.steps', { n: steps.length })}
+          {stepCount(t, steps.length)}
           {current && ` · ${current}`}
         </span>
         {steps.length > 0 && <ChevronDown size={14} className="activity__chev" />}

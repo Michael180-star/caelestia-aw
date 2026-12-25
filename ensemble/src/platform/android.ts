@@ -46,6 +46,8 @@ async function mayNotify(): Promise<boolean> {
 }
 
 export function androidPlatform(): Platform {
+  // Capacitor lässt jedes aufgenommene Foto hier liegen, die App hat dann längst ihre Kopie.
+  void Filesystem.rmdir({ path: 'Pictures', directory: Directory.External, recursive: true }).catch(() => undefined)
   return {
     kind: 'android',
     name: 'Handy',

@@ -8,6 +8,9 @@ import { Header } from './components/Header'
 import { LoginBanner } from './components/LoginBanner'
 import { Orb } from './components/Orb'
 import { TabBar } from './components/TabBar'
+import { Camera } from './files/Camera'
+import { DropZone } from './files/DropZone'
+import { Viewer } from './files/Viewer'
 import { Make } from './make/Make'
 import { Mascots } from './mascot/Mascots'
 import { Nav } from './Nav'
@@ -69,6 +72,8 @@ function Shell() {
   const taskId = useUi((s) => s.taskId)
   const newTask = useUi((s) => s.newTask)
   const talking = useUi((s) => s.voice)
+  const camera = useUi((s) => s.camera)
+  const viewer = useUi((s) => s.viewer)
   const voice = app.platform.voice
   useReadAloud()
   return (
@@ -109,10 +114,13 @@ function Shell() {
       <ScreenHost />
       <AnimatePresence>
         {taskId && <TaskDetail key={taskId} id={taskId} />}
-        {newTask !== null && <NewTask key="new-task" template={newTask} />}
+        {newTask && <NewTask key="new-task" />}
         {talking && voice && <VoiceMode key="voice" voice={voice} />}
+        {camera && <Camera key="camera" target={camera} />}
+        {viewer && <Viewer key="viewer" file={viewer} />}
       </AnimatePresence>
       <Ask />
+      <DropZone />
       <Toast />
     </div>
   )

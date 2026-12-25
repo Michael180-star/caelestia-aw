@@ -1,22 +1,25 @@
-import { useMemo, useState } from 'react'
-import { ArrowUp } from 'lucide-react'
-import type { Message, Task } from '../../core/types'
+import { useMemo } from 'react'
+import { ArrowUp, Camera, Paperclip } from 'lucide-react'
+import type { Attachment, Message, Task } from '../../core/types'
 import { patchTask } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { ApprovalCard } from '../chat/ApprovalCard'
-import { activityText } from '../chat/activity'
+import { activityText, stepCount } from '../chat/activity'
 import { Markdown } from '../chat/Markdown'
 import { chipTone, StatusGlyph } from '../chat/TaskChip'
 import { Sheet } from '../components/Sheet'
 import { useApp } from '../context'
+import { Files, Tray } from '../files/Files'
+import { useAttach } from '../files/pick'
 import { stamp, usd } from '../format'
 import { useNow } from '../hooks'
 import { OutputRow } from '../make/OutputRow'
-import { ui } from '../state'
+import { BLANK, ui, useDraft } from '../state'
 import { useTaskLine } from './useTaskLine'
 
 const ACTIVE = new Set(['running', 'queued', 'waiting', 'needs-you'])
+const NO_FILES: Attachment[] = []
 
 export function TaskDetail({ id }: { id: string }) {
   const task = useEnsemble((s) => s.tasks[id])
@@ -32,7 +35,8 @@ function TaskSheet({ task }: { task: Task }) {
   const account = useEnsemble((s) => s.accounts.find((a) => a.id === task.session?.accountId))
   const outputs = useEnsemble((s) => s.outputs)
   const messages = useEnsemble((s) => s.messages)
-  const [note, setNote] = useState('')
+  const { text: note, files, loading } = useDraft(id)
+  const attach = useAttach(id)
   const own = useMemo(() => Object.values(outputs).filter((o) => o.taskId === id), [outputs, id])
   const approvals = useMemo(
     () => Object.values(messages).filter((m): m is Message & { approval: NonNullable<Message['approval']> } => m.kind === 'approval' && !!m.approval && m.approval.state === 'pending' && !!m.taskRefs?.includes(id)),
@@ -43,11 +47,12 @@ function TaskSheet({ task }: { task: Task }) {
   const active = ACTIVE.has(task.status)
   const tone = chipTone(task.status)
 
-  const steer = () => {
-    const text = note.trim()
-    if (!text) return
-    app.runner.startTask(id, text)
-    setNote('')
+  const busy = loading.length > 0
+  const added = !!note.trim() || files.length > 0
+
+  const start = () => {
+    app.runner.startTask(id, note.trim(), files)
+    ui.edit(id, BLANK)
   }
 
   return (
@@ -64,7 +69,7 @@ function TaskSheet({ task }: { task: Task }) {
       footer={
         <>
           {task.status === 'saved' && (
-            <button className="btn btn--primary" onClick={() => app.runner.startTask(id)}>
+            <button className="btn btn--primary" onClick={start} disabled={busy}>
               {t('task.start')}
             </button>
           )}
@@ -74,7 +79,7 @@ function TaskSheet({ task }: { task: Task }) {
             </button>
           )}
           {(task.status === 'failed' || task.status === 'cancelled') && (
-            <button className="btn btn--primary" onClick={() => app.runner.startTask(id)}>
+            <button className="btn btn--primary" onClick={start} disabled={busy}>
               {t('task.retry')}
             </button>
           )}
@@ -99,6 +104,7 @@ function TaskSheet({ task }: { task: Task }) {
       <section className="detail__block">
         <h3>{t('task.goal')}</h3>
         <p className="detail__goal">{task.goal}</p>
+        <Files files={task.files ?? NO_FILES} />
       </section>
       {task.summary && (
         <section className="detail__block">
@@ -118,7 +124,7 @@ function TaskSheet({ task }: { task: Task }) {
       )}
       {task.steps.length > 0 && (
         <section className="detail__block">
-          <h3>{t('task.steps', { n: task.steps.length })}</h3>
+          <h3>{stepCount(t, task.steps.length)}</h3>
           <ol className="steps">
             {task.steps.map((s) => (
               <li key={s.id} className={`is-${s.status}`}>
@@ -146,25 +152,32 @@ function TaskSheet({ task }: { task: Task }) {
           </>
         )}
       </dl>
-      {task.status !== 'saved' && (
-        <div className="steer">
-          <textarea
-            rows={1}
-            value={note}
-            placeholder={active ? t('task.steer') : t('task.followUp')}
-            onChange={(e) => setNote(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                steer()
-              }
-            }}
-          />
-          <button className="composer__send" disabled={!note.trim()} onClick={steer} aria-label={t('composer.send')}>
-            <ArrowUp size={18} strokeWidth={2} />
+      <div className="steer">
+        <Tray target={id} />
+        <textarea
+          rows={1}
+          value={note}
+          placeholder={active ? t('task.steer') : task.status === 'saved' ? t('task.addTo') : t('task.followUp')}
+          onChange={(e) => ui.edit(id, { text: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              if (added && !busy) start()
+            }
+          }}
+        />
+        <button className="icon-btn" onClick={attach.files} aria-label={t('files.attach')} title={t('files.attach')}>
+          <Paperclip size={19} strokeWidth={1.6} />
+        </button>
+        {attach.photo && (
+          <button className="icon-btn" onClick={attach.photo} aria-label={t('files.photo')} title={t('files.photo')}>
+            <Camera size={20} strokeWidth={1.6} />
           </button>
-        </div>
-      )}
+        )}
+        <button className="composer__send" disabled={!added || busy} onClick={start} aria-label={t('composer.send')}>
+          <ArrowUp size={18} strokeWidth={2} />
+        </button>
+      </div>
     </Sheet>
   )
 }

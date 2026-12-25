@@ -9,7 +9,7 @@ export function Header() {
   const name = useEnsemble((s) => s.settings.name)
   const listening = useUi((s) => s.listening)
   const state = useOrbState(listening)
-  const onOrb = () => (state === 'needs' ? ui.set({ tab: 'tasks' }) : ui.compose(ui.get().draft))
+  const onOrb = () => (state === 'needs' ? ui.set({ tab: 'tasks' }) : ui.compose())
   return (
     <header className="header">
       <button className="round" onClick={() => ui.set({ menu: true })} aria-label={t('menu.open')}>

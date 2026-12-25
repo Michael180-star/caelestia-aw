@@ -55,6 +55,20 @@ den Code vom PC. Abo-Anmeldungen bleiben am PC.
 - **Kurze Störung:** Nimmt Claude die Anmeldung einmal nicht an, versucht es Ensemble nach 1, 5, 15 und 60 Minuten von
   selbst noch einmal.
 
+## Dateien und Fotos
+
+Zieh Dateien einfach ins Fenster, füg sie mit Strg+V ein oder nimm „Dateien anhängen“. „Foto machen“ öffnet am Handy die
+Kamera-App, am PC die Webcam.
+
+- **Wohin:** Im Chat landen sie bei deiner Nachricht, in einer offenen Aufgabe bei dieser Aufgabe, sonst legt Ensemble
+  damit eine neue an. Das geht auch, während Claude schon daran arbeitet.
+- **Bis zu 20 Dateien** auf einmal, jede höchstens 20 MB. Ordner und größere Dateien bleiben am PC, wo sie sind, und
+  Claude bekommt ihren Pfad.
+- **Claude arbeitet mit einer Kopie**, dein Original bleibt unverändert. Große Fotos verkleinert das Handy auf 2560
+  Pixel, Text darauf bleibt lesbar.
+- **Auf allen Geräten:** Mit Abgleich liegen die Dateien etwa 30 Tage in deinem privaten Repo, damit Handy, PC und Cloud
+  sie öffnen können.
+
 ## Konten und Limits
 
 - **Verteilung:** erst die Abos, nach Anteil oder in fester Reihenfolge (Konten & Limits).

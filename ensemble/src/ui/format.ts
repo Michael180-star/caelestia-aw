@@ -46,6 +46,12 @@ export function usd(amount: number, lang: Lang): string {
   return new Intl.NumberFormat(locale(lang), { style: 'currency', currency: 'USD' }).format(amount)
 }
 
+export function fileSize(bytes: number, lang: Lang): string {
+  const mb = bytes / 1_000_000
+  if (mb < 1) return `${bytes && Math.max(1, Math.round(bytes / 1000))} KB`
+  return `${new Intl.NumberFormat(locale(lang), { maximumFractionDigits: mb < 10 ? 1 : 0 }).format(mb)} MB`
+}
+
 export function titleFrom(text: string): string {
   const words = text.trim().split(/\s+/)
   const title = words.slice(0, 7).join(' ').replace(/[.,;:!?]+$/, '')

@@ -32,7 +32,7 @@ export function Tasks() {
     <div className="view">
       <div className="view__head">
         <h1>{t('tab.tasks')}</h1>
-        <button className="pill-btn" onClick={() => ui.set({ newTask: '' })}>
+        <button className="pill-btn" onClick={() => ui.openTask()}>
           <Plus size={16} /> {t('tasks.new')}
         </button>
       </div>

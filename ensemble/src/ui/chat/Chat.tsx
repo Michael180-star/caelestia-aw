@@ -5,6 +5,7 @@ import { MAIN_THREAD } from '../../core/defaults'
 import type { Message } from '../../core/types'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
+import { Files } from '../files/Files'
 import { useNow } from '../hooks'
 import { CheckIcon } from '../icons'
 import { stamp } from '../format'
@@ -45,6 +46,15 @@ export function Chat() {
     const el = scroller.current
     if (el && pinned.current) el.scrollTop = el.scrollHeight
   }, [visible.length, all, live])
+
+  useEffect(() => {
+    const el = scroller.current!
+    const size = new ResizeObserver(() => {
+      if (pinned.current) el.scrollTop = el.scrollHeight
+    })
+    size.observe(el)
+    return () => size.disconnect()
+  }, [])
 
   useLayoutEffect(() => {
     pinned.current = true
@@ -118,10 +128,13 @@ function MessageBody({ message }: { message: Message }) {
   if (message.role === 'user') {
     return (
       <div className="msg msg--user">
-        <div className="bubble">
-          {message.voice && <Mic size={14} strokeWidth={1.8} className="bubble__voice" aria-label={t('chat.spoken')} />}
-          {message.text}
-        </div>
+        {message.files && <Files files={message.files} />}
+        {(message.text || !message.files) && (
+          <div className="bubble">
+            {message.voice && <Mic size={14} strokeWidth={1.8} className="bubble__voice" aria-label={t('chat.spoken')} />}
+            {message.text}
+          </div>
+        )}
       </div>
     )
   }

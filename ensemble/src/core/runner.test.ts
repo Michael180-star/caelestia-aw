@@ -276,6 +276,17 @@ describe('files', () => {
     expect(prompt.match(/Plan\.pdf/g)).toHaveLength(1)
   })
 
+  it('what is added to a saved task before its first start becomes part of the goal', async () => {
+    const { runner, local } = setup({ place })
+    const task = createTask({ title: 'Angebot', goal: 'Prüfen', status: 'saved', files: [photo] })
+    runner.startTask(task.id, 'Bis Freitag', [plan])
+    await flush()
+    expect(store.get().tasks[task.id]).toMatchObject({ goal: 'Prüfen\n\nBis Freitag', files: [photo, plan] })
+    const { prompt } = local.starts[0]
+    expect(prompt).toContain(`Ziel: Prüfen\n\nBis Freitag\n\n${HEAD}\n- local:f1/Foto.jpg\n- local:f2/Plan.pdf\n\n`)
+    expect(prompt).not.toContain('Neue Nachricht')
+  })
+
   it('a file sent while a task goes into its check goes along with the check', async () => {
     const { gates, place } = slow()
     const { runner, local } = setup({ place })

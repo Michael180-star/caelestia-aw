@@ -3,7 +3,7 @@ import { Runner, type RunnerText } from './runner'
 import { around, availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, loginRef, newAccount, onlyOn, pcOnline, renewals, routineSecret, sameLogin, usableHere } from './accounts'
 import { amendAccount, heartbeat, openJob, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
-import type { Account, NotifyKind, Output } from './types'
+import type { Account, Attachment, NotifyKind, Output } from './types'
 import { Files, fileUse } from './files'
 import { fingerprint, uid } from './ids'
 import { accepted, addCloudStart, applyUsageSnapshot, emptyUsage } from './limits'
@@ -711,6 +711,18 @@ export class Ensemble {
     if (!bytes) return 'elsewhere'
     const path = await this.platform.saveFile(output.name, bytes)
     return this.platform.kind === 'desktop' && path ? 'opened' : 'saved'
+  }
+
+  async openFile(file: Attachment): Promise<'opened' | 'saved' | 'gone'> {
+    const data = await this.files.bytes(file)
+    if (!data) return 'gone'
+    const path = await this.platform.files.path?.(file.id, file.name)
+    if (path && this.platform.pc) {
+      await this.platform.pc.openPath(path)
+      return 'opened'
+    }
+    await this.platform.saveFile(file.name, data)
+    return 'saved'
   }
 
   async importClaudeMemory(): Promise<number> {

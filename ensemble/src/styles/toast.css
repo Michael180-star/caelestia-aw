@@ -17,3 +17,11 @@
 .toast--low {
   bottom: calc(28px + env(safe-area-inset-bottom, 0px));
 }
+
+@supports (bottom: anchor(top)) {
+  .app:has(.composer) .toast {
+    position-anchor: --composer;
+    left: anchor(center);
+    bottom: calc(anchor(top) + 12px);
+  }
+}

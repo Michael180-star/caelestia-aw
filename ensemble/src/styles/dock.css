@@ -7,10 +7,12 @@
 }
 
 .composer {
+  anchor-name: --composer;
   position: relative;
   width: 100%;
   max-width: 720px;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 4px;
   min-height: 52px;
@@ -23,6 +25,7 @@
 
 .composer textarea {
   flex: 1;
+  min-width: 0;
   resize: none;
   border: 0;
   outline: 0;

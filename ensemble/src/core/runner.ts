@@ -223,7 +223,9 @@ export class Runner {
   startTask(taskId: string, message = '', files: Attachment[] = []): void {
     const task = store.get().tasks[taskId]
     if (!task || task.deletedAt) return
-    const prompt = withFiles(message, files)
+    const fresh = task.status === 'saved'
+    const prompt = fresh ? '' : withFiles(message, files)
+    if (fresh && message) patchTask(taskId, { goal: `${task.goal}\n\n${message}` })
     if (files.length) patchTask(taskId, { files: [...(task.files ?? []), ...files] })
     const active = this.jobForTask(taskId)
     if (active && OPEN.has(active.state)) {

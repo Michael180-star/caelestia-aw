@@ -38,7 +38,7 @@ export function Make() {
       </div>
       <div className="quick">
         {QUICK.map(({ key, template, Icon }) => (
-          <button key={key} className="quick__item" onClick={() => ui.set({ newTask: t(template) })}>
+          <button key={key} className="quick__item" onClick={() => ui.openTask({ text: t(template) })}>
             <Icon size={22} strokeWidth={1.5} />
             <span>{t(key)}</span>
           </button>

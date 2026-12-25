@@ -361,6 +361,22 @@ describe('files and photos', () => {
     expect(fake.bytes(`uploads/${id}/alt.jpg`)).toBeNull()
   })
 
+  it('opens a file on the PC, saves it on the phone and says when it is gone', async () => {
+    const saved: [string, string][] = []
+    const opened: string[] = []
+    const here = platform({ saved })
+    app = new Ensemble(here, text)
+    await app.start()
+    const file = await app.files.add('Plan.txt', 'text/plain', new TextEncoder().encode('Montag'))
+    expect(await app.openFile(file)).toBe('saved')
+    expect(saved).toEqual([['Plan.txt', 'Montag']])
+    expect(await app.openFile({ ...file, id: 'f0' })).toBe('gone')
+    Object.assign(here, { files: { ...here.files, path: async (id: string, name: string) => `/daten/${id}/${name}` }, pc: { openPath: async (path: string) => void opened.push(path) } })
+    expect(await app.openFile(file)).toBe('opened')
+    expect(opened).toEqual([`/daten/${file.id}/Plan.txt`])
+    expect(saved).toHaveLength(1)
+  })
+
   it('a reset leaves no file behind on the device', async () => {
     app = new Ensemble(platform(), text)
     await app.start()

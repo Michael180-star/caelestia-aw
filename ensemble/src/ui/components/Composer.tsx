@@ -1,19 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowUp, ListTodo, Mic, Plus, Repeat } from 'lucide-react'
+import { ArrowUp, Camera, ListTodo, Mic, Paperclip, Plus, Repeat } from 'lucide-react'
 import { createTask } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { useApp } from '../context'
+import { Tray } from '../files/Files'
+import { useAttach } from '../files/pick'
 import { titleFrom } from '../format'
 import { VoiceIcon } from '../icons'
-import { ui, useUi } from '../state'
+import { BLANK, CHAT, ui, useDraft, useUi } from '../state'
 import { useVoiceStatus } from '../voice/useVoiceStatus'
 
 export function Composer() {
   const t = useT()
   const app = useApp()
-  const draft = useUi((s) => s.draft)
+  const { text: draft, files, loading } = useDraft(CHAT)
+  const attach = useAttach(CHAT)
   const focus = useUi((s) => s.focus)
   const threadId = useUi((s) => s.threadId)
   const listening = useUi((s) => s.listening)
@@ -28,6 +31,8 @@ export function Composer() {
   const canDictate = !!status?.listen
   const canTalk = !!status && (status.listen || !!status.download)
   const text = draft.trim()
+  const busy = loading.length > 0
+  const full = !!text || !!files.length || busy
 
   useEffect(() => {
     if (focus) input.current?.focus()
@@ -57,22 +62,28 @@ export function Composer() {
   }, [draft])
 
   const send = () => {
-    if (!text) return
+    if (!full || busy) return
     if (listening) {
       dictation.current++
       voice?.stopListening()
       ui.set({ listening: false })
     }
-    app.runner.send(threadId, text)
-    ui.set({ draft: '' })
+    app.runner.send(threadId, text, false, files)
+    ui.edit(CHAT, BLANK)
   }
 
   const asTask = () => {
     setMenu(false)
-    if (!text) return ui.set({ newTask: '' })
-    const task = createTask({ title: titleFrom(text), goal: text, threadId })
-    app.runner.startTask(task.id)
-    ui.set({ draft: '', tab: 'tasks' })
+    if (text) {
+      app.runner.startTask(createTask({ title: titleFrom(text), goal: text, threadId, files }).id)
+      ui.set({ tab: 'tasks' })
+    } else ui.openTask({ files })
+    ui.edit(CHAT, BLANK)
+  }
+
+  const add = (pick: () => void) => {
+    setMenu(false)
+    pick()
   }
 
   const openRoutines = () => {
@@ -88,8 +99,8 @@ export function Composer() {
     const mine = () => id === dictation.current
     ui.set({ listening: true })
     try {
-      const heard = await voice.listen({ language, fast, onPartial: (part) => mine() && ui.set({ draft: before + part }) })
-      if (heard && mine()) ui.set({ draft: before + heard })
+      const heard = await voice.listen({ language, fast, onPartial: (part) => mine() && ui.edit(CHAT, { text: before + part }) })
+      if (heard && mine()) ui.edit(CHAT, { text: before + heard })
     } catch (e) {
       if (e instanceof Error && e.message === 'denied') ui.toast(t('voice.denied'))
     } finally {
@@ -97,10 +108,11 @@ export function Composer() {
     }
   }
 
-  const round = text ? send : listening ? () => voice?.stopListening() : canTalk ? () => ui.set({ voice: true }) : () => input.current?.focus()
+  const round = full ? send : listening ? () => voice?.stopListening() : canTalk ? () => ui.set({ voice: true }) : () => input.current?.focus()
 
   return (
     <div className="composer" ref={root}>
+      <Tray target={CHAT} />
       <button className="icon-btn" onClick={() => setMenu((m) => !m)} aria-label={t('composer.more')} aria-expanded={menu}>
         <Plus size={22} strokeWidth={1.6} />
       </button>
@@ -110,7 +122,7 @@ export function Composer() {
         value={draft}
         placeholder={listening ? t('composer.listening') : t('composer.placeholder')}
         enterKeyHint="send"
-        onChange={(e) => ui.set({ draft: e.target.value })}
+        onChange={(e) => ui.edit(CHAT, { text: e.target.value })}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
@@ -123,13 +135,21 @@ export function Composer() {
           <Mic size={21} strokeWidth={1.6} />
         </button>
       )}
-      <button className={`composer__send${listening ? ' is-listening' : ''}`} onClick={round} aria-label={text ? t('composer.send') : listening ? t('composer.dictate') : canTalk ? t('composer.voice') : t('composer.send')}>
-        {text || listening || !canTalk ? <ArrowUp size={18} strokeWidth={2} /> : <VoiceIcon size={20} />}
+      <button className={`composer__send${listening ? ' is-listening' : ''}`} onClick={round} disabled={busy} aria-label={full ? t('composer.send') : listening ? t('composer.dictate') : canTalk ? t('composer.voice') : t('composer.send')}>
+        {full || listening || !canTalk ? <ArrowUp size={18} strokeWidth={2} /> : <VoiceIcon size={20} />}
       </button>
       <AnimatePresence>
         {menu && (
           <motion.div className="popover composer__menu" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.14 }}>
-            <button onClick={asTask}>
+            <button onClick={() => add(attach.files)}>
+              <Paperclip size={18} /> {t('files.attach')}
+            </button>
+            {attach.photo && (
+              <button onClick={() => add(attach.photo!)}>
+                <Camera size={18} /> {t('files.photo')}
+              </button>
+            )}
+            <button onClick={asTask} disabled={busy}>
               <ListTodo size={18} /> {text ? t('composer.asTask') : t('composer.newTask')}
             </button>
             <button onClick={openRoutines}>

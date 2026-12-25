@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { MAIN_THREAD } from '../core/defaults'
+import type { Attachment } from '../core/types'
 
 export type Tab = 'chat' | 'tasks' | 'make'
 export type Screen = 'channels' | 'routines' | 'connections' | 'memory' | 'accounts' | 'sync' | 'settings' | 'pc'
@@ -10,15 +11,27 @@ interface Question {
   resolve: (ok: boolean) => void
 }
 
-interface UiState {
+export interface Draft {
+  text: string
+  files: Attachment[]
+  loading: string[]
+}
+
+export const CHAT = 'chat'
+export const NEW = 'new'
+export const BLANK: Draft = { text: '', files: [], loading: [] }
+
+export interface UiState {
   tab: Tab
   screen: Screen | null
   menu: boolean
   taskId: string | null
-  newTask: string | null
+  newTask: boolean
   threadId: string
-  draft: string
+  drafts: Record<string, Draft>
   focus: number
+  camera: string | null
+  viewer: Attachment | null
   listening: boolean
   voice: boolean
   toast: { id: number; text: string } | null
@@ -32,10 +45,12 @@ export const useUi = create<UiState>(() => ({
   screen: null,
   menu: false,
   taskId: null,
-  newTask: null,
+  newTask: false,
   threadId: MAIN_THREAD,
-  draft: '',
+  drafts: {},
   focus: 0,
+  camera: null,
+  viewer: null,
   listening: false,
   voice: false,
   toast: null,
@@ -44,13 +59,23 @@ export const useUi = create<UiState>(() => ({
   signInLater: '',
 }))
 
+export const useDraft = (key: string) => useUi((s) => s.drafts[key] ?? BLANK)
+
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
 export const ui = {
   set: useUi.setState,
   get: useUi.getState,
-  compose(draft: string) {
-    useUi.setState((s) => ({ tab: 'chat', screen: null, menu: false, draft, focus: s.focus + 1 }))
+  draft: (key: string) => useUi.getState().drafts[key] ?? BLANK,
+  edit(key: string, patch: Partial<Draft>) {
+    useUi.setState((s) => ({ drafts: { ...s.drafts, [key]: { ...(s.drafts[key] ?? BLANK), ...patch } } }))
+  },
+  compose(text?: string) {
+    if (text !== undefined) ui.edit(CHAT, { text })
+    useUi.setState((s) => ({ tab: 'chat', screen: null, menu: false, focus: s.focus + 1 }))
+  },
+  openTask(draft: Partial<Draft> = {}) {
+    useUi.setState((s) => ({ newTask: true, drafts: { ...s.drafts, [NEW]: { ...BLANK, ...draft } } }))
   },
   toast(text: string, ms = 3600) {
     clearTimeout(toastTimer)
