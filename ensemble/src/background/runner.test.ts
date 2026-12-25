@@ -1,6 +1,7 @@
 import { runInNewContext } from 'node:vm'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bundleRunner } from './bundle'
+import { handOver } from './shelf'
 import { createGitHub } from '../core/github/api'
 import { FakeGitHub } from '../core/github/fake'
 import { RepoSync } from '../core/github/sync'
@@ -11,7 +12,7 @@ import { item, series } from '../core/plan/testkit'
 import { account } from '../core/testkit'
 import { utcDay } from '../core/time'
 import type { Account, AccountUsage, Device, PlanItem, Routine } from '../core/types'
-import type { BackgroundConfig, BackgroundReport } from '../platform/types'
+import type { BackgroundConfig } from '../platform/types'
 
 type Listener = (resolve: (value?: unknown) => void, reject: (e: unknown) => void, details?: unknown) => void
 type Shown = { id: number; title: string; body: string; autoCancel?: boolean; actionTypeId?: string }
@@ -101,9 +102,13 @@ function phone(gh: FakeGitHub, fireStatus: (routineId: string) => number = () =>
     CapacitorKV: { get: (k: string) => ({ value: kv.get(k) ?? null }), set: (k: string, v: string) => void kv.set(k, v), remove: (k: string) => void kv.delete(k) },
     CapacitorNotifications: { schedule: (list: Shown[]) => void shown.push(...list) },
   })
-  const dispatch = <T = void>(event: string, details: unknown = {}) => new Promise<T>((resolve, reject) => listeners.get(event)!(resolve as (v?: unknown) => void, reject, details))
-  const check = () => dispatch('check')
-  return { dispatch, check, kv, shown, fired, net }
+  const check = () => new Promise<void>((resolve, reject) => listeners.get('check')!(() => resolve(), reject))
+  const configure = (config: BackgroundConfig | null) =>
+    handOver(async (change = {}) => {
+      for (const [k, v] of Object.entries(change)) v === null ? kv.delete(k) : kv.set(k, v)
+      return Object.fromEntries(kv)
+    }, config)
+  return { configure, check, kv, shown, fired, net }
 }
 
 const runOf = (text: string) => /lauf=([\w-]+) zweig=main/.exec(text)![1]
@@ -122,7 +127,7 @@ describe('background runner', () => {
   it('fires a due routine once while the PC is away and the app on the phone then stays out', async () => {
     const gh = repo()
     const p = phone(gh)
-    await p.dispatch('configure', config(gh))
+    await p.configure(config(gh))
     await p.check()
     expect(p.fired).toEqual([{ routine: 'trig_pro', auth: 'Bearer tok-pro', text: expect.stringMatching(/^lauf=r[\w]+ zweig=main$/) }])
     const run = runOf(p.fired[0].text)
@@ -152,7 +157,7 @@ describe('background runner', () => {
   it('leaves routines to an online PC, to pause and to routines bound to the PC', async () => {
     for (const gh of [repo({ pcSeen: now - MIN }), repo({ settings: { pauseAll: true } }), repo({ routines: [routine({ runOn: 'pc' })] }), repo({ settings: { workWhere: 'pc' } })]) {
       const p = phone(gh)
-      await p.dispatch('configure', config(gh))
+      await p.configure(config(gh))
       await p.check()
       expect(p.fired).toEqual([])
       expect(Object.keys(gh.files()).filter((f) => f.startsWith('claims/'))).toEqual([])
@@ -164,7 +169,7 @@ describe('background runner', () => {
     const later = routine({ id: 'later', title: 'Später', builtin: undefined, prompt: 'Schau nach', schedule: { type: 'daily', time: '08:00', days: [0, 1, 2, 3, 4, 5, 6] }, createdAt: now - HOUR, updatedAt: now - HOUR })
     const gh = repo({ routines: [routine(), checkin, later], accounts: [pro({ cloud: { routineId: 'trig_pro', startsPerDay: 1 } })] })
     const p = phone(gh)
-    await p.dispatch('configure', config(gh))
+    await p.configure(config(gh))
     await p.check()
     expect(p.fired).toHaveLength(1)
     const run = runOf(p.fired[0].text)
@@ -175,15 +180,15 @@ describe('background runner', () => {
     vi.setSystemTime(now + HOUR)
     await p.check()
     expect(p.fired).toHaveLength(1)
-    expect(await p.dispatch<BackgroundReport>('configure', config(gh))).toEqual({ starts: [{ account: 'pro', at: now }] })
-    expect(await p.dispatch<BackgroundReport>('configure', config(gh))).toEqual({ starts: [] })
+    expect(await p.configure(config(gh))).toEqual({ starts: [{ account: 'pro', at: now }] })
+    expect(await p.configure(config(gh))).toEqual({ starts: [] })
   })
 
   it('lets a claim held by another device win and never fires for it', async () => {
     const gh = repo()
     gh.write({ [`claims/${utcDay(due)}/routine-brief-${due}.json`]: JSON.stringify({ device: 'dev_pc', at: due }) })
     const p = phone(gh)
-    await p.dispatch('configure', config(gh))
+    await p.configure(config(gh))
     await p.check()
     vi.setSystemTime(now + 15 * MIN)
     await p.check()
@@ -194,15 +199,15 @@ describe('background runner', () => {
   it('moves to the next subscription when a start fails and waits when none is left', async () => {
     const gh = repo({ accounts: [pro(), account({ id: 'max', order: 1, cloud: { routineId: 'trig_max', startsPerDay: 5 } })] })
     const p = phone(gh, (id) => (id === 'trig_pro' ? 429 : 200))
-    await p.dispatch('configure', config(gh))
+    await p.configure(config(gh))
     await p.check()
     expect(p.fired.map((f) => f.routine)).toEqual(['trig_pro', 'trig_max'])
     expect(JSON.parse(gh.files()[`cloud/runs/${runOf(p.fired[1].text)}.json`])).toMatchObject({ account: 'max' })
-    expect(await p.dispatch<BackgroundReport>('configure', config(gh))).toEqual({ starts: [{ account: 'max', at: now }] })
+    expect(await p.configure(config(gh))).toEqual({ starts: [{ account: 'max', at: now }] })
 
     const lone = repo()
     const q = phone(lone, () => 500)
-    await q.dispatch('configure', config(lone))
+    await q.configure(config(lone))
     await q.check()
     vi.setSystemTime(now + 15 * MIN)
     await q.check()
@@ -213,7 +218,7 @@ describe('background runner', () => {
   it('retries after a dead network without losing the slot', async () => {
     const gh = repo()
     const p = phone(gh)
-    await p.dispatch('configure', config(gh))
+    await p.configure(config(gh))
     p.net.offline = true
     await p.check()
     p.net.offline = false
@@ -228,7 +233,7 @@ describe('background runner', () => {
     inbox(gh, 'r1', 'job-a')
     finish(gh, 'r1', 'job-a', { text: '## Guten Morgen\n\nHeute drei Dinge.' })
     const p = phone(gh)
-    await p.dispatch('configure', config(gh))
+    await p.configure(config(gh))
     await p.check()
     await p.check()
     finish(gh, 'r1', 'job-b', { text: 'egal' })
@@ -256,7 +261,7 @@ describe('background runner', () => {
     finish(gh, 'r1', 'job-cancel', { text: 'Abgebrochen' })
     finish(gh, 'r1', 'job-failed', { status: 'failed', text: 'Fehler' })
     const p = phone(gh)
-    await p.dispatch('configure', config(gh, { seen: ['job-seen'] }))
+    await p.configure(config(gh, { seen: ['job-seen'] }))
     await p.check()
     expect(p.shown.map((n) => [n.id, n.title, n.body])).toEqual([
       [notificationId('cloud-job-ask'), 'Braucht dich', 'Welches Datum?'],
@@ -271,7 +276,7 @@ describe('background runner', () => {
     inbox(gh, 'r1', 'job-w', { title: 'Wochenplanung', routineId: 'week' })
     finish(gh, 'r1', 'job-w', { text: 'Deine Woche steht.' })
     const p = phone(gh)
-    await p.dispatch('configure', config(gh))
+    await p.configure(config(gh))
     await p.check()
     expect(JSON.parse(gh.files()[`cloud/inbox/${runOf(p.fired[0].text)}/${jobId('week', due)}.json`])).toMatchObject({ prompt: 'WEEK' })
     expect(p.shown).toMatchObject([{ title: 'Wochenplanung', body: 'Deine Woche steht.' }])
@@ -284,7 +289,7 @@ describe('background runner', () => {
     inbox(gh, 'r1', 'job-a')
     finish(gh, 'r1', 'job-a', { text: 'Gute Nacht', at: night - MIN })
     const p = phone(gh)
-    await p.dispatch('configure', config(gh))
+    await p.configure(config(gh))
     await p.check()
     expect(p.shown).toEqual([])
 
@@ -293,7 +298,7 @@ describe('background runner', () => {
     inbox(off, 'r2', 'job-b')
     finish(off, 'r2', 'job-b', { text: 'Guten Morgen' })
     const q = phone(off)
-    await q.dispatch('configure', config(off))
+    await q.configure(config(off))
     await q.check()
     expect(q.shown).toEqual([])
   })
@@ -317,7 +322,7 @@ describe('background runner', () => {
     it('comes once a day after the chosen time with what is open in the repo', async () => {
       const gh = planned(items())
       const p = phone(gh)
-      await p.dispatch('configure', config(gh))
+      await p.configure(config(gh))
       await p.check()
       expect(p.shown).toEqual([])
       vi.setSystemTime(evening)
@@ -333,7 +338,7 @@ describe('background runner', () => {
     it('waits for the network and reads only once', async () => {
       const gh = planned(items())
       const p = phone(gh)
-      await p.dispatch('configure', config(gh))
+      await p.configure(config(gh))
       vi.setSystemTime(evening)
       p.net.offline = true
       await p.check()
@@ -351,7 +356,7 @@ describe('background runner', () => {
         vi.setSystemTime(now)
         const gh = planned(items(), settings)
         const p = phone(gh)
-        await p.dispatch('configure', config(gh))
+        await p.configure(config(gh))
         vi.setSystemTime(at)
         await p.check()
         return p.shown.length
@@ -366,8 +371,8 @@ describe('background runner', () => {
   it('forgets everything when the app disconnects', async () => {
     const gh = repo()
     const p = phone(gh)
-    await p.dispatch('configure', config(gh))
-    expect(await p.dispatch<BackgroundReport>('configure', {})).toEqual({ starts: [] })
+    await p.configure(config(gh))
+    expect(await p.configure(null)).toEqual({ starts: [] })
     await p.check()
     expect(p.net.requests).toBe(0)
     expect([...p.kv.keys()]).toEqual([])

@@ -252,6 +252,7 @@ export interface Platform {
   onNote?(open: (tag: string) => void): () => void
   phone?: PhoneBridge
   pinHome?(): Promise<boolean>
+  paint?(dark: boolean): Promise<void>
   onQuit?(cb: () => Promise<void>): void
   background?(config: BackgroundConfig | null): Promise<BackgroundReport | null>
   scan?(instructions: string): Promise<string | null>

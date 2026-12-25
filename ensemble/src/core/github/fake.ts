@@ -227,13 +227,13 @@ export class FakeGitHub {
     if (method === 'GET' && (m = /^\/git\/blobs\/([0-9a-f]+)$/.exec(path))) {
       const bytes = this.blobs.get(m[1])
       if (!bytes) return reply(404, { message: 'Not Found' })
-      return raw ? reply(200, bytes) : reply(200, { sha: m[1], content: toBase64(bytes), encoding: 'base64' })
+      return raw ? reply(200, bytes, { 'content-type': 'text/plain; charset=utf-8' }) : reply(200, { sha: m[1], content: toBase64(bytes), encoding: 'base64' })
     }
     if (method === 'GET' && (m = /^\/contents\/(.+)$/.exec(path))) {
       const file = this.flatten(this.treeOf(url.searchParams.get('ref') ?? this.defaultBranch)).get(decodeURIComponent(m[1]))
       if (!file) return reply(404, { message: 'Not Found' })
       const bytes = this.blobs.get(file.sha)!
-      return raw ? reply(200, bytes) : reply(200, { sha: file.sha, content: toBase64(bytes), encoding: 'base64' })
+      return raw ? reply(200, bytes, { 'content-type': 'application/vnd.github.raw+json; charset=utf-8' }) : reply(200, { sha: file.sha, content: toBase64(bytes), encoding: 'base64' })
     }
     if (method === 'POST' && path === '/git/blobs') return reply(201, { sha: this.putBlob(body!.encoding === 'base64' ? fromBase64(body!.content as string) : utf8(body!.content as string)) })
     if (method === 'POST' && path === '/git/trees') {

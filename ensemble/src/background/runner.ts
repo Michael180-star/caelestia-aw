@@ -123,15 +123,14 @@ function remember(list: string[], key: string): void {
   list.splice(0, Math.max(0, list.length - KEEP))
 }
 
-const startsOf = (env: RunnerEnv) => parse<Start[]>(env.get(STARTS)) ?? []
+const startsOf = (env: Pick<RunnerEnv, 'get'>) => parse<Start[]>(env.get(STARTS)) ?? []
 
-export function configure(env: RunnerEnv, config: Partial<BackgroundConfig> | null): BackgroundReport {
+export function configure(env: Pick<RunnerEnv, 'get' | 'set' | 'remove'>, config: BackgroundConfig | null): BackgroundReport {
   const report = { starts: startsOf(env) }
   env.remove(STARTS)
-  if (config?.repo && config.branch && config.github && config.device) {
-    const next = config as BackgroundConfig
-    env.set(CONFIG, JSON.stringify(next))
-    if (parse<State>(env.get(STATE))?.scope !== scopeOf(next)) env.set(STATE, JSON.stringify(fresh(scopeOf(next))))
+  if (config) {
+    env.set(CONFIG, JSON.stringify(config))
+    if (parse<State>(env.get(STATE))?.scope !== scopeOf(config)) env.set(STATE, JSON.stringify(fresh(scopeOf(config))))
   } else {
     env.remove(CONFIG)
     env.remove(STATE)

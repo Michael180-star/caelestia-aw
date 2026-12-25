@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowUp, X } from 'lucide-react'
 import { MAIN_THREAD } from '../../core/defaults'
@@ -24,6 +24,9 @@ interface Props {
   now: number
   onClearTarget?: () => void
 }
+
+// Der Fokus bleibt im Feld, sonst klappt am Handy nach jedem Eintrag die Tastatur zu.
+const stay = (e: MouseEvent) => e.preventDefault()
 
 export function Entry({ view, day, target, now, onClearTarget }: Props) {
   const t = useT()
@@ -58,9 +61,11 @@ export function Entry({ view, day, target, now, onClearTarget }: Props) {
 
   const take = async (use: (said: string) => void) => {
     if (busy) return
-    setBusy(true)
-    await finishDictation(voice, PLAN)
-    setBusy(false)
+    if (dictating) {
+      setBusy(true)
+      await finishDictation(voice, PLAN)
+      setBusy(false)
+    }
     const said = ui.draft(PLAN).text
     ui.edit(PLAN, BLANK)
     use(said)
@@ -85,7 +90,7 @@ export function Entry({ view, day, target, now, onClearTarget }: Props) {
             {more ? (
               <>
                 <span className="plan-chips__say">{t('plan.forClaude')}</span>
-                <button className="link-btn" onClick={() => void add()}>
+                <button className="link-btn" onMouseDown={stay} onClick={() => void add()}>
                   {t('plan.addAnyway')}
                 </button>
               </>
@@ -95,14 +100,14 @@ export function Entry({ view, day, target, now, onClearTarget }: Props) {
               <>
                 {place &&
                   (target && onClearTarget ? (
-                    <button className="plan-chip" onClick={onClearTarget} aria-label={t('plan.leaveOut', { what: place })}>
+                    <button className="plan-chip" onMouseDown={stay} onClick={onClearTarget} aria-label={t('plan.leaveOut', { what: place })}>
                       {place} <X size={13} />
                     </button>
                   ) : (
                     <span className="plan-chip plan-chip--given">{place}</span>
                   ))}
                 {chips.map(({ chip, label }) => (
-                  <button key={chip} className="plan-chip" onClick={() => setIgnore((i) => [...i, chip])} aria-label={t('plan.leaveOut', { what: label })}>
+                  <button key={chip} className="plan-chip" onMouseDown={stay} onClick={() => setIgnore((i) => [...i, chip])} aria-label={t('plan.leaveOut', { what: label })}>
                     {label} <X size={13} />
                   </button>
                 ))}
@@ -139,7 +144,7 @@ export function Entry({ view, day, target, now, onClearTarget }: Props) {
                 {claude}
               </button>
             )}
-            <button className="composer__send" onClick={() => void (more ? ask() : add())} disabled={busy} aria-label={t(more ? 'plan.toClaude' : 'plan.add')}>
+            <button className="composer__send" onMouseDown={more ? undefined : stay} onClick={() => void (more ? ask() : add())} disabled={busy} aria-label={t(more ? 'plan.toClaude' : 'plan.add')}>
               {busy ? <SpinnerIcon size={18} className="spin" /> : more ? claude : <ArrowUp size={18} strokeWidth={2} />}
             </button>
           </>

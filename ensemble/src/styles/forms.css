@@ -252,14 +252,26 @@
   flex: 1;
 }
 
+.row-item:has(.slider) .row-item__text {
+  min-width: min-content;
+}
+
+.row-item__control:has(.slider) {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
 .slider {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .slider input {
   width: 150px;
+  min-width: 0;
+  flex-shrink: 1;
   accent-color: var(--accent);
 }
 

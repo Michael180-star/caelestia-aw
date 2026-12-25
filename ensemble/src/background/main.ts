@@ -1,7 +1,6 @@
-import type { BackgroundConfig } from '../platform/types'
-import { check, configure, type RunnerEnv } from './runner'
+import { check, type RunnerEnv } from './runner'
 
-type Handler = (resolve: (value?: object) => void, reject: (error: unknown) => void, details: unknown) => void
+type Handler = (resolve: () => void, reject: (error: unknown) => void) => void
 
 interface Runtime {
   addEventListener(event: string, handler: Handler): void
@@ -26,14 +25,6 @@ const env: RunnerEnv = {
   notify: (n) => rt.CapacitorNotifications.schedule([{ ...n, autoCancel: true }]),
   now: () => Date.now(),
 }
-
-rt.addEventListener('configure', (resolve, reject, details) => {
-  try {
-    resolve(configure(env, (details ?? null) as Partial<BackgroundConfig> | null))
-  } catch (e) {
-    reject(e)
-  }
-})
 
 rt.addEventListener('check', (resolve, reject) => {
   check(env).then(() => resolve(), reject)

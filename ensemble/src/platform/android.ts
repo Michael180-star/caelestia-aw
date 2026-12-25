@@ -1,17 +1,24 @@
-import { CapacitorCookies, CapacitorHttp, registerPlugin } from '@capacitor/core'
+import { CapacitorCookies, CapacitorHttp, SystemBars, SystemBarsStyle, registerPlugin } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { BackgroundRunner } from '@capacitor/background-runner'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
-import type { BackgroundReport, Platform } from './types'
+import type { Platform } from './types'
+import { handOver } from '../background/shelf'
 import { idbFiles } from './files'
-import { directBlobs, requestParts, toResponse } from './http'
+import { directBlobs, fromBridge, requestParts } from './http'
 import { askSchool, fromNative, loadCalendar, type Transport } from './request'
 import { notificationId } from '../core/ids'
 import { androidVoice } from './voice/android'
 
-const HomeShortcut = registerPlugin<{ pin(): Promise<{ asked: boolean }> }>('HomeShortcut')
+interface ShellPlugin {
+  pin(): Promise<{ asked: boolean }>
+  paint(options: { dark: boolean }): Promise<void>
+  shelf(options: { change?: Record<string, string | null> }): Promise<Record<string, string>>
+}
+
+const Shell = registerPlugin<ShellPlugin>('Shell')
 const decoder = new TextDecoder()
 
 function bytesToBase64(bytes: Uint8Array) {
@@ -20,24 +27,15 @@ function bytesToBase64(bytes: Uint8Array) {
   return btoa(bin)
 }
 
-function base64ToBytes(data: string) {
-  const bin = atob(data)
-  const bytes = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-  return bytes
-}
-
 const nativeFetch: typeof fetch = async (input, init) => {
   const req = await requestParts(input, init)
-  const res = await CapacitorHttp.request({
+  return fromBridge(await CapacitorHttp.request({
     url: req.url,
     method: req.method,
     headers: Object.fromEntries(req.headers),
     data: req.body ? decoder.decode(req.body) : undefined,
     responseType: 'arraybuffer',
-  })
-  const body = typeof res.data === 'string' ? base64ToBytes(res.data) : new TextEncoder().encode(JSON.stringify(res.data))
-  return toResponse(res.status, res.headers, body)
+  }))
 }
 
 // Android hängt gemerkte Cookies selbst an, zusammen mit dem eigenen Cookie-Kopf stünden sie doppelt in der Anfrage.
@@ -99,11 +97,15 @@ export function androidPlatform(): Platform {
       ]
       return () => handles.forEach((handle) => void handle.then((h) => h.remove()))
     },
-    pinHome: async () => (await HomeShortcut.pin()).asked,
+    pinHome: async () => (await Shell.pin()).asked,
+    async paint(dark) {
+      await Shell.paint({ dark })
+      await SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light })
+    },
     voice: androidVoice(),
     async background(config) {
       if (config) await mayNotify()
-      return (await BackgroundRunner.dispatchEvent<BackgroundReport | null>({ label: 'app.ensemble.agent.check', event: 'configure', details: config ?? {} })) ?? null
+      return handOver((change) => Shell.shelf({ change }), config)
     },
   }
 }

@@ -614,7 +614,7 @@ export class Ensemble {
     if (pc) for (const a of subscriptions()) if (!a.email && a.existingLogin && a.device === deviceId) amendAccount(a.id, named(a, pc))
   }
 
-  private async checkLogins(): Promise<void> {
+  async checkLogins(): Promise<void> {
     await this.refreshLogins()
     await this.probeLimits()
   }

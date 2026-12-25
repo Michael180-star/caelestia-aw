@@ -36,6 +36,7 @@ export function useTheme() {
     const bg = getComputedStyle(root).getPropertyValue('--bg').trim()
     const fg = getComputedStyle(root).getPropertyValue('--text').trim()
     void app.platform.pc?.setChrome(bg, fg)
+    void app.platform.paint?.(theme === 'dark')
   }, [app, theme, s.motion, s.compact, s.language, s.accent, s.fontScale, s.chatFont, s.customFont])
 
   useEffect(() => {

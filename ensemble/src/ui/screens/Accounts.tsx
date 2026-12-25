@@ -44,7 +44,7 @@ export function Accounts() {
       })
   }
 
-  const probe = () => app.probeLimits().then(() => ui.toast(t('accounts.probed')), ui.fail)
+  const probe = () => app.checkLogins().then(() => ui.toast(t('accounts.probed')), ui.fail)
 
   return (
     <Page

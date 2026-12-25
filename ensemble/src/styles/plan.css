@@ -106,7 +106,7 @@
 
 .ring .ring__done {
   stroke: var(--accent);
-  stroke-dasharray: 1;
+  stroke-dasharray: 1 2;
   transition: stroke-dashoffset 0.4s var(--ease);
 }
 
