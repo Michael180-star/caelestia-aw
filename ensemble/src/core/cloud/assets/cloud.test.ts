@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { uploadPath, withFiles } from '../../attachments'
 import { TOOL_SPECS } from '../../tools'
 
 const script = readFileSync(new URL('./cloud.mjs', import.meta.url), 'utf8')
@@ -20,7 +21,7 @@ function git(cwd: string, ...args: string[]): string {
   return res.stdout.trim()
 }
 
-function deviceWrite(files: Record<string, string>) {
+function deviceWrite(files: Record<string, string | Uint8Array>) {
   if (git(device, 'ls-remote', 'origin', 'main')) git(device, 'pull', '-q', 'origin', 'main')
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(device, path)), { recursive: true })
@@ -46,6 +47,9 @@ function cloudAsync(...args: string[]): Promise<string> {
   })
 }
 
+const photo = Buffer.from([0xff, 0xd8, 0, 0x0d, 0x0a, 0xff, 0x0a])
+const [PHOTO, OLD, PLAN] = [{ id: 'f1', name: 'Foto 1.jpg' }, { id: 'f0', name: 'alt.pdf' }, { id: 'f2', name: 'Plan.pdf' }]
+const copyOf = (name: string, out: string) => readFileSync(out.match(new RegExp(`^- (/.*/${name})$`, 'm'))?.[1] ?? 'kein Pfad')
 const branchFile = (path: string) => git(origin, 'show', `claude/ensemble-r1:${path}`)
 const job = (id: string, over: Record<string, unknown> = {}) =>
   JSON.stringify({ id, run: 'r1', kind: 'task', title: 'Wetter', prompt: `Prompt ${id}`, system: 'SYSTEM-A', threadId: 'main', taskId: 't1', origin: 'phone', createdAt: Date.now(), ...over })
@@ -67,7 +71,8 @@ beforeAll(() => {
     'state/tasks/t1.json': JSON.stringify({ id: 't1', title: 'Wetter', status: 'running', updatedAt: 1, summary: '' }),
     'state/routines.json': JSON.stringify([{ id: 'brief', title: 'Morgen-Brief', enabled: true, schedule: { type: 'daily', time: '07:30', days: [1] }, prompt: '' }]),
     'cloud/runs/r1.json': JSON.stringify({ run: 'r1', account: 'acc1', device: 'phone', firedAt: Date.now(), keepAliveMin: 0.02 }),
-    'cloud/inbox/r1/j1.json': job('j1'),
+    [uploadPath(PHOTO)]: photo,
+    'cloud/inbox/r1/j1.json': job('j1', { prompt: withFiles('Prompt j1', [PHOTO, OLD]) }),
   })
   spawnSync('git', ['clone', '-q', origin, session], { env: ENV })
 })
@@ -91,6 +96,15 @@ describe('cloud helper', () => {
     deviceWrite({ 'cloud/inbox/r1/j1.note-1.json': JSON.stringify({ text: 'Bitte auch morgen', at: Date.now() }) })
     expect(cloud('progress', 'j1', 'Weiter').out).toContain('Neue Nachricht vom Menschen: Bitte auch morgen')
     expect(cloud('progress', 'j1', 'Noch weiter').out).not.toContain('Neue Nachricht')
+  })
+
+  it('lays out attached files so that the session can open them', () => {
+    const { out } = cloud('start', 'lauf=r1 zweig=main')
+    expect(copyOf('Foto 1.jpg', out)).toEqual(photo)
+    expect(out).toContain('- alt.pdf (nicht mehr da)')
+    const pdf = Buffer.from('%PDF-1.7')
+    deviceWrite({ [uploadPath(PLAN)]: pdf, 'cloud/inbox/r1/j1.note-2.json': JSON.stringify({ text: withFiles('Und das hier', [PLAN]), at: Date.now() }) })
+    expect(copyOf('Plan.pdf', cloud('progress', 'j1', 'Schaue nach').out)).toEqual(pdf)
   })
 
   it('checks tools, answers read tools itself and records the rest', () => {

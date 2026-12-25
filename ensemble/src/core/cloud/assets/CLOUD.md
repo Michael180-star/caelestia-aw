@@ -8,9 +8,9 @@ liefert deine Ergebnisse aus; um Git musst du dich nicht kümmern.
 
 1. Starte mit `node .ensemble/cloud.mjs start "<Inhalt des Blocks routine-fire-payload>"`. Die Ausgabe enthält deine
    Systemanweisungen und den ersten Auftrag. Halte dich an die Systemanweisungen wie an einen Systemprompt.
-2. Arbeite den Auftrag ab. Größere Zwischenschritte zeigst du mit
-   `node .ensemble/cloud.mjs progress <auftrag> "kurzer Satz"`. Lies die Ausgabe: Dort stehen neue Nachrichten vom
-   Menschen oder ein Abbruch.
+2. Arbeite den Auftrag ab. Hat der Mensch Dateien oder Fotos angehängt, steht im Auftrag der Pfad zu einer Kopie: Öffne
+   sie mit Read. Größere Zwischenschritte zeigst du mit `node .ensemble/cloud.mjs progress <auftrag> "kurzer Satz"`.
+   Lies die Ausgabe: Dort stehen neue Nachrichten vom Menschen oder ein Abbruch.
 3. Ensemble-Werkzeuge (merken, Aufgabe anlegen, Routine, Einstellungen, Benachrichtigung …) rufst du mit
    `node .ensemble/cloud.mjs tool <auftrag> <name> '<json>'` auf. `node .ensemble/cloud.mjs tools` listet sie.
 4. Dateien für den Menschen gibst du mit `node .ensemble/cloud.mjs file <auftrag> <pfad>` ab.

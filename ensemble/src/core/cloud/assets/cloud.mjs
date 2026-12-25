@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Ensemble cloud helper. Runs inside a Claude Code session started by an Ensemble routine.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,6 +13,7 @@ const WAIT_MS = Number(process.env.ENSEMBLE_WAIT_MS) || 540_000
 const STALE_MS = 6 * 3_600_000
 const MAX_FILE = 50 * 1024 * 1024
 const ID = /^[A-Za-z0-9_-]+$/
+const UPLOAD = /<uploads\/([\w-]+)\/(?!\.{1,2}>)([^<>/\\\n]+)>/g
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 'Ensemble', GIT_AUTHOR_EMAIL: 'ensemble@localhost', GIT_COMMITTER_NAME: 'Ensemble', GIT_COMMITTER_EMAIL: 'ensemble@localhost' }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -85,6 +86,18 @@ function list(state, dir) {
   return out ? out.split('\n').filter(Boolean).map((p) => p.slice(dir.length + 1)) : []
 }
 
+function unpack(state, text) {
+  return text.replace(UPLOAD, (_, id, name) => {
+    const copy = join(tmpdir(), `ensemble-${state.run}-uploads`, id, name)
+    if (existsSync(copy)) return copy
+    const blob = spawnSync('git', ['cat-file', 'blob', `${remote(state)}:uploads/${id}/${name}`], { env: ENV, maxBuffer: 512 * 1024 * 1024 })
+    if (blob.status !== 0) return `${name} (nicht mehr da)`
+    mkdirSync(dirname(copy), { recursive: true })
+    writeFileSync(copy, blob.stdout)
+    return copy
+  })
+}
+
 function setFile(state, path, text) {
   state.files[path] = git(['hash-object', '-w', '--stdin'], { input: text })
 }
@@ -133,7 +146,7 @@ function instructions(state, job) {
     save(state)
     out.push('## Systemanweisungen (gelten für diesen ganzen Lauf, bis neue kommen)', job.system, '')
   }
-  out.push('## Auftrag', job.prompt, '', '## So meldest du dich')
+  out.push('## Auftrag', unpack(state, job.prompt), '', '## So meldest du dich')
   out.push(`- Zwischenschritt zeigen: node .ensemble/cloud.mjs progress ${job.id} "kurzer Satz"`)
   out.push(`- Ensemble-Werkzeug: node .ensemble/cloud.mjs tool ${job.id} <name> '<json>'  (Liste: node .ensemble/cloud.mjs tools)`)
   out.push(`- Datei für den Menschen: node .ensemble/cloud.mjs file ${job.id} <pfad>`)
@@ -198,7 +211,7 @@ function report(state, id) {
     .sort((a, b) => a - b)
   if (!fresh.length) return null
   const texts = readMany(state, fresh.map((n) => `${inboxDir(state)}/${id}.note-${n}.json`))
-  for (const text of texts) if (text) process.stdout.write(`Neue Nachricht vom Menschen: ${JSON.parse(text).text}\n`)
+  for (const text of texts) if (text) process.stdout.write(`Neue Nachricht vom Menschen: ${unpack(state, JSON.parse(text).text)}\n`)
   state.n[`note:${id}`] = fresh.at(-1)
   save(state)
   return 'notes'
