@@ -100,6 +100,19 @@ interface PcBridge {
   onSetup(cb: () => void): () => void
 }
 
+export interface RawRequest {
+  url: string
+  method: 'GET' | 'POST'
+  headers: Record<string, string>
+  body?: string
+}
+
+export interface RawResponse {
+  status: number
+  cookies: string[]
+  text: string
+}
+
 export interface SetupRequest {
   path: string
   text: string | null
