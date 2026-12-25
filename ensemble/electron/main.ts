@@ -138,7 +138,10 @@ const shown = new Map<string, Notification>()
 function notify(n: { title: string; body: string; tag?: string }) {
   if (n.tag) shown.get(n.tag)?.close()
   const note = new Notification({ title: n.title, body: n.body, icon: icon() })
-  note.on('click', show)
+  note.on('click', () => {
+    show()
+    if (n.tag) send('app:note', n.tag)
+  })
   note.show()
   if (n.tag) shown.set(n.tag, note)
 }

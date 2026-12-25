@@ -94,6 +94,10 @@ export const ui = {
   openTask(draft: Partial<Draft> = {}) {
     useUi.setState((s) => ({ newTask: true, drafts: { ...s.drafts, [NEW]: { ...BLANK, ...draft } } }))
   },
+  follow(tag: string) {
+    if (tag === 'plan') useUi.setState({ screen: 'day', planDay: null, menu: false })
+    else if (tag.startsWith('login-')) useUi.setState({ screen: 'accounts', menu: false })
+  },
   toast(text: string, more: number | ToastAction = 3600) {
     clearTimeout(toastTimer)
     const close = () => useUi.setState({ toast: null })

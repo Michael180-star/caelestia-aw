@@ -38,6 +38,7 @@ export function App() {
   const motionLevel = useEnsemble((s) => s.settings.motion)
   useSetupFile(ready)
   useEffect(() => platform.onBack?.(goBack), [platform])
+  useEffect(() => platform.onNote?.(ui.follow), [platform])
   return (
     <MotionConfig reducedMotion={motionLevel === 'full' ? 'user' : 'always'}>
       <div className="titlebar" />

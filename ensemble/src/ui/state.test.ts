@@ -24,3 +24,20 @@ describe('toasts', () => {
     expect(ui.get().toast).toBeNull()
   })
 })
+
+describe('a tapped notification', () => {
+  it('leads to the place it is about', () => {
+    ui.set({ screen: 'week', planDay: '2026-12-24', menu: true })
+    ui.follow('plan')
+    expect(ui.get()).toMatchObject({ screen: 'day', planDay: null, menu: false })
+    ui.follow('login-pro')
+    expect(ui.get()).toMatchObject({ screen: 'accounts', menu: false })
+  })
+
+  it('stays where you are when it has no place of its own', () => {
+    ui.set({ screen: 'week' })
+    ui.follow('limit')
+    ui.follow('cloud-job-1')
+    expect(ui.get().screen).toBe('week')
+  })
+})

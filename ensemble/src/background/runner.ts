@@ -2,13 +2,16 @@ import { pcOnline, pickAccount } from '../core/accounts'
 import { toBase64, utf8 } from '../core/base64'
 import { firstParagraph, parseReply } from '../core/brief'
 import { fireUrl } from '../core/cloud/fire'
+import { NOTIFY, REMIND_AT } from '../core/defaults'
+import { reminder, reminderDue } from '../core/plan/remind'
+import type { PlanState } from '../core/plan/view'
 import { firePayload, jobPath, parseRunTree, RUN_PREFIX, runInfoPath, runOf, type CloudJob, type RunInfo, type RunResult } from '../core/cloud/protocol'
 import type { TreeEntry } from '../core/github/api'
 import { notificationId, uid } from '../core/ids'
 import { emptyUsage } from '../core/limits'
 import { previousRun } from '../core/schedule'
-import { inQuietHours, utcDay } from '../core/time'
-import type { Account, AccountUsage, Device, NotifyKind, Routine, Settings } from '../core/types'
+import { dayKey, inQuietHours, utcDay } from '../core/time'
+import type { Account, AccountUsage, DayResult, Device, NotifyKind, PlanItem, PlanSeries, Routine, Settings } from '../core/types'
 import type { BackgroundConfig, BackgroundReport } from '../platform/types'
 
 export interface RunnerResponse {
@@ -22,7 +25,7 @@ export interface RunnerEnv {
   get(key: string): string | null
   set(key: string, value: string): void
   remove(key: string): void
-  notify(n: { id: number; title: string; body: string }): void
+  notify(n: { id: number; title: string; body: string; actionTypeId?: string }): void
   now(): number
 }
 
@@ -63,9 +66,10 @@ interface State {
   runs: Record<string, string>
   notified: string[]
   jobs: Record<string, JobMeta>
+  reminded?: string
 }
 
-type Shared = Partial<Pick<Settings, 'onboarded' | 'pauseAll' | 'quietFrom' | 'quietTo' | 'notify' | 'workWhere' | 'distribution' | 'cloudKeepAliveMin'>>
+type Shared = Pick<Settings, 'quietFrom' | 'quietTo' | 'notify' | 'planRemindAt'> & Partial<Pick<Settings, 'onboarded' | 'pauseAll' | 'workWhere' | 'distribution' | 'cloudKeepAliveMin'>>
 
 interface View {
   routines: Routine[]
@@ -147,6 +151,7 @@ export async function check(env: RunnerEnv): Promise<void> {
     const v = view(st)
     await runRoutines(env, gh, config, st, v, now)
     await notifyResults(env, gh, config, st, v, now)
+    await remindPlan(env, gh, config, st, v, now)
   } catch (e) {
     if (!(e instanceof Offline)) throw e
   } finally {
@@ -243,11 +248,12 @@ function view(st: State): View {
     const device = path.startsWith('state/devices/') ? parse<Device>(doc.text) : null
     if (device) devices[device.id] = device
   }
+  const settings = parse<Partial<Shared>>(st.docs['state/settings.json']?.text)
   return {
     routines: parse<Routine[]>(st.docs['state/routines.json']?.text) ?? [],
     accounts: accounts?.accounts ?? [],
     usage: accounts?.usage ?? {},
-    settings: parse<Shared>(st.docs['state/settings.json']?.text),
+    settings: settings && { quietFrom: '00:00', quietTo: '00:00', planRemindAt: REMIND_AT, ...settings, notify: { ...NOTIFY, ...settings.notify } },
     devices,
   }
 }
@@ -380,7 +386,7 @@ async function notifyJob(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State,
   const s = v.settings
   if (!result || !s || now - result.at > CATCH_UP_MS) return
   const note = message(meta, result, v.routines.find((r) => r.id === meta.routineId), c)
-  if (!note || !s.notify?.[note.kind] || (s.quietFrom && s.quietTo && inQuietHours(s.quietFrom, s.quietTo, now))) return
+  if (!note || !s.notify[note.kind] || inQuietHours(s.quietFrom, s.quietTo, now)) return
   env.notify({ id: notificationId(`cloud-${id}`), title: note.title, body: note.body })
 }
 
@@ -402,4 +408,28 @@ function message(meta: JobMeta, result: RunResult, routine: Routine | undefined,
   if (result.status === 'ask') return { kind: 'needs-you', title: c.texts.needsYou, body: firstParagraph(result.text) }
   if (meta.kind === 'task') return { kind: 'done', title: c.texts.taskDone.replace('{title}', meta.title), body: firstParagraph(result.text) }
   return { kind: 'done', title: c.texts.reply, body: firstParagraph(result.text) }
+}
+
+async function remindPlan(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State, v: View, now: number): Promise<void> {
+  const day = dayKey(now)
+  if (!v.settings?.onboarded || !c.texts.plan || !st.trees.state || st.reminded === day || !reminderDue(v.settings, now)) return
+  const note = reminder(await readPlan(gh, st.trees.state), now, c.texts.plan)
+  st.reminded = day
+  if (note) env.notify({ id: notificationId(`plan-${day}`), ...note, actionTypeId: 'plan' })
+}
+
+async function readPlan(gh: Gh, state: string): Promise<PlanState> {
+  const list = async (sha?: string) => (sha ? (await gh.get<TreeList>(`/git/trees/${sha}`)).tree : [])
+  const read = async <T>(e?: TreeEntry) => (e ? parse<T>(await gh.blob(e.sha)) : null)
+  const root = await list(state)
+  const entry = (path: string) => root.find((e) => e.path === path)
+  const items: PlanItem[] = []
+  for (const month of await list(entry('plan')?.sha)) items.push(...((await read<PlanItem[]>(month)) ?? []))
+  const series = (await read<PlanSeries[]>(entry('series.json'))) ?? []
+  return {
+    plan: Object.fromEntries(items.map((i) => [i.id, i])),
+    series: Object.fromEntries(series.map((x) => [x.id, x])),
+    feeds: {},
+    streak: (await read<Record<string, DayResult>>(entry('streak.json'))) ?? {},
+  }
 }

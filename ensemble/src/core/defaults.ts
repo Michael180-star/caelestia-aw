@@ -11,6 +11,9 @@ const SUCCESSORS = new Map([
   ['claude-sonnet-5-5', 'claude-sonnet-5-6'],
 ])
 
+export const REMIND_AT = '19:00'
+export const NOTIFY: Settings['notify'] = { 'needs-you': true, done: true, plan: true, brief: true, checkin: false, limit: true }
+
 export const currentModel = (id: string) => SUCCESSORS.get(id) ?? id
 
 export function defaultSettings(language: Settings['language']): Settings {
@@ -60,12 +63,13 @@ export function defaultSettings(language: Settings['language']): Settings {
     voiceFast: false,
     taskBudgetUsd: 5,
     routineBudgetUsd: 2,
-    notify: { 'needs-you': true, done: true, plan: true, brief: true, checkin: false, limit: true },
+    notify: { ...NOTIFY },
     planStudy: true,
-    planRemindAt: '19:00',
+    planRemindAt: REMIND_AT,
     dismissed: [],
     outfit: null,
     cheered: '',
+    reminded: '',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Vienna',
     onboarded: false,
     updatedAt: 0,

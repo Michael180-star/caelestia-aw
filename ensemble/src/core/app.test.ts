@@ -11,7 +11,7 @@ import { readPairing } from './pairing'
 import { readSetupFile, type SetupFile } from './setupFile'
 import { idbFiles } from '../platform/files'
 import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, LocalBridge, LocalRunRequest, LoginRef, Platform } from '../platform/types'
-import type { Account, Device, Routine, Task, UsageSnapshot } from './types'
+import type { Account, Device, PlanItem, Routine, Task, UsageSnapshot } from './types'
 import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
 import { putPlan } from './plan/actions'
@@ -908,6 +908,90 @@ describe('one subscription on several devices', () => {
   })
 })
 
+describe('leaving the app', () => {
+  const page = (visibilityState: string) => {
+    const doc = Object.assign(new EventTarget(), { visibilityState, focused: visibilityState === 'visible', hasFocus: () => doc.focused })
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('window', new EventTarget())
+    return doc
+  }
+  const evening = new Date('2026-12-11T19:00:00').getTime()
+  const gym = () => item({ title: 'Gym', day: '2026-12-11' })
+  const notes: { title: string; body: string }[] = []
+  const run = async (items: PlanItem[], over: Partial<Platform> = {}) => {
+    store.set({ settings: { ...store.get().settings, notify: { ...settings.notify, plan: true } } })
+    putPlan(items)
+    app = new Ensemble({ ...platform(), notify: async (n) => void notes.push(n), ...over }, (key, vars) => (vars?.left ? `${key} ${vars.left} ${vars.n}` : key))
+    await app.start()
+    return app
+  }
+
+  beforeEach(() => void (notes.length = 0))
+  afterEach(() => {
+    app?.stop()
+    app = null
+    vi.unstubAllGlobals()
+  })
+
+  it('sends what changed right away', async () => {
+    const doc = page('visible')
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const a = await run([], platform({ fake, secrets: linked(fake) }))
+    await a.sync()
+    putPlan([gym()])
+    const planned = () => Object.entries(fake.files()).some(([path, text]) => path.startsWith('state/plan/') && text.includes('Gym'))
+    await a.sync()
+    expect(planned()).toBe(false)
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(planned()).toBe(true))
+  })
+
+  it('lets the PC remind of what is open once in the evening, also when the app starts again', async () => {
+    page('hidden')
+    const a = await run([gym()])
+    a.tick()
+    expect(notes).toEqual([])
+    vi.setSystemTime(evening)
+    a.tick()
+    a.tick()
+    expect(notes).toEqual([{ title: 'planStart 1 1', body: 'Gym', tag: 'plan' }])
+    a.stop()
+    const again = await run([])
+    again.tick()
+    expect(notes).toHaveLength(1)
+  })
+
+  it('waits with the reminder while you are looking', async () => {
+    const doc = page('visible')
+    const a = await run([gym()])
+    vi.setSystemTime(evening)
+    a.tick()
+    expect(notes).toEqual([])
+    doc.focused = false
+    a.tick()
+    expect(notes).toHaveLength(1)
+  })
+
+  it('has no reminder for the day when nothing was open at that time', async () => {
+    page('hidden')
+    const a = await run([])
+    vi.setSystemTime(evening)
+    a.tick()
+    putPlan([gym()])
+    a.tick()
+    expect(notes).toEqual([])
+  })
+
+  it('leaves the reminder to the background check on the phone', async () => {
+    page('hidden')
+    const a = await run([gym()], { kind: 'android', background: async () => ({ starts: [] }) })
+    vi.setSystemTime(evening)
+    a.tick()
+    expect(notes).toEqual([])
+  })
+})
+
 describe('background check on the phone', () => {
   const say: AppText = (key, vars) => (key === 'taskDone' ? `Fertig: ${vars?.title}` : text(key))
 
@@ -936,7 +1020,7 @@ describe('background check on the phone', () => {
       device: store.get().deviceId,
       routines: { pro: 'sk-ant-oat01-routine' },
       prompts: { brief: builtinPrompt('brief', 'Alex'), checkin: builtinPrompt('checkin', 'Alex'), week: builtinPrompt('week', 'Alex') },
-      texts: { taskDone: 'Fertig: {title}', needsYou: 'needsYou', reply: 'reply' },
+      texts: { taskDone: 'Fertig: {title}', needsYou: 'needsYou', reply: 'reply', plan: { open: 'planOpen', start: 'planStart' } },
       seen: ['job-1'],
     })
     expect(configs[0]!.system).toContain('Die aktuelle Zeit liefert dir `date`')

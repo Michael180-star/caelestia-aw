@@ -33,6 +33,8 @@ const TEXT = {
   cloudLost: 'note.cloudLost',
   cloudLostChat: 'note.cloudLostChat',
   reply: 'note.reply',
+  planOpen: 'note.planOpen',
+  planStart: 'note.planStart',
   loginSoon: 'note.loginSoon',
   loginSoonBody: 'note.loginSoonBody',
   loginEnded: 'note.loginEnded',

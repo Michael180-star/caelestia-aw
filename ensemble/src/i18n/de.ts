@@ -915,6 +915,8 @@ export const de = {
   'note.cloudLost': 'Die Cloud-Sitzung ist abgebrochen, auch beim zweiten Versuch. {url}',
   'note.cloudLostChat': 'Die Cloud-Sitzung ist abgebrochen, bevor die Antwort fertig war. Schick die Nachricht bitte noch einmal. {url}',
   'note.reply': 'Claude hat geantwortet',
+  'note.planOpen': 'Noch {left} abhaken, dann sind es {n} Tage in Folge',
+  'note.planStart': 'Noch {left} abhaken, dann startet deine Streak',
   'note.loginSoon': 'Claude-Anmeldung endet bald',
   'note.loginSoonBody': 'Melde {email} in Ensemble einmal neu an, dann läuft alles ohne Pause weiter.',
   'note.loginEnded': 'Claude-Anmeldung abgelaufen',

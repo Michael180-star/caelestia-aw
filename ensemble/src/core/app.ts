@@ -10,6 +10,7 @@ import { accepted, addCloudStart, applyUsageSnapshot, emptyUsage } from './limit
 import { importSections, renderForPrompt } from './memory'
 import { clearPersisted, loadPersisted, persistChanges, snapshot } from './persist'
 import { markDays, putPlan } from './plan/actions'
+import { reminder, reminderDue, type ReminderText } from './plan/remind'
 import { closeDays } from './plan/streak'
 import { studyChanges, type Stage } from './plan/study'
 import { builtinPrompt, probePrompt, systemPrompt } from './prompts'
@@ -43,7 +44,7 @@ const BACKGROUND_MS = 3_000
 const PLAN_MS = 300
 
 type LoginText = 'loginSoon' | 'loginSoonBody' | 'loginEnded' | 'loginEndedBody'
-export type AppText = (key: 'mainThread' | Builtin | 'noCloud' | 'subscription' | 'reply' | `study-${Stage}` | LoginText | RunnerText, vars?: Record<string, string>) => string
+export type AppText = (key: 'mainThread' | Builtin | 'noCloud' | 'subscription' | 'reply' | 'planOpen' | 'planStart' | `study-${Stage}` | LoginText | RunnerText, vars?: Record<string, string>) => string
 
 export interface SetupResult {
   accounts: number
@@ -56,6 +57,7 @@ const identity = (l: LoginRef) => ({ email: l.email, org: l.org ?? undefined })
 const subscriptions = () => store.get().accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt)
 // Beim Zusammenführen bleibt das älteste Konto. Das soll das sein, das die E-Mail zuerst hatte.
 const named = (a: Account, l: LoginRef): Account => ({ ...a, ...identity(l), createdAt: a.email ? a.createdAt : Date.now() })
+const watched = () => document.visibilityState === 'visible' && document.hasFocus()
 const seenCount = (s: State) => Object.values(s.cloudSeen).reduce((n, x) => n + x.results.length, 0)
 
 export function syncProblem(e: unknown): SyncProblem {
@@ -83,6 +85,9 @@ export class Ensemble {
   private timers: ReturnType<typeof setInterval>[] = []
   private stopPersist: (() => void) | null = null
   private stopWatch: (() => void) | null = null
+  private readonly left = () => {
+    if (document.visibilityState === 'hidden') this.flush()
+  }
   private syncing: Promise<void> | null = null
   private syncingRepo: RepoSync | null = null
   private starting = new Set<string>()
@@ -186,6 +191,7 @@ export class Ensemble {
       void this.refreshLogins()
       void this.configureBackground(true)
     })
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.left)
     this.platform.onQuit?.(() => this.quit())
     void this.configureBackground(true)
     this.tick()
@@ -204,6 +210,7 @@ export class Ensemble {
     this.backgroundTimer = null
     if (this.planTimer) clearTimeout(this.planTimer)
     this.planTimer = null
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.left)
     this.stopWatch?.()
     this.stopPersist?.()
     this.dropRepo()
@@ -220,6 +227,7 @@ export class Ensemble {
     this.keepPlan(now)
     if (!this.unread()) void this.feeds.refresh(EVERY_MS)
     this.remind(now)
+    this.remindPlan(now)
     this.runner.tick()
   }
 
@@ -311,10 +319,24 @@ export class Ensemble {
     }
   }
 
+  private remindPlan(now: number) {
+    const s = store.get()
+    const day = dayKey(now)
+    if (this.platform.background || s.settings.reminded === day || !reminderDue(s.settings, now) || this.unread() || watched()) return
+    patchSettings({ reminded: day })
+    const note = reminder(s, now, this.planTexts())
+    if (note) this.notify('plan', note.title, note.body, 'plan')
+  }
+
+  private planTexts(): ReminderText {
+    const vars = { left: '{left}', n: '{n}' }
+    return { open: this.text('planOpen', vars), start: this.text('planStart', vars) }
+  }
+
   private notify(kind: NotifyKind, title: string, body: string, tag?: string) {
     const s = store.get().settings
     if (!s.notify[kind] || inQuietHours(s.quietFrom, s.quietTo, Date.now())) return
-    if (document.visibilityState === 'visible' && document.hasFocus()) return
+    if (watched()) return
     void this.platform.notify({ title, body, tag: kind === 'limit' ? kind : tag })
   }
 
@@ -327,6 +349,12 @@ export class Ensemble {
 
   hurry(): void {
     this.soon()
+  }
+
+  private flush(): void {
+    if (!this.repo || !store.get().dirty.length) return
+    this.pushSoon = true
+    void this.sync()
   }
 
   private soon(): void {
@@ -469,7 +497,7 @@ export class Ensemble {
       routines: await this.routineTokens(),
       system: systemPrompt({ settings: s.settings, memory: renderForPrompt(s.memory), now: null, where: 'cloud' }),
       prompts: { brief: builtinPrompt('brief', s.settings.name), checkin: builtinPrompt('checkin', s.settings.name), week: builtinPrompt('week', s.settings.name) },
-      texts: { taskDone: this.text('taskDone', { title: '{title}' }), needsYou: this.text('needsYou'), reply: this.text('reply') },
+      texts: { taskDone: this.text('taskDone', { title: '{title}' }), needsYou: this.text('needsYou'), reply: this.text('reply'), plan: this.planTexts() },
       seen: Object.values(s.cloudSeen).flatMap((x) => x.results),
     }
   }

@@ -407,6 +407,7 @@ export interface Settings {
   dismissed: string[]
   outfit: number | null
   cheered: string
+  reminded: string
   timezone: string
   onboarded: boolean
   updatedAt: number

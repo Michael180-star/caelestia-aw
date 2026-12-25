@@ -917,6 +917,8 @@ export const en: Record<Key, string> = {
   'note.cloudLost': 'The cloud session stopped, also on the second try. {url}',
   'note.cloudLostChat': 'The cloud session stopped before the reply was finished. Please send your message again. {url}',
   'note.reply': 'Claude replied',
+  'note.planOpen': '{left} left to tick off for {n} days in a row',
+  'note.planStart': '{left} left to tick off, then your streak begins',
   'note.loginSoon': 'Claude sign-in ends soon',
   'note.loginSoonBody': 'Sign {email} in to Ensemble again and everything keeps running without a pause.',
   'note.loginEnded': 'Claude sign-in has ended',

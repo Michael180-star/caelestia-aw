@@ -7,13 +7,14 @@ import { RepoSync } from '../core/github/sync'
 import type { SyncHost } from '../core/sync/host'
 import { notificationId } from '../core/ids'
 import { QUIET } from '../core/prompts'
+import { item, series } from '../core/plan/testkit'
 import { account } from '../core/testkit'
 import { utcDay } from '../core/time'
-import type { Account, AccountUsage, Device, Routine } from '../core/types'
+import type { Account, AccountUsage, Device, PlanItem, Routine } from '../core/types'
 import type { BackgroundConfig, BackgroundReport } from '../platform/types'
 
 type Listener = (resolve: (value?: unknown) => void, reject: (e: unknown) => void, details?: unknown) => void
-type Shown = { id: number; title: string; body: string; autoCancel?: boolean }
+type Shown = { id: number; title: string; body: string; autoCancel?: boolean; actionTypeId?: string }
 type Init = { method: string; headers: Record<string, string>; body?: string }
 
 const MIN = 60_000
@@ -62,7 +63,7 @@ function config(gh: FakeGitHub, over: Partial<BackgroundConfig> = {}): Backgroun
     routines: { pro: 'tok-pro', max: 'tok-max' },
     system: 'SYSTEM',
     prompts: { brief: 'BRIEF', checkin: 'CHECKIN', week: 'WEEK' },
-    texts: { taskDone: 'Fertig: {title}', needsYou: 'Braucht dich', reply: 'Claude hat geantwortet' },
+    texts: { taskDone: 'Fertig: {title}', needsYou: 'Braucht dich', reply: 'Claude hat geantwortet', plan: { open: 'Noch {left}, dann {n} Tage', start: 'Noch {left}, dann geht es los' } },
     seen: [],
     ...over,
   }
@@ -87,7 +88,8 @@ function phone(gh: FakeGitHub, fireStatus: (routineId: string) => number = () =>
     const data = ok ? await res.text() : ''
     return { ok, status: ok ? res.status : -1, url, error: ok ? null : url, json: async () => JSON.parse(data), text: async () => data }
   }
-  runInNewContext(source, {
+  // Die Maschine im Hintergrund kennt kein Intl.
+  runInNewContext(`delete globalThis.Intl;${source}`, {
     Date,
     TextEncoder,
     TextDecoder,
@@ -294,6 +296,71 @@ describe('background runner', () => {
     await q.dispatch('configure', config(off))
     await q.check()
     expect(q.shown).toEqual([])
+  })
+
+  describe('the evening reminder', () => {
+    const today = '2026-12-21'
+    const evening = new Date(`${today}T19:05:00`).getTime()
+    const planned = (items: PlanItem[], settings: object = {}) => {
+      const gh = repo({ routines: [], settings: { planRemindAt: '19:00', ...settings } })
+      const [old, recent] = [items.slice(0, 1), items.slice(1)]
+      gh.write({
+        'state/plan/2026-11.json': JSON.stringify(old),
+        'state/plan/2026-12.json': JSON.stringify(recent),
+        'state/series.json': JSON.stringify([series({ title: 'Müll', days: [1], part: 'evening' })]),
+        'state/streak.json': JSON.stringify({ '2026-12-19': 'kept', '2026-12-20': 'kept' }),
+      })
+      return gh
+    }
+    const items = () => [item({ title: 'Oma anrufen', day: today }), item({ title: 'Mathe HÜ', day: today, doneAt: now }), item({ title: 'Morgen', day: '2026-12-22' })]
+
+    it('comes once a day after the chosen time with what is open in the repo', async () => {
+      const gh = planned(items())
+      const p = phone(gh)
+      await p.dispatch('configure', config(gh))
+      await p.check()
+      expect(p.shown).toEqual([])
+      vi.setSystemTime(evening)
+      await p.check()
+      vi.setSystemTime(evening + 15 * MIN)
+      await p.check()
+      expect(p.shown).toEqual([{ id: notificationId(`plan-${today}`), title: 'Noch 2, dann 3 Tage', body: 'Müll, Oma anrufen', autoCancel: true, actionTypeId: 'plan' }])
+      vi.setSystemTime(evening + 7 * 24 * HOUR)
+      await p.check()
+      expect(p.shown.slice(1)).toEqual([expect.objectContaining({ title: 'Noch 1, dann 3 Tage', body: 'Müll' })])
+    })
+
+    it('waits for the network and reads only once', async () => {
+      const gh = planned(items())
+      const p = phone(gh)
+      await p.dispatch('configure', config(gh))
+      vi.setSystemTime(evening)
+      p.net.offline = true
+      await p.check()
+      expect(p.shown).toEqual([])
+      p.net.offline = false
+      await p.check()
+      expect(p.shown).toHaveLength(1)
+      const { requests } = p.net
+      await p.check()
+      expect(p.net.requests - requests).toBeLessThanOrEqual(2)
+    })
+
+    it('respects the switch and the quiet hours, and settings from an older app', async () => {
+      const shown = async (settings: object, at = evening) => {
+        vi.setSystemTime(now)
+        const gh = planned(items(), settings)
+        const p = phone(gh)
+        await p.dispatch('configure', config(gh))
+        vi.setSystemTime(at)
+        await p.check()
+        return p.shown.length
+      }
+      expect(await shown({ notify: { ...SETTINGS.notify, plan: false } })).toBe(0)
+      expect(await shown({}, new Date(`${today}T22:30:00`).getTime())).toBe(0)
+      expect(await shown({ onboarded: false })).toBe(0)
+      expect(await shown({ planRemindAt: undefined, notify: { 'needs-you': true, done: true, brief: true, checkin: false, limit: true } })).toBe(1)
+    })
   })
 
   it('forgets everything when the app disconnects', async () => {

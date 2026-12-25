@@ -1,3 +1,4 @@
+import type { ReminderText } from '../core/plan/remind'
 import type { Builtin, Connector, Device, PermissionLevel, RunEvent, ToolCall, ToolSpec, UsageSnapshot } from '../core/types'
 
 export interface LocalRunRequest {
@@ -126,7 +127,7 @@ export interface BackgroundConfig {
   routines: Record<string, string>
   system: string
   prompts: Record<Builtin, string>
-  texts: { taskDone: string; needsYou: string; reply: string }
+  texts: { taskDone: string; needsYou: string; reply: string; plan: ReminderText }
   seen: string[]
 }
 
@@ -234,6 +235,7 @@ export interface Platform {
   saveFile(name: string, data: Uint8Array): Promise<string | null>
   onResume(cb: () => void): () => void
   onBack?(back: () => boolean): () => void
+  onNote?(open: (tag: string) => void): () => void
   onQuit?(cb: () => Promise<void>): void
   background?(config: BackgroundConfig | null): Promise<BackgroundReport | null>
   scan?(instructions: string): Promise<string | null>

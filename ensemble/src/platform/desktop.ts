@@ -46,6 +46,7 @@ export function desktopPlatform(api: DesktopApi): Platform {
     calendar: (url) => invoke<RawResponse>('net:calendar', url),
     saveFile: (name, data) => invoke<string>('pc:save-file', name, data),
     onResume: (cb) => api.on('app:resume', cb),
+    onNote: (open) => api.on('app:note', open),
     onQuit: (cb) => void api.on('app:quit', () => void cb().catch(() => undefined).then(() => invoke('app:quit-ready'))),
     voice: desktopVoice(api),
     codex: {

@@ -68,7 +68,7 @@ export function androidPlatform(): Platform {
     },
     async notify(n) {
       if (!(await mayNotify())) return
-      await LocalNotifications.schedule({ notifications: [{ id: n.tag ? notificationId(n.tag) : untagged++, title: n.title, body: n.body }] })
+      await LocalNotifications.schedule({ notifications: [{ id: n.tag ? notificationId(n.tag) : untagged++, title: n.title, body: n.body, extra: { tag: n.tag } }] })
     },
     openExternal: async (url) => void window.open(url, '_blank'),
     untis: (req) => askSchool(send, req),
@@ -90,6 +90,13 @@ export function androidPlatform(): Platform {
     onBack(back) {
       const handle = App.addListener('backButton', () => back() || void App.minimizeApp())
       return () => void handle.then((h) => h.remove())
+    },
+    onNote(open) {
+      const handles = [
+        BackgroundRunner.addListener('backgroundRunnerNotificationReceived', (e) => open(e.actionTypeId)),
+        LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => void (notification.extra?.tag && open(notification.extra.tag))),
+      ]
+      return () => handles.forEach((handle) => void handle.then((h) => h.remove()))
     },
     voice: androidVoice(),
     async background(config) {
