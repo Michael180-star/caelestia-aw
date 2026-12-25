@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useEnsemble } from '../core/store'
 import { goBack, useBack } from './back'
@@ -14,6 +14,7 @@ import { DropZone } from './files/DropZone'
 import { Viewer } from './files/Viewer'
 import { Make } from './make/Make'
 import { Mascots } from './mascot/Mascots'
+import { useMedia } from './hooks'
 import { Nav } from './Nav'
 import { Onboarding } from './screens/Onboarding'
 import { ScreenHost } from './screens/ScreenHost'
@@ -27,19 +28,6 @@ import { useApp } from './context'
 import { DictateSetup } from './voice/Dictate'
 import { useReadAloud } from './voice/useReadAloud'
 import { VoiceMode } from './voice/VoiceMode'
-
-const WIDE = '(min-width: 900px)'
-
-function useWide() {
-  const [wide, setWide] = useState(() => matchMedia(WIDE).matches)
-  useEffect(() => {
-    const mq = matchMedia(WIDE)
-    const on = () => setWide(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return wide
-}
 
 export function App() {
   const { platform } = useApp()
@@ -70,7 +58,7 @@ export function App() {
 
 function Shell() {
   const app = useApp()
-  const wide = useWide()
+  const wide = useMedia('(min-width: 900px)')
   const tab = useUi((s) => s.tab)
   const menu = useUi((s) => s.menu)
   const taskId = useUi((s) => s.taskId)
@@ -140,7 +128,12 @@ function Toast({ low }: { low?: boolean }) {
     <AnimatePresence>
       {toast && (
         <motion.div key={toast.id} className={`toast${low ? ' toast--low' : ''}`} role="status" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}>
-          {toast.text}
+          <span>{toast.text}</span>
+          {toast.action && (
+            <button className="toast__action" onClick={toast.action.run}>
+              {toast.action.label}
+            </button>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

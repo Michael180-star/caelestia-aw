@@ -3,12 +3,17 @@ import { MAIN_THREAD } from '../core/defaults'
 import type { Attachment } from '../core/types'
 
 export type Tab = 'chat' | 'tasks' | 'make'
-export type Screen = 'channels' | 'routines' | 'connections' | 'memory' | 'accounts' | 'sync' | 'settings' | 'pc'
+export type Screen = 'channels' | 'routines' | 'day' | 'week' | 'connections' | 'memory' | 'accounts' | 'sync' | 'settings' | 'pc'
 
 interface Question {
   text: string
   action: string
   resolve: (ok: boolean) => void
+}
+
+export interface ToastAction {
+  label: string
+  run: () => void
 }
 
 export interface Draft {
@@ -19,6 +24,7 @@ export interface Draft {
 
 export const CHAT = 'chat'
 export const NEW = 'new'
+export const PLAN = 'plan'
 export const BLANK: Draft = { text: '', files: [], loading: [] }
 
 export interface UiState {
@@ -35,10 +41,12 @@ export interface UiState {
   dictation: { key: string; mic: boolean; writing: boolean } | null
   dictateSetup: string | null
   voice: boolean
-  toast: { id: number; text: string } | null
+  toast: { id: number; text: string; action?: ToastAction } | null
   ask: Question | null
   signIn: { account: string | null; url: string | null; wrongCode: boolean } | null
   signInLater: string
+  planDay: string | null
+  planJob: string | null
 }
 
 export const useUi = create<UiState>(() => ({
@@ -59,6 +67,8 @@ export const useUi = create<UiState>(() => ({
   ask: null,
   signIn: null,
   signInLater: '',
+  planDay: null,
+  planJob: null,
 }))
 
 export const useDraft = (key: string) => useUi((s) => s.drafts[key] ?? BLANK)
@@ -79,10 +89,16 @@ export const ui = {
   openTask(draft: Partial<Draft> = {}) {
     useUi.setState((s) => ({ newTask: true, drafts: { ...s.drafts, [NEW]: { ...BLANK, ...draft } } }))
   },
-  toast(text: string, ms = 3600) {
+  toast(text: string, more: number | ToastAction = 3600) {
     clearTimeout(toastTimer)
-    useUi.setState({ toast: { id: Date.now(), text } })
-    toastTimer = setTimeout(() => useUi.setState({ toast: null }), ms)
+    const close = () => useUi.setState({ toast: null })
+    const offer = typeof more === 'number' ? undefined : more
+    const act = () => {
+      close()
+      offer?.run()
+    }
+    useUi.setState({ toast: { id: Date.now(), text, ...(offer ? { action: { label: offer.label, run: act } } : {}) } })
+    toastTimer = setTimeout(close, typeof more === 'number' ? more : 7000)
   },
   fail(e: unknown) {
     ui.toast(e instanceof Error ? e.message : String(e))

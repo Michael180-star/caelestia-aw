@@ -171,6 +171,21 @@ describe('keeping it fresh', () => {
     expect(store.get().feedStatus).toEqual({})
   })
 
+  it('says that it is fetching, and keeps “busy” for a server that is', async () => {
+    const feeds = device()
+    await feeds.connect('calendar', { url: 'https://example.test/a.ics' })
+    const seen: unknown[] = []
+    const off = store.subscribe((s) => seen.push(s.feedStatus.calendar))
+    later(FRESH_MS)
+    await feeds.refresh(FRESH_MS)
+    off()
+    expect([...new Set(seen)]).toEqual(['loading', undefined])
+    calendar = { status: 503 }
+    later(FRESH_MS)
+    await feeds.refresh(FRESH_MS)
+    expect(store.get().feedStatus).toEqual({ calendar: 'busy' })
+  })
+
   it('answers several calls at once with one visit', async () => {
     secrets.untis = JSON.stringify(login())
     const feeds = device()

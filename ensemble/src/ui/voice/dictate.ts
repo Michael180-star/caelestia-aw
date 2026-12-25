@@ -1,8 +1,8 @@
 import { store } from '../../core/store'
-import { Field } from '../../core/voice/dictation'
+import { Field, linePerSentence } from '../../core/voice/dictation'
 import { problemOf, type VoiceProblem } from '../../core/voice/reducer'
 import type { VoiceBridge } from '../../platform/types'
-import { ui } from '../state'
+import { PLAN, ui } from '../state'
 
 interface Run {
   key: string
@@ -29,8 +29,9 @@ async function listen(voice: VoiceBridge, run: Run): Promise<VoiceProblem | 'not
     if (status.download) ui.set({ dictateSetup: key })
     return status.download ? null : 'unavailable'
   }
-  const field = new Field(ui.draft(key).text)
-  const write = (heard: string) => ui.edit(key, { text: field.next(ui.draft(key).text, heard) })
+  const list = key === PLAN
+  const field = new Field(ui.draft(key).text, list ? '\n' : ' ')
+  const write = (heard: string) => ui.edit(key, { text: field.next(ui.draft(key).text, list ? linePerSentence(heard) : heard.replace(/\n/g, ' ')) })
   const onPhase = (mic: boolean, writing: boolean) => void (running === run && ui.set({ dictation: { key, mic, writing } }))
   const heard = await voice.listen({ language, fast, continuous: true, onPartial: write, onPhase })
   write(heard)

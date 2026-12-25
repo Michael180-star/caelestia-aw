@@ -1,12 +1,17 @@
-import { Brain, Cable, Hash, Monitor, Plus, Repeat, Settings2, UserRound } from 'lucide-react'
+import { Brain, Cable, CalendarCheck2, CalendarRange, Hash, Monitor, Plus, Repeat, Settings2, UserRound } from 'lucide-react'
 import { MAIN_THREAD } from '../core/defaults'
+import { progressOn } from '../core/plan/view'
 import { useEnsemble } from '../core/store'
+import { dayKey } from '../core/time'
 import { useT, type Key } from '../i18n'
 import { useApp } from './context'
+import { useNow, usePlan } from './hooks'
 import { ui, useUi, type Screen } from './state'
 
 const ITEMS: { screen: Screen; key: Key; Icon: typeof Hash; desktop?: boolean }[] = [
   { screen: 'routines', key: 'screen.routines', Icon: Repeat },
+  { screen: 'day', key: 'screen.day', Icon: CalendarCheck2 },
+  { screen: 'week', key: 'screen.week', Icon: CalendarRange },
   { screen: 'connections', key: 'screen.connections', Icon: Cable },
   { screen: 'memory', key: 'screen.memory', Icon: Brain },
   { screen: 'accounts', key: 'screen.accounts', Icon: UserRound },
@@ -25,6 +30,9 @@ export function Nav() {
   const channels = Object.values(threads)
     .filter((th) => th.kind === 'channel' && !th.deletedAt)
     .sort((a, b) => b.updatedAt - a.updatedAt)
+
+  const today = progressOn(usePlan(), dayKey(useNow()))
+  const left = today.total - today.done
 
   const openThread = (id: string) => ui.set({ threadId: id, tab: 'chat', screen: null, menu: false })
 
@@ -46,8 +54,9 @@ export function Nav() {
       </div>
       <div className="nav__group">
         {ITEMS.filter((i) => !i.desktop || app.platform.kind === 'desktop').map(({ screen: id, key, Icon }) => (
-          <button key={id} className={`nav__item${screen === id ? ' is-active' : ''}`} onClick={() => ui.set({ screen: id, menu: false })}>
+          <button key={id} className={`nav__item${screen === id ? ' is-active' : ''}`} onClick={() => ui.set({ screen: id, menu: false, planDay: null })}>
             <Icon size={18} /> {t(key)}
+            {id === 'day' && left > 0 && <span className="nav__count">{left}</span>}
           </button>
         ))}
       </div>

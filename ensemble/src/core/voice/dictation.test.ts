@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Field, sentences, Transcript } from './dictation'
+import { Field, linePerSentence, sentences, Transcript } from './dictation'
 
 describe('the text field while dictating', () => {
   it('puts what was heard behind the text that is there', () => {
@@ -35,6 +35,15 @@ describe('the text field while dictating', () => {
     expect(field.next('Ich habe Zahnarzt', 'Ich habe Zahn Arzt um drei')).toBe('Ich habe Zahnarzt um drei')
   })
 
+  it('can start a new line for everything that is said', () => {
+    const field = new Field('Gym', '\n')
+    const now = field.next('Gym', 'Zahnarzt am Donnerstag')
+    expect(now).toBe('Gym\nZahnarzt am Donnerstag')
+    expect(field.next(now, 'Zahnarzt am Donnerstag\nOma')).toBe('Gym\nZahnarzt am Donnerstag\nOma')
+    expect(field.next('Gym\nZahnarzt am Freitag\nOma', 'Zahnarzt am Donnerstag\nOma anrufen')).toBe('Gym\nZahnarzt am Freitag\nOma anrufen')
+    expect(field.next('Gym\nZahnarzt am Freitag\nOma anrufen', 'Zahnarzt am Donnerstag\nOma anrufen\nMüll')).toBe('Gym\nZahnarzt am Freitag\nOma anrufen\nMüll')
+  })
+
   it('starts over when the field was emptied', () => {
     const field = new Field('')
     field.next('', 'Erster Satz.')
@@ -57,18 +66,30 @@ describe('sentence by sentence on the phone', () => {
   }
 
   it('listens again after every sentence until stopped', async () => {
-    expect(await run(['Zahnarzt am Donnerstag', 'danach Gym', 'nie gehört'], 2)).toEqual({ result: 'Zahnarzt am Donnerstag danach Gym', texts: ['Zah', 'Zahnarzt am Donnerstag', 'Zahnarzt am Donnerstag dan', 'Zahnarzt am Donnerstag danach Gym'], round: 2 })
+    expect(await run(['Zahnarzt am Donnerstag', 'danach Gym', 'nie gehört'], 2)).toEqual({ result: 'Zahnarzt am Donnerstag\ndanach Gym', texts: ['Zah', 'Zahnarzt am Donnerstag', 'Zahnarzt am Donnerstag\ndan', 'Zahnarzt am Donnerstag\ndanach Gym'], round: 2 })
   })
 
   it('stops by itself when nothing is said any more', async () => {
     const { result, round } = await run(['Zahnarzt', '', 'Gym', '', '', '', 'zu spät'])
-    expect(result).toBe('Zahnarzt Gym')
+    expect(result).toBe('Zahnarzt\nGym')
     expect(round).toBe(6)
   })
 
   it('keeps what it has when listening breaks, and says so when there is nothing', async () => {
     expect((await run(['Zahnarzt', new Error('unavailable')])).result).toBe('Zahnarzt')
     expect((await run([new Error('denied')])).result).toEqual(new Error('denied'))
+  })
+})
+
+describe('a line for every sentence', () => {
+  it.each([
+    ['Zahnarzt am Donnerstag um 15 Uhr. Oma anrufen.', 'Zahnarzt am Donnerstag um 15 Uhr.\nOma anrufen.'],
+    ['Termin bei Dr. Müller. Danach Gym!\nÜben', 'Termin bei Dr. Müller.\nDanach Gym!\nÜben'],
+    ['Mathe S. 45 Nr. 3 am 14. Jänner', 'Mathe S. 45 Nr. 3 am 14. Jänner'],
+    ['Milch, z. B. Hafermilch, usw. Kaufen', 'Milch, z. B. Hafermilch, usw. Kaufen'],
+    ['Um 7.30 laufen', 'Um 7.30 laufen'],
+  ])('%s', (text, lines) => {
+    expect(linePerSentence(text)).toBe(lines)
   })
 })
 
@@ -92,16 +113,16 @@ describe('writing down on the PC', () => {
     transcript.add(audio(1))
     transcript.add(audio(2))
     transcript.add(audio(0))
-    expect(await transcript.finish()).toBe('Satz 1. Satz 2.')
+    expect(await transcript.finish()).toBe('Satz 1.\nSatz 2.')
     expect(most).toBe(1)
-    expect(seen).toEqual([['', true], ['', true], ['Satz 1.', true], ['Satz 1. Satz 2.', false]])
+    expect(seen).toEqual([['', true], ['', true], ['Satz 1.', true], ['Satz 1.\nSatz 2.', false]])
   })
 
   it('starts a sentence with a capital letter after a full stop', async () => {
     const said = ['Zahnarzt um 15 Uhr.', 'und dann ins Gym', 'oder lernen?', 'übermorgen Test.']
     const { transcript } = setup(async (n) => said[n - 1])
     said.forEach((_, i) => transcript.add(audio(i + 1)))
-    expect(await transcript.finish()).toBe('Zahnarzt um 15 Uhr. Und dann ins Gym oder lernen? Übermorgen Test.')
+    expect(await transcript.finish()).toBe('Zahnarzt um 15 Uhr.\nUnd dann ins Gym\noder lernen?\nÜbermorgen Test.')
   })
 
   it('loses no sentence because another one failed', async () => {

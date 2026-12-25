@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseEntries, parseEntry, type Entry } from './parse'
+import { linesOf, parseEntry, type Entry } from './parse'
 
 const now = new Date(2026, 11, 28, 10, 0).getTime()
 type Want = Partial<Omit<Entry, 'title' | 'chips' | 'more'>>
@@ -66,6 +66,12 @@ const german: [string, Want, string][] = [
   ['Nachhilfe 15-17 Uhr', { time: '15:00', minutes: 120 }, 'Nachhilfe'],
   ['Nachhilfe von 3 bis 5', { time: '15:00', minutes: 120 }, 'Nachhilfe'],
   ['Party ab 19 Uhr', { time: '19:00' }, 'Party'],
+  ['Party ab 19 Uhr bis 23 Uhr', { time: '19:00', minutes: 240 }, 'Party'],
+  ['Zahnarzt am Donnerstag um 15 Uhr.', { day: '2026-12-31', time: '15:00' }, 'Zahnarzt'],
+  ['Oma anrufen.', {}, 'Oma anrufen'],
+  ['Am Freitag Mathe-Test.', { day: '2027-01-01', kind: 'test' }, 'Mathe-Test'],
+  ['Zucker, Mehl usw.', {}, 'Zucker, Mehl usw.'],
+  ['Und dann …', {}, 'Und dann …'],
   ['In 2 Stunden Wäsche', { day: '2026-12-28', time: '12:00' }, 'Wäsche'],
   ['jeden Montag Training 18 Uhr', { repeat: [1], time: '18:00' }, 'Training'],
   ['Training jeden Mo und Mi 18 Uhr 90 min', { repeat: [1, 3], time: '18:00', minutes: 90 }, 'Training'],
@@ -195,6 +201,28 @@ describe('entries', () => {
     expect(parseEntry('Zahnarzt morgen um 15 Uhr', now, 'de').more).toBe(false)
   })
 
+  it.each([
+    'Zahnarzt am Donnerstag um 15 Uhr, dann Oma anrufen und am Abend Gym',
+    'Um 15 Uhr Zahnarzt und abends Gym',
+    'Gym zweimal diese Woche',
+    'Gym 3x die Woche',
+    'Lernen für Mathe auf die Woche verteilen',
+    'Wann habe ich Zeit fürs Gym?',
+    'Kannst du mir die Woche planen',
+    'Plan mir den Samstag',
+  ])('%s is something for Claude', (text) => {
+    expect(parseEntry(text, now, 'de').more).toBe(true)
+  })
+
+  it.each(['Flyer verteilen', 'Dann Gym', 'Plan für die Party schreiben', 'Kino morgen Abend um 8', 'Laufen morgen früh um 6', 'Mittagessen mittags um 12', 'Zweimal Milch kaufen', 'Gym heute Abend 18:30'])('%s is a plain entry', (text) => {
+    expect(parseEntry(text, now, 'de').more).toBe(false)
+  })
+
+  it('hands questions and several times over in English too', () => {
+    expect(['Gym three times a week', 'Can you plan my week', 'When do I have time?', 'Dentist at 3pm, then call Mia'].map((text) => parseEntry(text, now, 'en').more)).toEqual([true, true, true, true])
+    expect(['Buy milk', 'Dentist at 3pm'].map((text) => parseEntry(text, now, 'en').more)).toEqual([false, false])
+  })
+
   it.each(['Mathetest wurde auf Freitag verschoben', 'Kein Training am Mittwoch', 'Training fällt morgen aus', 'Zahnarzt statt Donnerstag am Freitag', 'verschieb das Training auf Dienstag'])('%s is a change, not an entry', (text) => {
     expect(parseEntry(text, now, 'de').more).toBe(true)
   })
@@ -213,6 +241,8 @@ describe('entries', () => {
   })
 
   it('every line is an entry of its own', () => {
-    expect(parseEntries('Gym heute\n\n- Oma anrufen\n* Zahnarzt Do', now, 'de').map((e) => [e.title, e.day])).toEqual([['Gym', '2026-12-28'], ['Oma anrufen', null], ['Zahnarzt', '2026-12-31']])
+    expect(linesOf('Gym heute\n\n- Oma anrufen\n* Zahnarzt Do\n[ ] Müll')).toEqual(['Gym heute', 'Oma anrufen', 'Zahnarzt Do', 'Müll'])
+    expect(linesOf('1. Gym\n2) Oma')).toEqual(['Gym', 'Oma'])
+    expect(linesOf('3. Kapitel lesen')).toEqual(['3. Kapitel lesen'])
   })
 })

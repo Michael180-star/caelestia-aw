@@ -45,6 +45,18 @@
   background: var(--surface);
 }
 
+.nav__count {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
 .nav__item--quiet {
   color: var(--muted);
 }

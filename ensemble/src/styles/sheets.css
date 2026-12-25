@@ -127,6 +127,19 @@
   margin-bottom: 18px;
 }
 
+.page__title {
+  display: flex;
+  justify-content: center;
+}
+
+.page__dock {
+  padding: 6px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+
+.page--roomy .page__body > :not(.sheet-layer) {
+  max-width: 1240px;
+}
+
 .drawer-layer {
   justify-content: flex-start;
   align-items: stretch;

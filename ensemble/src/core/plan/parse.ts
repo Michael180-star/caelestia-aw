@@ -152,7 +152,7 @@ function rules(lang: Lang): Rule[] {
   const AM = lang === 'en' ? 'am|a\\.m\\.|' : ''
   const CLOCK = `(\\d{1,2})(?:[:.](\\d{2}))?(?:\\s*(uhr|${AM}pm|p\\.m\\.)${END})?`
   return [
-    [rx(`\\b(?:(von|zwischen|from|between)\\s+)?${CLOCK}\\s*(bis|und|to|and|until|till|-|–|—)\\s*${CLOCK}${END}`), range],
+    [rx(`\\b(?:(von|ab|zwischen|from|between)\\s+)?${CLOCK}\\s*(bis|und|to|and|until|till|-|–|—)\\s*${CLOCK}${END}`), range],
     [rx(`\\bin\\s+(einer\\s+halben|einer\\s+viertel|half\\s+an|\\d{1,3}|${words(NUMBERS)})\\s*(minuten?|min|mins|minutes?|stunden?|std|h|hours?|tag(?:en)?|days?|wochen?|weeks?)${END}`), later],
     [rx(`\\b${FOR}(\\d{1,2})h(\\d{2})${END}`), (m) => minutes(num(m[1]) * 60 + num(m[2]))],
     [rx(`\\b${FOR}(\\d{1,2}|eine|one|an)\\s*${HOURS}\\s*(?:(?:und|and)\\s+)?(\\d{1,2})\\s*${MINS}${END}`), (m) => minutes(num(m[1]) * 60 + num(m[2]))],
@@ -257,6 +257,21 @@ const LEADS = [
 
 const EVENING = /(?<!\p{L})(?:abendessen|abendbrot|kino|konzert|theater|party|dinner|movies?|concert)(?!\p{L})/iu
 const CHANGE = /(?<!\p{L})(?:verschoben|verschiebe?n?|verlegt|verlegen|umplanen|abgesagt|entfällt|fällt.*\saus|statt|moved?|postponed?|cancel(?:led|ed)?|reschedule|instead)(?!\p{L})|^(?:keine?[nr]?|no)\s/iu
+const TIMES = '(?:\\d+\\s?(?:x|mal|times)|(?:ein|zwei|drei|vier|fünf)mal|once|twice|(?:two|three|four|five)\\s+times)'
+const SPREAD = '(?:verteil|aufteil|spread|split)'
+const PERIOD = '(?:woche|tage?|week|days?)'
+const FOR_CLAUDE = new RegExp(
+  [
+    '\\?\\s*$',
+    '\\S(?:,|\\s(?:und|and))\\s+(?:dann|danach|anschließend|then|afterwards)\\s+\\S',
+    `(?<!\\p{L})${TIMES}\\s.*${PERIOD}(?!\\p{L})`,
+    `(?<!\\p{L})(?:${PERIOD}(?!\\p{L}).*${SPREAD}|${SPREAD}.*${PERIOD}(?!\\p{L}))`,
+    '^(?:(?:bitte|please)\\s+)?(?:kannst|könntest|hilf|plane?\\s+(?:mir|mein\\w*|den|die|das|my|me|the)|(?:can|could)\\s+you|help)(?!\\p{L})',
+  ].join('|'),
+  'iu',
+)
+const FULL_STOP = /(?<!(?:^|[^\p{L}])(?:\p{L}|usw|etc|bzw|evtl|ggf|str|nr|dr|ca))\.$/iu
+const HOURS_OF: Record<Part, [number, number]> = { morning: [4, 12], forenoon: [5, 13], noon: [11, 15], afternoon: [12, 19], evening: [16, 24], night: [0, 24] }
 const LONG = 300
 
 function trim(title: string): string {
@@ -301,7 +316,7 @@ export function parseEntry(text: string, now: number, lang: Lang, ignore: Chip[]
   const hits = raw.length > LONG ? [] : read(raw, now, lang)
   const spans: [number, number][] = []
   const chips: Chip[] = []
-  let more = raw.length > LONG || CHANGE.test(raw)
+  let more = raw.length > LONG || CHANGE.test(raw) || FOR_CLAUDE.test(raw)
 
   function take<T extends keyof Facts>(type: T, chip: Chip = type, lead?: RegExp): Facts[T] | null {
     const found = hits.filter((h): h is Hit<T> => h.type === type && (!lead || lead.test(h.lead ?? '')))
@@ -323,14 +338,18 @@ export function parseEntry(text: string, now: number, lang: Lang, ignore: Chip[]
   const part = take('part')
   const time = take('time')
   const minutes = take('minutes')
-  const title = trim(tidy(raw, spans)) || raw
+  const at = time && settle(time, part, tidy(raw, spans))
+  if (at && part && (Number(at.slice(0, 2)) < HOURS_OF[part][0] || Number(at.slice(0, 2)) >= HOURS_OF[part][1])) more = true
+  const named = trim(tidy(raw, spans)).replace(FULL_STOP, '')
+  const title = /[^\p{P}\s]/u.test(named) ? named : raw
   const test = !repeat && !ignore.includes('test') && !!(day ?? shown) && isTest(title, lang)
   if (test) chips.push('test')
-  return { title, day, repeat, until, part: part && PART_OF[part], time: time && settle(time, part, title), minutes, kind: test ? 'test' : 'todo', chips, more }
+  return { title, day, repeat, until, part: part && PART_OF[part], time: at, minutes, kind: test ? 'test' : 'todo', chips, more }
 }
 
-export function parseEntries(text: string, now: number, lang: Lang): Entry[] {
+export function linesOf(text: string): string[] {
   const lines = text.split('\n').map((l) => l.replace(/^\s*(?:[-*•–]\s+|\[[ x]?\]\s*)+/i, '').trim()).filter(Boolean)
   const numbered = lines.length > 1 && lines.every((l) => /^\d+[.)]\s/.test(l))
-  return lines.map((l) => parseEntry(numbered ? l.replace(/^\d+[.)]\s+/, '') : l, now, lang))
+  return numbered ? lines.map((l) => l.replace(/^\d+[.)]\s+/, '')) : lines
 }
+

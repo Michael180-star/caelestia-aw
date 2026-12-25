@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ListenOptions, VoiceBridge, VoiceStatus } from '../../platform/types'
-import { CHAT, NEW, ui } from '../state'
+import { CHAT, NEW, PLAN, ui } from '../state'
 import { dictate, finishDictation } from './dictate'
 
 const ready: VoiceStatus = { listen: true, speak: true, voices: [] }
@@ -42,6 +42,21 @@ describe('dictate', () => {
     expect(await done).toBeNull()
     expect(ui.draft(CHAT).text).toBe('Morgen: Zahnarzt.')
     expect(ui.get().dictation).toBeNull()
+  })
+
+  it('writes one text, but a line for everything said into the plan', async () => {
+    const said = async (key: string) => {
+      const { voice, calls } = bridge()
+      const done = dictate(voice, key)
+      await soon()
+      calls[0].say('Gym heute.')
+      calls[0].end('Gym heute. Müll.\nOma anrufen')
+      await done
+      return ui.draft(key).text
+    }
+    expect(await said(CHAT)).toBe('Gym heute. Müll. Oma anrufen')
+    expect(await said(PLAN)).toBe('Gym heute.\nMüll.\nOma anrufen')
+    expect(await said(PLAN)).toBe('Gym heute.\nMüll.\nOma anrufen\nGym heute.\nMüll.\nOma anrufen')
   })
 
   it('leads through the download first when this PC cannot listen yet', async () => {

@@ -105,8 +105,8 @@ die Streak. Und die App soll so aufs Handy kommen, wie er es erwartet: Code scan
 
 ### 2. Eintragen
 
-Das Feld „Was steht an?“ steht über beiden Ansichten. Beim Tippen erscheinen darunter kleine Marken mit dem, was verstanden
-wurde (Tag, Zeit, Dauer, „Test“, „jeden Mo“); ein Tipp auf eine Marke nimmt sie weg.
+Das Feld „Was steht an?“ sitzt in beiden Ansichten unten, wo auch im Chat geschrieben wird. Beim Tippen erscheinen darüber
+kleine Marken mit dem, was verstanden wurde (Tag, Zeit, Dauer, „Test“, „jeden Mo“); ein Tipp auf eine Marke nimmt sie weg.
 
 - Verstanden werden: heute, morgen, übermorgen, Wochentage lang und kurz, „nächsten Freitag“, „in 3 Tagen“, Daten,
   Uhrzeiten („15 Uhr“, „um halb 4“, „15:30“, „3pm“), Spannen („15 bis 16:30 Uhr“), Tageszeiten, Dauer („45 min“, „eine
@@ -115,7 +115,8 @@ wurde (Tag, Zeit, Dauer, „Test“, „jeden Mo“); ein Tipp auf eine Marke ni
 - „Um 3“ meint nachmittags, außer jemand sagt „früh“. Eine genannte Uhrzeit macht den Eintrag fest.
 - Ohne Tag landet ein Eintrag beim gezeigten Tag (Tagesansicht) oder im Eingang (Wochenansicht).
 - „Für den Mathe-Test lernen“ ist eine Aufgabe, kein Test.
-- Mehrere Zeilen ergeben mehrere Einträge. Der Funken-Knopf gibt den Text stattdessen an Claude.
+- Mehrere Zeilen ergeben mehrere Einträge, beim Diktieren jeder Satz. Der Knopf mit der Figur gibt den Text an Claude; bei
+  Sätzen, die nach Planen klingen („Gym zweimal diese Woche“), ist das der Hauptknopf.
 
 ### 3. Ansichten
 

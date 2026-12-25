@@ -60,7 +60,7 @@ export interface State extends PersistedState {
   secrets: Record<string, boolean>
   logins: ClaudeLogin[]
   chatgpt: string[]
-  feedStatus: Partial<Record<FeedId, FeedProblem | 'busy'>>
+  feedStatus: Partial<Record<FeedId, FeedProblem | 'loading'>>
   syncStatus: 'off' | 'idle' | 'syncing' | 'error'
   syncError: SyncProblem | null
   localStatus: LocalStatus | null

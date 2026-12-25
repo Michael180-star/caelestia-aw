@@ -9,9 +9,9 @@ export type Kind = 'daily' | 'weekdays' | 'weekly' | 'interval' | 'once'
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
 export const KINDS: Kind[] = ['daily', 'weekdays', 'weekly', 'interval', 'once']
 
-const locale = (lang: Lang) => (lang === 'de' ? 'de-AT' : 'en-US')
+export const locale = (lang: Lang) => (lang === 'de' ? 'de-AT' : 'en-US')
 const same = (a: number[], b: number[]) => a.length === b.length && b.every((d) => a.includes(d))
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const pad = (n: number) => String(n).padStart(2, '0')
 
 function weekday(day: number, lang: Lang, width: 'short' | 'long'): string {
@@ -22,12 +22,12 @@ export function dayShort(day: number, lang: Lang): string {
   return weekday(day, lang, 'short')
 }
 
-function clock(hhmm: string, lang: Lang): string {
+export function clock(hhmm: string, lang: Lang): string {
   const [h, m] = hhmm.split(':').map(Number)
   return clockTime(new Date(2026, 0, 1, h || 0, m || 0).getTime(), lang)
 }
 
-function daysPhrase(days: number[], t: Translate, lang: Lang): string {
+export function daysPhrase(days: number[], t: Translate, lang: Lang): string {
   if (same(days, ALL_DAYS)) return t('days.all')
   if (same(days, WEEKDAYS)) return t('days.weekdays')
   if (same(days, [0, 6])) return t('days.weekend')

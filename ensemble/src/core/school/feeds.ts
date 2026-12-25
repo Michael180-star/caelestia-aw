@@ -95,7 +95,7 @@ export class Feeds {
       return
     }
     const { refused, ...access } = stored
-    this.settle(id, 'busy')
+    this.settle(id, 'loading')
     try {
       const fresh = await this.fetch(id, access as Access)
       if (refused) await this.deps.platform.secrets.set(id, JSON.stringify(access))
@@ -160,7 +160,7 @@ export class Feeds {
     store.set((s) => ({ secrets: { ...s.secrets, [id]: known } }))
   }
 
-  private settle(id: FeedId, status: FeedProblem | 'busy' | null) {
+  private settle(id: FeedId, status: FeedProblem | 'loading' | null) {
     const { [id]: old, ...rest } = store.get().feedStatus
     if (old === (status ?? undefined)) return
     store.set({ feedStatus: status ? { ...rest, [id]: status } : rest })

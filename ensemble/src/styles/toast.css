@@ -6,12 +6,28 @@
   z-index: 70;
   width: max-content;
   max-width: min(90vw, 460px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
   padding: 10px 16px;
   border-radius: 14px;
   background: var(--ink);
   color: var(--ink-text);
   font-size: 14px;
   box-shadow: var(--shadow);
+}
+
+.toast__action {
+  flex-shrink: 0;
+  margin: -4px -6px -4px 0;
+  padding: 4px 6px;
+  border-radius: 8px;
+  color: inherit;
+  font-weight: 700;
+}
+
+.toast__action:hover {
+  background: color-mix(in srgb, var(--ink-text) 12%, transparent);
 }
 
 .toast--low {
