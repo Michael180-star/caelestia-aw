@@ -1,16 +1,22 @@
 import { BookOpen } from 'lucide-react'
-import { tickPlan } from '../../core/plan/actions'
 import { useEnsemble } from '../../core/store'
 import type { PlanItem } from '../../core/types'
 import { useT } from '../../i18n'
 import { CheckIcon } from '../icons'
 import { Mascot } from '../mascot/Mascot'
+import { celebrate } from './Celebration'
+import { tick } from './cheer'
 import { factsOf } from './words'
 
 export function Tick({ item }: { item: PlanItem }) {
+  const t = useT()
   const done = item.doneAt !== null
+  const toggle = () => {
+    const cheer = tick(item.id, !done)
+    if (cheer) celebrate(cheer, t)
+  }
   return (
-    <button className="tick" role="checkbox" aria-checked={done} aria-label={item.title} onClick={() => tickPlan(item.id, !done)}>
+    <button className="tick" role="checkbox" aria-checked={done} aria-label={item.title} onClick={toggle}>
       <span>
         <CheckIcon size={16} strokeWidth={2.6} />
       </span>

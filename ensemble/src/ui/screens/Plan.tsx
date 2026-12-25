@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { AlertCircle, ChevronLeft, ChevronRight, PencilLine, Settings2, X } from 'lucide-react'
 import { patchSettings } from '../../core/actions'
 import { addDays, weekOf } from '../../core/plan/days'
-import { streakOf } from '../../core/plan/streak'
 import { examsBetween, findIn, holidayOn, inbox, overdue, rowsOn, type PlanState } from '../../core/plan/view'
 import { FRESH_MS } from '../../core/school/feeds'
 import { store, useEnsemble } from '../../core/store'
@@ -13,7 +12,7 @@ import { useT } from '../../i18n'
 import { Segmented } from '../components/Form'
 import { Page } from '../components/Page'
 import { useApp } from '../context'
-import { useMedia, useNow, usePlan } from '../hooks'
+import { useMedia, useNow, usePlan, useStreak } from '../hooks'
 import { DayList } from '../plan/DayList'
 import { DayStrip } from '../plan/DayStrip'
 import { Entry } from '../plan/Entry'
@@ -23,6 +22,7 @@ import { ItemSheet } from '../plan/ItemSheet'
 import { Overdue } from '../plan/Overdue'
 import { PlanSettings } from '../plan/PlanSettings'
 import { SourceSetup } from '../plan/SourceSetup'
+import { StreakRow } from '../plan/StreakCard'
 import { Week } from '../plan/Week'
 import { dayTitle, examLine, weekTitle } from '../plan/words'
 import { ui, useUi } from '../state'
@@ -42,7 +42,8 @@ export function Plan({ view }: { view: 'day' | 'week' }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [sheet, setSheet] = useState<'settings' | FeedId | null>(null)
   const wide = useMedia('(min-width: 1180px)')
-  const streak = useMemo(() => streakOf(plan, now), [plan, now])
+  const sidebar = useMedia('(min-width: 900px)')
+  const streak = useStreak(now)
   const week = view === 'week'
   const range = week ? weekOf(day) : [day]
   const away = !range.includes(today)
@@ -117,6 +118,7 @@ export function Plan({ view }: { view: 'day' | 'week' }) {
       ) : (
         <>
           <DayStrip plan={plan} streak={streak} day={day} now={now} onPick={show} />
+          {day === today && !sidebar && <StreakRow />}
           {day === today && <Tests plan={plan} from={addDays(today, 1)} to={addDays(today, AHEAD)} today={today} onPick={show} />}
           {late.length > 0 && <Overdue items={late} today={today} onOpen={setEditing} />}
           <Day plan={plan} day={day} today={today} onOpen={setEditing} />

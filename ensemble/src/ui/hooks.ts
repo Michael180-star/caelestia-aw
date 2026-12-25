@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cloudReady } from '../core/accounts'
+import { streakOf, type Streak } from '../core/plan/streak'
 import type { PlanState } from '../core/plan/view'
-import { useEnsemble } from '../core/store'
+import { useEnsemble, type State } from '../core/store'
+import { outfitOf } from './mascot/outfits'
 
 export function useNow(intervalMs = 30_000): number {
   const [now, setNow] = useState(Date.now)
@@ -24,12 +26,28 @@ export function useMedia(query: string): boolean {
   return on
 }
 
-export function usePlan(): PlanState {
-  const plan = useEnsemble((s) => s.plan)
-  const series = useEnsemble((s) => s.series)
-  const feeds = useEnsemble((s) => s.feeds)
-  const streak = useEnsemble((s) => s.streak)
-  return useMemo(() => ({ plan, series, feeds, streak }), [plan, series, feeds, streak])
+let latest: PlanState = { plan: {}, series: {}, feeds: {}, streak: {} }
+let known: { plan: PlanState; minute: number; streak: Streak } | null = null
+
+function planOf({ plan, series, feeds, streak }: State): PlanState {
+  if (latest.plan !== plan || latest.series !== series || latest.feeds !== feeds || latest.streak !== streak) latest = { plan, series, feeds, streak }
+  return latest
+}
+
+function streakAt(plan: PlanState, now: number): Streak {
+  const minute = Math.floor(now / 60_000)
+  if (known?.plan !== plan || known.minute !== minute) known = { plan, minute, streak: streakOf(plan, now) }
+  return known.streak
+}
+
+export const usePlan = (): PlanState => useEnsemble(planOf)
+
+export const useStreak = (now: number): Streak => streakAt(usePlan(), now)
+
+export function useOutfit(): number {
+  const picked = useEnsemble((s) => s.settings.outfit)
+  const reached = useEnsemble((s) => streakAt(planOf(s), Date.now()).reached)
+  return outfitOf(reached, picked)
 }
 
 export function useCloudCount(): { ready: number; total: number } {

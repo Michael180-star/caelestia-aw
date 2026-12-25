@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { parseEntry } from '../../core/plan/parse'
 import { feed, item, lesson, planState, series } from '../../core/plan/testkit'
+import type { Streak } from '../../core/plan/streak'
 import { rowsOn } from '../../core/plan/view'
 import type { FeedEvent, Settings } from '../../core/types'
 import { translate, type Key } from '../../i18n'
-import { addedText, chipsOf, dayLabel, dayTitle, examLine, factsOf, gutters, lessonBlocks, markLabel, minutesLabel, onDay, overdueTitle, partLabel, repeatLabel, schoolWords, weekLine, weekTitle } from './words'
+import { addedText, chipsOf, dayLabel, dayTitle, examLine, factsOf, gutters, lessonBlocks, markLabel, minutesLabel, onDay, overdueTitle, partLabel, repeatLabel, schoolWords, streakNext, streakWords, weekLine, weekTitle } from './words'
 
 const today = '2026-12-28'
 const now = new Date(2026, 11, 28, 10, 0).getTime()
@@ -210,5 +211,37 @@ describe('a line in the week', () => {
     expect(lines({ feeds: [feed([event({ to: '' })])] })).toEqual([{ title: 'Elternsprechtag', sub: '17:00' }])
     expect(lines({ feeds: [feed([event({ from: '', to: '', title: 'Geburtstag Oma' })])] })).toEqual([{ title: 'Geburtstag Oma', sub: '' }])
     expect(lines({ feeds: [feed([lesson(today, '08:00', '09:45', 'Mathematik Schularbeit', { kind: 'exam', note: 'Kapitel 4' })])] })).toEqual([{ title: 'Mathematik Schularbeit', sub: '8:00' }])
+  })
+})
+
+describe('the streak in words', () => {
+  const streak = (over: Partial<Streak> = {}): Streak => ({ current: 12, best: 12, shields: 1, saved: [], runs: [], reached: 7, next: 14, today: 'open', pending: null, ...over })
+  const words = (over: Partial<Streak> = {}) => Object.values(streakWords(streak(over), { done: 2, total: 4 }, de))
+
+  it('has the number and how today is going', () => {
+    expect(words()).toEqual(['12 Tage Streak', '2 von 4 heute'])
+    expect(words({ current: 1, today: 'kept' })).toEqual(['1 Tag Streak', 'Heute geschafft'])
+    expect(words({ today: null })).toEqual(['12 Tage Streak', 'Heute nichts geplant'])
+    expect(words({ current: 0 })).toEqual(['Streak starten', '2 von 4 heute'])
+  })
+
+  it('puts what can still be saved first', () => {
+    expect(words({ pending: '2026-12-27' })).toEqual(['12 Tage Streak', 'Gestern noch offen, zählt bis 12 Uhr'])
+  })
+
+  it('says how far it is to the next milestone', () => {
+    const next = (over: Partial<Streak> = {}) => streakNext(streak(over), de)
+    expect(next()).toBe('Noch 2 Tage bis zum nächsten Outfit.')
+    expect(next({ current: 13, today: 'kept' })).toBe('Noch ein Tag bis zum nächsten Outfit.')
+    expect(next({ current: 13 })).toBe('Hak heute alles ab, dann gibt es ein neues Outfit.')
+    expect(next({ current: 12, best: 20, reached: 14 })).toBe('Noch 2 Tage, dann sind es 14.')
+    expect(next({ current: 13, best: 20, reached: 14, today: 'kept' })).toBe('Noch ein Tag, dann sind es 14.')
+    expect(next({ current: 400, best: 400, reached: 365, next: 730 })).toBe('Noch 330 Tage, dann sind es 730.')
+  })
+
+  it('invites to start when there is no streak', () => {
+    const next = (over: Partial<Streak>) => streakNext(streak({ current: 0, best: 7, reached: 7, next: 3, ...over }), de)
+    expect(next({ today: 'open' })).toBe('Hak heute alles ab, dann startet deine Streak.')
+    expect(next({ today: null })).toBe('Trag etwas für heute ein und hak es ab, dann startet deine Streak.')
   })
 })

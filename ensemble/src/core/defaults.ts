@@ -64,6 +64,8 @@ export function defaultSettings(language: Settings['language']): Settings {
     planStudy: true,
     planRemindAt: '19:00',
     dismissed: [],
+    outfit: null,
+    cheered: '',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Vienna',
     onboarded: false,
     updatedAt: 0,

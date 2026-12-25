@@ -16,6 +16,7 @@ import { Make } from './make/Make'
 import { Mascots } from './mascot/Mascots'
 import { useMedia } from './hooks'
 import { Nav } from './Nav'
+import { Celebration } from './plan/Celebration'
 import { Onboarding } from './screens/Onboarding'
 import { ScreenHost } from './screens/ScreenHost'
 import { ui, useUi } from './state'
@@ -115,6 +116,7 @@ function Shell() {
         {camera && <Camera key="camera" target={camera} />}
         {viewer && <Viewer key="viewer" file={viewer} />}
       </AnimatePresence>
+      <Celebration />
       <Ask />
       <DropZone />
       <Toast />

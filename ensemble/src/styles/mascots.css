@@ -8,6 +8,7 @@
 
 .mascot {
   display: block;
+  overflow: visible;
 }
 
 .mascots__spot {

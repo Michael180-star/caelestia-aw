@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { MAIN_THREAD } from '../core/defaults'
 import type { Attachment } from '../core/types'
+import type { Cheer } from './plan/cheer'
 
 export type Tab = 'chat' | 'tasks' | 'make'
-export type Screen = 'channels' | 'routines' | 'day' | 'week' | 'connections' | 'memory' | 'accounts' | 'sync' | 'settings' | 'pc'
+export type Screen = 'channels' | 'routines' | 'day' | 'week' | 'streak' | 'connections' | 'memory' | 'accounts' | 'sync' | 'settings' | 'pc'
 
 interface Question {
   text: string
@@ -30,6 +31,7 @@ export const BLANK: Draft = { text: '', files: [], loading: [] }
 export interface UiState {
   tab: Tab
   screen: Screen | null
+  back: Screen | null
   menu: boolean
   taskId: string | null
   newTask: boolean
@@ -47,11 +49,13 @@ export interface UiState {
   signInLater: string
   planDay: string | null
   planJob: string | null
+  cheer: Cheer | null
 }
 
 export const useUi = create<UiState>(() => ({
   tab: 'chat',
   screen: null,
+  back: null,
   menu: false,
   taskId: null,
   newTask: false,
@@ -69,6 +73,7 @@ export const useUi = create<UiState>(() => ({
   signInLater: '',
   planDay: null,
   planJob: null,
+  cheer: null,
 }))
 
 export const useDraft = (key: string) => useUi((s) => s.drafts[key] ?? BLANK)

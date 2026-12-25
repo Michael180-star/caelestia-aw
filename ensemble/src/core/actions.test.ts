@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createStore } from 'idb-keyval'
 import { initialState, store } from './store'
-import { appendMessage, createChannel, createTask, patchTask, upsertThread } from './actions'
+import { appendMessage, createChannel, createTask, patchSettings, patchTask, upsertThread } from './actions'
 import { loadPersisted, persistChanges } from './persist'
 import { paths } from './sync/docs'
 
@@ -40,5 +40,17 @@ describe('actions', () => {
     store.set(initialState(), true)
     await loadPersisted(db)
     expect(store.get().tasks.t1.title).toBe('A')
+  })
+})
+
+describe('settings', () => {
+  it('a change that only concerns this device does not outrank what another one changed', () => {
+    store.set({ ...initialState(), dirty: [] }, true)
+    const before = store.get().settings.updatedAt
+    patchSettings({ theme: 'light', cheered: '2026-12-28' })
+    expect(store.get()).toMatchObject({ dirty: [], settings: { theme: 'light', cheered: '2026-12-28', updatedAt: before } })
+    patchSettings({ theme: 'dark', instructions: 'Kurz' })
+    expect(store.get().dirty).toEqual([paths.settings])
+    expect(store.get().settings.updatedAt).toBeGreaterThan(before)
   })
 })

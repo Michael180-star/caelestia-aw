@@ -1,6 +1,6 @@
 import { store, type LiveRun, type State } from './store'
 import type { Account, AccountUsage, Connector, Device, Engine, Job, Message, Output, Routine, Settings, Task, Thread, ThreadSession } from './types'
-import { paths } from './sync/docs'
+import { paths, sharedSetting } from './sync/docs'
 import { uid } from './ids'
 import { MAIN_THREAD } from './defaults'
 
@@ -17,7 +17,8 @@ const now = () => Date.now()
 export const openJob = (j: Job) => j.state === 'pending' || j.state === 'running' || j.state === 'waiting'
 
 export function patchSettings(patch: Partial<Settings>): void {
-  commit((s) => ({ settings: { ...s.settings, ...patch, updatedAt: now() } }), [paths.settings])
+  const shared = Object.keys(patch).some(sharedSetting)
+  commit((s) => ({ settings: { ...s.settings, ...patch, ...(shared ? { updatedAt: now() } : {}) } }), shared ? [paths.settings] : [])
 }
 
 export function upsertAccount(account: Account): void {

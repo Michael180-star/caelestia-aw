@@ -1,5 +1,7 @@
+import { OUTFITS } from './outfits'
+
 export type Activity = 'coffee' | 'read' | 'type' | 'guitar' | 'sleep' | 'cheer' | 'wave' | 'water'
-type Pixel = readonly [x: number, y: number, color: string]
+export type Pixel = readonly [x: number, y: number, color: string]
 
 export const WIDTH = 20
 export const HEIGHT = 16
@@ -9,7 +11,7 @@ export const COLORS: Record<string, string> = {
   d: 'color-mix(in srgb, var(--accent) 66%, #000)',
   k: '#1f1e1d',
   g: '#7fb685',
-  w: '#f4f1ea',
+  w: 'color-mix(in srgb, var(--text) 14%, #f4f1ea)',
   b: '#6b4a3a',
   v: 'var(--faint)',
   p: '#ede6d6',
@@ -23,6 +25,10 @@ export const COLORS: Record<string, string> = {
   r: '#a85a3a',
   a: '#6f9fe8',
   f: '#e0a84b',
+  h: '#f0cd86',
+  i: '#8570d6',
+  j: '#5f4bb0',
+  s: '#4d6fae',
 }
 
 const BODY = [
@@ -44,8 +50,9 @@ const BODY = [
 ]
 
 const body: Pixel[] = BODY.flatMap((row, y) => [...row].flatMap((ch, x) => (ch === '.' ? [] : [[x + 2, y, ch] as const])))
+const SPROUT_ROWS = 3
 
-const px = (color: string, ...points: [number, number][]): Pixel[] => points.map(([x, y]) => [x, y, color] as const)
+export const px = (color: string, ...points: [number, number][]): Pixel[] => points.map(([x, y]) => [x, y, color] as const)
 const lift = (pixels: Pixel[], dy: number): Pixel[] => pixels.map(([x, y, c]) => [x, y + dy, c] as const)
 
 const EYES = {
@@ -64,7 +71,13 @@ const ARMS = {
   left: px('d', [4, 10], [4, 11]),
 }
 
-const figure = (eyes: Pixel[], ...extra: Pixel[][]): Pixel[] => [...body, ...eyes, ...extra.flat()]
+interface Frame {
+  front: Pixel[]
+  around: Pixel[]
+  dy: number
+}
+
+const figure = (eyes: Pixel[], ...extra: Pixel[][]): Frame => ({ front: [...eyes, ...extra.flat()], around: [], dy: 0 })
 
 const CUP = (dy: number) =>
   lift([...px('w', [16, 10], [18, 10], [16, 11], [17, 11], [18, 11], [19, 11], [16, 12], [17, 12], [18, 12]), ...px('b', [17, 10])], dy)
@@ -87,7 +100,7 @@ const ZED = (x: number, y: number) => px('n', [x, y], [x + 1, y], [x + 2, y], [x
 const POT = [...px('r', [16, 12], [17, 12], [18, 12], [19, 12], [16, 13], [17, 13], [18, 13], [19, 13], [17, 14], [18, 14]), ...px('g', [17, 11], [18, 11], [18, 10], [17, 9])]
 const CAN = [...px('d', [15, 8]), ...px('a', [16, 7], [17, 7], [16, 8], [17, 8], [18, 7], [19, 6])]
 
-export const FRAMES: Record<Activity, Pixel[][]> = {
+const FRAMES: Record<Activity, Frame[]> = {
   coffee: [
     figure(EYES.open, SMILE, ARMS.left, px('d', [15, 11]), CUP(0), px('v', [17, 8], [18, 7])),
     figure(EYES.closed, SMILE, ARMS.left, px('d', [15, 9], [15, 10]), CUP(-3), px('v', [17, 5], [16, 4])),
@@ -98,8 +111,17 @@ export const FRAMES: Record<Activity, Pixel[][]> = {
   sleep: [figure(EYES.closed, ARMS.down, ZED(15, 3)), figure(EYES.closed, ARMS.down, ZED(17, 0))],
   cheer: [
     figure(EYES.closed, OPEN_MOUTH, ARMS.up, px('f', [2, 2], [18, 6]), px('a', [17, 1]), px('g', [3, 7])),
-    lift(figure(EYES.closed, OPEN_MOUTH, ARMS.up), -1).concat(px('f', [1, 9], [17, 3]), px('a', [2, 4]), px('g', [18, 8])),
+    { ...figure(EYES.closed, OPEN_MOUTH, ARMS.up), around: [...px('f', [1, 9], [17, 3]), ...px('a', [2, 4]), ...px('g', [18, 8])], dy: -1 },
   ],
   wave: [figure(EYES.open, SMILE, ARMS.left, px('d', [15, 7], [16, 6], [16, 5])), figure(EYES.open, SMILE, ARMS.left, px('d', [15, 7], [15, 6], [15, 5]))],
   water: [figure(EYES.open, SMILE, ARMS.left, POT, CAN, px('a', [19, 8])), figure(EYES.open, SMILE, ARMS.left, POT, CAN, px('a', [19, 9]))],
+}
+
+export const ACTIVITIES = Object.keys(FRAMES) as Activity[]
+
+export function drawn(activity: Activity, frame: number, outfit: number): Pixel[] {
+  const { front, around, dy } = FRAMES[activity][frame % FRAMES[activity].length]
+  const { behind = [], on = [], hat } = OUTFITS[outfit] ?? {}
+  const plain = hat ? body.filter(([, y]) => y >= SPROUT_ROWS) : body
+  return [...lift([...behind, ...plain, ...on, ...front], dy), ...around]
 }

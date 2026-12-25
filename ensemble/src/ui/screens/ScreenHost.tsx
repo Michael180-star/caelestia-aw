@@ -8,11 +8,12 @@ import { Memory } from './Memory'
 import { Plan } from './Plan'
 import { Routines } from './Routines'
 import { Settings } from './Settings'
+import { StreakPage } from './StreakPage'
 import { SyncCloud } from './SyncCloud'
 import { ThisPc } from './ThisPc'
 
 const SCREENS: Record<Exclude<Screen, 'day' | 'week'>, ComponentType> = {
-  channels: Channels, routines: Routines, connections: Connections, memory: Memory, accounts: Accounts, sync: SyncCloud, settings: Settings, pc: ThisPc,
+  channels: Channels, routines: Routines, streak: StreakPage, connections: Connections, memory: Memory, accounts: Accounts, sync: SyncCloud, settings: Settings, pc: ThisPc,
 }
 
 function shown(screen: Screen | null) {

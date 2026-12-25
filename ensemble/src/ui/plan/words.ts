@@ -1,6 +1,6 @@
 import { dateOf, daysBetween, weekOf } from '../../core/plan/days'
 import type { Chip, Entry } from '../../core/plan/parse'
-import type { DayMark } from '../../core/plan/streak'
+import { MILESTONES, type DayMark, type Streak } from '../../core/plan/streak'
 import { minutesOf, type Exam, type PlanRow, type School } from '../../core/plan/view'
 import type { DayPart, FeedEvent, PlanItem, Settings } from '../../core/types'
 import type { Key, Translate } from '../../i18n'
@@ -153,4 +153,19 @@ export function weekLine(row: PlanRow, t: Translate, lang: Lang): { title: strin
   if (row.type === 'event') return line(row.event.title, span(row.event.from, row.event.to), row.event.place)
   const { title, sub } = schoolWords(row.school, t, lang)
   return line(title, sub && span(row.school.from, row.school.to), sub && offWords(row.school, t))
+}
+
+export const streakTitle = (days: number, t: Translate) => t(days === 0 ? 'streak.begin' : days === 1 ? 'streak.day' : 'streak.days', { n: days })
+
+export function streakWords(streak: Streak, progress: { done: number; total: number }, t: Translate): { title: string; line: string } {
+  const today = streak.today === 'open' ? t('streak.open', progress) : t(streak.today === 'kept' ? 'streak.kept' : 'streak.free')
+  return { title: streakTitle(streak.current, t), line: streak.pending ? t('streak.pending') : today }
+}
+
+export function streakNext({ current, best, next, today }: Streak, t: Translate): string {
+  if (current === 0) return t(today === 'open' ? 'streak.beginOpen' : 'streak.beginFree')
+  const n = next - current
+  const fresh = next > best && MILESTONES.includes(next)
+  if (n > 1) return t(fresh ? 'streak.leftNew' : 'streak.left', { n, next })
+  return t(!fresh ? 'streak.leftOne' : today === 'open' ? 'streak.leftToday' : 'streak.leftNewOne', { next })
 }

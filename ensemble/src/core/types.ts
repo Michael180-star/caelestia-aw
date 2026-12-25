@@ -405,6 +405,8 @@ export interface Settings {
   planStudy: boolean
   planRemindAt: string
   dismissed: string[]
+  outfit: number | null
+  cheered: string
   timezone: string
   onboarded: boolean
   updatedAt: number

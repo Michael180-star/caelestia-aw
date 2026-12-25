@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DayResult, PlanItem } from '../types'
 import { addDays, daysFrom } from './days'
-import { closeDays, markOf, resultOf, streakOf } from './streak'
+import { closeDays, linkOf, markOf, resultOf, streakOf } from './streak'
 import { item, planState, series } from './testkit'
 
 const MON = '2026-12-28'
@@ -109,6 +109,22 @@ describe('the streak', () => {
     expect(streakOf(s, noon)).toMatchObject({ pending: null })
     const caught = planState({ streak: run('2026-12-28', 'kk'), items: [item({ title: 'A', day: '2026-12-30', doneAt: noon - 5 })] })
     expect(streakOf(caught, noon - 1)).toMatchObject({ current: 3, pending: null })
+  })
+
+  it('knows from when to when each streak went, free and saved days included', () => {
+    const day = (n: number) => addDays(today, -n)
+    expect(of('kk..k').runs).toEqual([[day(5), day(1)]])
+    expect(of('kkkmkk').runs).toEqual([[day(6), day(4)], [day(2), day(1)]])
+    expect(of('kkkkkkkmk').runs).toEqual([[day(9), day(1)]])
+    expect(of('kkkkkkkm').runs).toEqual([[day(8), day(1)]])
+    expect(of('mm').runs).toEqual([])
+    expect(of('kk', [item({ title: 'A', day: today, doneAt: noon - 1 })]).runs).toEqual([[day(2), today]])
+  })
+
+  it('links the days of one streak like a chain', () => {
+    const streak = of('kkkmk.k')
+    const links = daysFrom(addDays(today, -8), 9).map((d) => linkOf(streak, d)).map(({ before, after }) => `${before ? '-' : ' '}${after ? '-' : ' '}`)
+    expect(links).toEqual(['  ', ' -', '--', '- ', '  ', ' -', '--', '- ', '  '])
   })
 
   it('has no end', () => {

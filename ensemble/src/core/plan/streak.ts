@@ -5,7 +5,7 @@ import { itemsOn, progressOn, type PlanState } from './view'
 
 export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365]
 const SHIELD_EVERY = 7
-const SHIELDS_MAX = 2
+export const SHIELDS_MAX = 2
 const LOOK_BACK = 30
 
 export interface Streak {
@@ -13,6 +13,7 @@ export interface Streak {
   best: number
   shields: number
   saved: string[]
+  runs: [from: string, to: string][]
   reached: number
   next: number
   today: DayResult | 'open' | null
@@ -52,8 +53,12 @@ export function streakOf(s: PlanState, now: number): Streak {
 
   let [run, best, row, shields] = [0, 0, 0, 0]
   const saved: string[] = []
+  const runs: Streak['runs'] = []
+  let live: Streak['runs'][number] | null = null
   for (const day of Object.keys(days).sort()) {
     if (days[day] === 'kept') {
+      if (live) live[1] = day
+      else runs.push((live = [day, day]))
       best = Math.max(best, ++run)
       if (++row % SHIELD_EVERY === 0) shields = Math.min(SHIELDS_MAX, shields + 1)
       continue
@@ -62,7 +67,8 @@ export function streakOf(s: PlanState, now: number): Streak {
     if (shields) {
       shields--
       saved.push(day)
-    } else run = 0
+      if (live) live[1] = day
+    } else [run, live] = [0, null]
   }
   const year = MILESTONES[MILESTONES.length - 1]
   return {
@@ -70,11 +76,17 @@ export function streakOf(s: PlanState, now: number): Streak {
     best,
     shields,
     saved,
+    runs,
     reached: MILESTONES.filter((m) => m <= best).at(-1) ?? 0,
     next: MILESTONES.find((m) => m > run) ?? (Math.floor(run / year) + 1) * year,
     today: current,
     pending: last === 'open' ? yesterday : null,
   }
+}
+
+export function linkOf(streak: Streak, day: string): { before: boolean; after: boolean } {
+  const run = streak.runs.find(([from, to]) => from <= day && day <= to)
+  return { before: !!run && run[0] < day, after: !!run && day < run[1] }
 }
 
 export function markOf(s: PlanState, streak: Streak, day: string, now: number): DayMark {
