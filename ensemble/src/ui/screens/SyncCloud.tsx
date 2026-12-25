@@ -142,7 +142,8 @@ function WorkPlace() {
   const where = useEnsemble((s) => s.settings.workWhere)
   const awake = useEnsemble((s) => s.settings.cloudKeepAliveMin)
   const { ready, total } = useCloudCount()
-  const accounts = total === 0 ? t('sync.noSubscription') : ready ? t('accounts.cloudLine', { n: ready, m: total }) : t('accounts.cloudLineNone')
+  const gap = useCloudGap()
+  const accounts = total === 0 ? t('sync.noSubscription') : ready ? t('accounts.cloudLine', { n: ready, m: total }) : t(gap ? 'accounts.cloudLineNoToken' : 'accounts.cloudLineNone')
   return (
     <>
       <Section title={t('sync.where')} note={t(`sync.where.${where}`)}>

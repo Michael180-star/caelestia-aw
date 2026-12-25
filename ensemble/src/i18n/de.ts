@@ -492,6 +492,7 @@ export const de = {
   'accounts.cloudLine': 'Cloud bereit · {n} von {m} Abos',
   'accounts.cloudLineNone': 'Cloud noch nicht eingerichtet. Tippe auf ein Abo.',
   'accounts.cloudLineNoRepo': 'Für die Cloud zuerst den Abgleich einrichten',
+  'accounts.cloudLineNoToken': 'Die Cloud ist eingerichtet, diesem Gerät fehlt noch der Zugang.',
   'accounts.secretOnPc': 'Angemeldet wird am PC. Am Handy arbeiten deine Konten über den PC oder die Cloud.',
   'accounts.asOf': 'Stand: {when}',
   'accounts.allowLabel': 'Ensemble darf nutzen',

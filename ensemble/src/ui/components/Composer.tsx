@@ -4,6 +4,7 @@ import { ArrowUp, Camera, ListTodo, Mic, Paperclip, Plus, Repeat } from 'lucide-
 import { createTask } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
+import { useBack } from '../back'
 import { useApp } from '../context'
 import { Tray } from '../files/Files'
 import { useAttach } from '../files/pick'
@@ -33,6 +34,7 @@ export function Composer() {
   const text = draft.trim()
   const busy = loading.length > 0
   const full = !!text || !!files.length || busy
+  useBack(menu ? () => setMenu(false) : null)
 
   useEffect(() => {
     if (focus) input.current?.focus()

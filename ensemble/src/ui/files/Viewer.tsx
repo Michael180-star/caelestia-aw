@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { Download, ExternalLink, X } from 'lucide-react'
 import type { Attachment } from '../../core/types'
 import { useT } from '../../i18n'
+import { useBack } from '../back'
 import { useApp } from '../context'
 import { Orb } from '../components/Orb'
 import { ui } from '../state'
@@ -15,6 +16,7 @@ export function Viewer({ file }: { file: Attachment }) {
   const open = useOpenFile()
   const close = () => ui.set({ viewer: null })
   const desktop = app.platform.kind === 'desktop'
+  useBack(close)
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && close()

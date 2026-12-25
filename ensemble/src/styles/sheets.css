@@ -118,7 +118,7 @@
   padding: 6px 20px calc(32px + env(safe-area-inset-bottom, 0px));
 }
 
-.page__body > * {
+.page__body > :not(.sheet-layer) {
   max-width: 640px;
   margin-inline: auto;
 }

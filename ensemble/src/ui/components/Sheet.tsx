@@ -2,9 +2,11 @@ import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { X } from 'lucide-react'
 import { useT } from '../../i18n'
+import { useBack } from '../back'
 
 export function Sheet({ title, onClose, children, footer }: { title: ReactNode; onClose: () => void; children?: ReactNode; footer?: ReactNode }) {
   const t = useT()
+  useBack(onClose)
   return (
     <motion.div className="sheet-layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
       <div className="sheet-scrim" onClick={onClose} />

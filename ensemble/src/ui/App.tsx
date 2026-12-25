@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useEnsemble } from '../core/store'
+import { goBack, useBack } from './back'
 import { Chat } from './chat/Chat'
 import { Ask } from './components/Ask'
 import { Composer } from './components/Composer'
@@ -40,11 +41,13 @@ function useWide() {
 }
 
 export function App() {
+  const { platform } = useApp()
   useTheme()
   const ready = useEnsemble((s) => s.ready)
   const onboarded = useEnsemble((s) => s.settings.onboarded)
   const motionLevel = useEnsemble((s) => s.settings.motion)
   useSetupFile(ready)
+  useEffect(() => platform.onBack?.(goBack), [platform])
   return (
     <MotionConfig reducedMotion={motionLevel === 'full' ? 'user' : 'always'}>
       <div className="titlebar" />
@@ -75,7 +78,9 @@ function Shell() {
   const camera = useUi((s) => s.camera)
   const viewer = useUi((s) => s.viewer)
   const voice = app.platform.voice
+  const drawer = !wide && menu
   useReadAloud()
+  useBack(drawer ? () => ui.set({ menu: false }) : null)
   return (
     <div className={`app${wide ? ' app--wide' : ''}`}>
       {wide && (
@@ -102,7 +107,7 @@ function Shell() {
         </div>
       </main>
       <AnimatePresence>
-        {!wide && menu && (
+        {drawer && (
           <motion.div key="drawer" className="drawer-layer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
             <div className="sheet-scrim" onClick={() => ui.set({ menu: false })} />
             <motion.aside className="drawer" initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', stiffness: 420, damping: 40 }}>

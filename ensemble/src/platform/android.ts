@@ -77,6 +77,10 @@ export function androidPlatform(): Platform {
       const handle = App.addListener('resume', cb)
       return () => void handle.then((h) => h.remove())
     },
+    onBack(back) {
+      const handle = App.addListener('backButton', () => back() || void App.minimizeApp())
+      return () => void handle.then((h) => h.remove())
+    },
     voice: androidVoice(),
     async background(config) {
       if (config) await mayNotify()

@@ -494,6 +494,7 @@ export const en: Record<Key, string> = {
   'accounts.cloudLine': 'Cloud ready · {n} of {m} subscriptions',
   'accounts.cloudLineNone': 'Cloud not set up yet. Tap a subscription.',
   'accounts.cloudLineNoRepo': 'Set up sync first to use the cloud',
+  'accounts.cloudLineNoToken': 'The cloud is set up, this device still needs access.',
   'accounts.secretOnPc': 'You sign in on the PC. On the phone your accounts work through the PC or the cloud.',
   'accounts.asOf': 'As of {when}',
   'accounts.allowLabel': 'Ensemble may use',

@@ -216,6 +216,7 @@ export interface Platform {
   openExternal(url: string): Promise<void>
   saveFile(name: string, data: Uint8Array): Promise<string | null>
   onResume(cb: () => void): () => void
+  onBack?(back: () => boolean): () => void
   onQuit?(cb: () => Promise<void>): void
   background?(config: BackgroundConfig | null): Promise<BackgroundReport | null>
   scan?(instructions: string): Promise<string | null>

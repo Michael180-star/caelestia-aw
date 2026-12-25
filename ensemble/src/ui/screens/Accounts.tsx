@@ -14,6 +14,7 @@ import { relative, stamp, usd } from '../format'
 import { useCloudCount, useNow } from '../hooks'
 import { ui } from '../state'
 import { AccountEditor } from './AccountEditor'
+import { useCloudGap } from './Pairing'
 
 const GROUPS: { kind: AccountKind; title: Key }[] = [
   { kind: 'subscription', title: 'accounts.groupClaude' },
@@ -127,11 +128,12 @@ function CloudLine() {
   const t = useT()
   const synced = useEnsemble((s) => s.repo !== null)
   const { ready, total } = useCloudCount()
-  if (!synced)
+  const gap = useCloudGap()
+  if (!synced || (!ready && gap))
     return (
       <button className="cloud-line" onClick={() => ui.set({ screen: 'sync' })}>
         <Cloud size={15} />
-        <span>{t('accounts.cloudLineNoRepo')}</span>
+        <span>{t(synced ? 'accounts.cloudLineNoToken' : 'accounts.cloudLineNoRepo')}</span>
         <ChevronRight size={15} />
       </button>
     )

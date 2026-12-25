@@ -5,6 +5,7 @@ import { store, useEnsemble } from '../../core/store'
 import { initVoice, voiceReducer, type VoicePhase, type VoiceProblem } from '../../core/voice/reducer'
 import { translate, useT } from '../../i18n'
 import type { VoiceBridge, VoiceDownload } from '../../platform/types'
+import { useBack } from '../back'
 import { Orb, type OrbState } from '../components/Orb'
 import { useApp } from '../context'
 import { ui, useUi } from '../state'
@@ -63,6 +64,7 @@ export function VoiceMode({ voice }: { voice: VoiceBridge }) {
     dispatch({ type: 'close' })
     ui.set({ voice: false })
   }, [conversation])
+  useBack(close)
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && close()
