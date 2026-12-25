@@ -683,6 +683,7 @@ export const en: Record<Key, string> = {
   'permission.full.hint': 'No questions and no filter. Only if you know exactly what you’re doing.',
 
   'notify.needs-you': 'Needs you',
+  'notify.plan': 'Open items in the evening',
   'notify.done': 'Task done',
   'notify.brief': 'Morning brief',
   'notify.checkin': 'Check-ins',
@@ -705,6 +706,10 @@ export const en: Record<Key, string> = {
   'note.loginSoonBody': 'Sign {email} in to Ensemble again and everything keeps running without a pause.',
   'note.loginEnded': 'Claude sign-in has ended',
   'note.loginEndedBody': 'Sign {email} in to Ensemble again and it continues.',
+  'plan.study.overview': '{subject}: get an overview',
+  'plan.study.practice': '{subject}: practice',
+  'plan.study.trial': '{subject}: do a mock test',
+  'plan.study.review': '{subject}: review',
 
   'pc.engine': 'Claude Code',
   'pc.engineHint': 'Ensemble uses Claude Code as its engine. It’s downloaded once and used only by Ensemble.',

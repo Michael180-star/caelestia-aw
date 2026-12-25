@@ -14,6 +14,8 @@ import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, Loca
 import type { Account, Device, Routine, Task, UsageSnapshot } from './types'
 import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
+import { putPlan } from './plan/actions'
+import { item } from './plan/testkit'
 import { briefPrompt, checkinPrompt } from './prompts'
 import { utcDay } from './time'
 
@@ -304,6 +306,61 @@ describe('app', () => {
     expect(routines.checkin.enabled).toBe(false)
     expect(routines.own.runOn).toBe('cloud')
     expect(migrations).toEqual(['repo-routines'])
+  })
+})
+
+describe('the plan looks after itself', () => {
+  const PAST = '2026-12-09'
+
+  it('closes past days on this device alone when there is no repo', async () => {
+    store.set({ plan: { a: item({ id: 'a', title: 'offen', day: PAST }), b: item({ id: 'b', title: 'erledigt', day: '2026-12-10', doneAt: now - 14 * HOUR }) } })
+    app = new Ensemble(platform(), text)
+    await app.start()
+    expect(store.get().streak).toEqual({ [PAST]: 'missed', '2026-12-10': 'kept' })
+  })
+
+  it('with a repo a day is only missed once the other devices had their say', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const { fetch, release } = held(fake)
+    store.set({ plan: { a: item({ id: 'a', title: 'offen', day: PAST }) } })
+    app = new Ensemble(platform({ github: fetch, secrets: linked(fake) }), text)
+    await app.start()
+    expect(store.get().streak).toEqual({})
+    release()
+    await app.sync()
+    app.tick()
+    expect(store.get().streak).toEqual({ [PAST]: 'missed' })
+  })
+
+  it('puts study blocks before a test, unless that is switched off', async () => {
+    const exam = item({ id: 'exam', title: 'Mathe-Test', day: '2026-12-15', kind: 'test' })
+    store.set({ plan: { exam }, settings: { ...settings, planStudy: false } })
+    app = new Ensemble(platform(), text)
+    await app.start()
+    expect(Object.keys(store.get().plan)).toEqual(['exam'])
+    store.set({ settings })
+    app.tick()
+    expect(Object.values(store.get().plan).filter((i) => i.kind === 'study').map((i) => [i.day, i.title])).toEqual([['2026-12-12', 'study-overview'], ['2026-12-13', 'study-practice'], ['2026-12-14', 'study-review']])
+    expect(store.get().dirty).toContain('/plan/2026-12.json')
+  })
+
+  it('a test entered now gets its study blocks right away, without waiting for the next round', async () => {
+    app = new Ensemble(platform(), text)
+    await app.start()
+    putPlan([item({ id: 'exam', title: 'Mathe-Test', day: '2026-12-15', kind: 'test' })])
+    await vi.waitFor(() => expect(Object.values(store.get().plan).filter((i) => i.kind === 'study')).toHaveLength(3))
+  })
+
+  it('a test another device brings along gets no second set', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const exam = item({ id: 'exam', title: 'Mathe-Test', day: '2026-12-15', kind: 'test' })
+    const block = item({ id: 'study-exam-1', title: 'Mathe: Üben', day: '2026-12-13', kind: 'study', by: 'auto', exam: 'exam', examDay: '2026-12-15', deletedAt: now - HOUR })
+    fake.write({ 'state/plan/2026-12.json': JSON.stringify([exam, block]) })
+    app = new Ensemble(platform({ fake, secrets: linked(fake) }), text)
+    await app.start()
+    await app.sync()
+    app.tick()
+    expect(Object.keys(store.get().plan).sort()).toEqual(['exam', 'study-exam-1'])
   })
 })
 

@@ -36,6 +36,10 @@ const TEXT = {
   loginSoonBody: 'note.loginSoonBody',
   loginEnded: 'note.loginEnded',
   loginEndedBody: 'note.loginEndedBody',
+  'study-overview': 'plan.study.overview',
+  'study-practice': 'plan.study.practice',
+  'study-trial': 'plan.study.trial',
+  'study-review': 'plan.study.review',
 } as const
 
 const say: Translate = (key, vars) => translate(store.get().settings.language, key, vars)

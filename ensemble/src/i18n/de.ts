@@ -681,6 +681,7 @@ export const de = {
   'permission.full.hint': 'Keine Nachfragen und kein Filter. Nur, wenn du genau weißt, was du tust.',
 
   'notify.needs-you': 'Braucht dich',
+  'notify.plan': 'Offenes am Abend',
   'notify.done': 'Aufgabe fertig',
   'notify.brief': 'Morgen-Brief',
   'notify.checkin': 'Check-ins',
@@ -703,6 +704,10 @@ export const de = {
   'note.loginSoonBody': 'Melde {email} in Ensemble einmal neu an, dann läuft alles ohne Pause weiter.',
   'note.loginEnded': 'Claude-Anmeldung abgelaufen',
   'note.loginEndedBody': 'Melde {email} in Ensemble neu an, dann geht es weiter.',
+  'plan.study.overview': '{subject}: Überblick verschaffen',
+  'plan.study.practice': '{subject}: Üben',
+  'plan.study.trial': '{subject}: Probetest machen',
+  'plan.study.review': '{subject}: Wiederholen',
 
   'pc.engine': 'Claude Code',
   'pc.engineHint': 'Ensemble nutzt Claude Code als Motor. Es wird einmal heruntergeladen und nur von Ensemble verwendet.',

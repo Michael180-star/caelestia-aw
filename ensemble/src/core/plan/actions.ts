@@ -35,9 +35,13 @@ export function putPlan(items: PlanItem[]): void {
   if (items.length) commit((s) => ({ plan: { ...s.plan, ...Object.fromEntries(items.map((i) => [i.id, i])) } }), [...new Set(items.map((i) => paths.plan(i.createdAt)))])
 }
 
+const PLANNED = ['title', 'day', 'part', 'time', 'minutes'] as const
+
 export function patchPlan(id: string, patch: PlanPatch): PlanItem | null {
   const item = findPlan(id)
-  return item && save({ ...item, ...patch, updatedAt: now() })
+  if (!item) return null
+  const mine = item.by === 'auto' && PLANNED.some((k) => k in patch && patch[k] !== item[k])
+  return save({ ...item, ...(mine ? { by: 'me' } : {}), ...patch, updatedAt: now() })
 }
 
 export function movePlan(id: string, day: string | null, patch: PlanPatch = {}): PlanItem | null {

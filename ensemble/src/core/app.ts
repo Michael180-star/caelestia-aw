@@ -9,6 +9,9 @@ import { fingerprint, uid } from './ids'
 import { accepted, addCloudStart, applyUsageSnapshot, emptyUsage } from './limits'
 import { importSections, renderForPrompt } from './memory'
 import { clearPersisted, loadPersisted, persistChanges, snapshot } from './persist'
+import { markDays, putPlan } from './plan/actions'
+import { closeDays } from './plan/streak'
+import { studyChanges, type Stage } from './plan/study'
 import { briefPrompt, checkinPrompt, probePrompt, systemPrompt } from './prompts'
 import { previousRun } from './schedule'
 import { store, type State, type SyncProblem } from './store'
@@ -36,9 +39,10 @@ const BACKOFF_MAX_MS = 5 * 60_000
 const PROBE_MS = 10 * 60_000
 const CATCH_UP_MS = 24 * 3_600_000
 const BACKGROUND_MS = 3_000
+const PLAN_MS = 300
 
 type LoginText = 'loginSoon' | 'loginSoonBody' | 'loginEnded' | 'loginEndedBody'
-export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | 'subscription' | 'reply' | LoginText | RunnerText, vars?: Record<string, string>) => string
+export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | 'subscription' | 'reply' | `study-${Stage}` | LoginText | RunnerText, vars?: Record<string, string>) => string
 
 export interface SetupResult {
   accounts: number
@@ -86,6 +90,7 @@ export class Ensemble {
   private soonTimer: ReturnType<typeof setTimeout> | null = null
   private backgroundTimer: ReturnType<typeof setTimeout> | null = null
   private backgroundKey: string | null = null
+  private planTimer: ReturnType<typeof setTimeout> | null = null
   private live = false
   private failures = 0
   private backoffUntil = 0
@@ -168,6 +173,7 @@ export class Ensemble {
     if (local) this.every(PROBE_MS, () => void this.checkLogins())
     this.stopWatch = store.subscribe((next, prev) => {
       if (next.dirty !== prev.dirty && next.dirty.some(urgent)) this.soon()
+      if (next.plan !== prev.plan || next.feeds !== prev.feeds || next.settings.planStudy !== prev.settings.planStudy) this.planSoon()
       const inputs = next.repo !== prev.repo || next.secrets !== prev.secrets || next.accounts !== prev.accounts || next.settings !== prev.settings || next.memory !== prev.memory
       if (inputs || next.deviceId !== prev.deviceId || seenCount(next) !== seenCount(prev)) this.backgroundSoon()
     })
@@ -193,6 +199,8 @@ export class Ensemble {
     this.soonTimer = null
     if (this.backgroundTimer) clearTimeout(this.backgroundTimer)
     this.backgroundTimer = null
+    if (this.planTimer) clearTimeout(this.planTimer)
+    this.planTimer = null
     this.stopWatch?.()
     this.stopPersist?.()
     this.dropRepo()
@@ -206,8 +214,24 @@ export class Ensemble {
     const now = Date.now()
     void this.runDueRoutines(now)
     this.beat(now)
+    this.keepPlan(now)
     this.remind(now)
     this.runner.tick()
+  }
+
+  private keepPlan(now: number) {
+    const s = store.get()
+    markDays(closeDays(s, now, this.repo ? this.pulledAt : s.repo ? 0 : now))
+    if (this.repo && !this.pulledAt && s.syncStatus !== 'error') return
+    putPlan(studyChanges(s, now, s.settings.planStudy, (stage, subject) => this.text(`study-${stage}`, { subject })))
+  }
+
+  private planSoon() {
+    if (this.planTimer || !this.live) return
+    this.planTimer = setTimeout(() => {
+      this.planTimer = null
+      this.keepPlan(Date.now())
+    }, PLAN_MS)
   }
 
   private async runDueRoutines(now: number) {

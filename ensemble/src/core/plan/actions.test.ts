@@ -49,6 +49,19 @@ describe('plan items', () => {
     expect(only(item.id)).toMatchObject({ day: '2026-12-28', doneAt: null })
   })
 
+  it('a study block moved by hand is mine from then on, a ticked one stays as it was', () => {
+    const block = { ...addPlan({ title: 'Mathe: Üben', day: '2026-12-28', kind: 'study', by: 'auto' }) }
+    tickPlan(block.id, true)
+    expect(only(block.id).by).toBe('auto')
+    patchPlan(block.id, { note: 'Seite 12' })
+    expect(only(block.id).by).toBe('auto')
+    movePlan(block.id, '2026-12-29')
+    expect(only(block.id).by).toBe('me')
+    const other = addPlan({ title: 'Mathe: Üben', day: '2026-12-28', kind: 'study', by: 'auto' })
+    patchPlan(other.id, { part: 'evening', by: 'claude' })
+    expect(only(other.id).by).toBe('claude')
+  })
+
   it('moving something overdue remembers the missed day, replanning in time does not', () => {
     const late = addPlan({ title: 'Mathe', day: '2026-12-27' })
     movePlan(late.id, '2026-12-28')
