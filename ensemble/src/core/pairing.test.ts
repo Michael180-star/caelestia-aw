@@ -11,6 +11,16 @@ describe('pairing code', () => {
     expect(readPairing(` ${code.slice(0, 20)}\n${code.slice(20)} `)).toEqual(pairing)
   })
 
+  it('is found behind the sentence that explains it to other scanners', () => {
+    expect(readPairing(`Öffne Ensemble auf dem Handy und scanne dort. ${pairingCode(pairing)}`)).toEqual(pairing)
+  })
+
+  it('takes the way to the school along', () => {
+    const untis = { server: 'beispiel.webuntis.com', school: 'testschule', name: 'Testschule', user: 'alex', password: 'geheim' }
+    expect(readPairing(pairingCode({ ...pairing, untis, calendar: { url: 'https://example.test/a.ics' } }))).toEqual({ ...pairing, untis, calendar: { url: 'https://example.test/a.ics' } })
+    expect(readPairing(pairingCode({ ...pairing, untis: { url: 'https://beispiel.webuntis.com/a.ics' } }))).toEqual({ ...pairing, untis: { url: 'https://beispiel.webuntis.com/a.ics' } })
+  })
+
   it('refuses anything that is not a complete code', () => {
     const code = pairingCode(pairing)
     expect(readPairing('github_pat_11ABC')).toBeNull()

@@ -26,6 +26,7 @@ import { ROUTINE_ID } from './cloud/fire'
 import { CloudHub } from './cloud/hub'
 import { LocalEngine } from './local/adapter'
 import { pairingCode, type Pairing } from './pairing'
+import { EVERY_MS, FEED_IDS, Feeds, type Access } from './school/feeds'
 import type { ClaudeSetup, SetupFile } from './setupFile'
 
 const TICK_MS = 30_000
@@ -74,6 +75,7 @@ export function repoName(input: string): string {
 
 export class Ensemble {
   readonly files: Files
+  readonly feeds: Feeds
   runner!: Runner
   hub!: CloudHub
   private repo: RepoSync | null = null
@@ -106,6 +108,7 @@ export class Ensemble {
     private text: AppText,
   ) {
     this.files = new Files(platform.files, () => this.repo)
+    this.feeds = new Feeds({ platform, claim: (key, at) => this.claim(key, at) })
   }
 
   async start(): Promise<void> {
@@ -215,14 +218,19 @@ export class Ensemble {
     void this.runDueRoutines(now)
     this.beat(now)
     this.keepPlan(now)
+    if (!this.unread()) void this.feeds.refresh(EVERY_MS)
     this.remind(now)
     this.runner.tick()
+  }
+
+  private unread(): boolean {
+    return !!this.repo && !this.pulledAt && store.get().syncStatus !== 'error'
   }
 
   private keepPlan(now: number) {
     const s = store.get()
     markDays(closeDays(s, now, this.repo ? this.pulledAt : s.repo ? 0 : now))
-    if (this.repo && !this.pulledAt && s.syncStatus !== 'error') return
+    if (this.unread()) return
     putPlan(studyChanges(s, now, s.settings.planStudy, (stage, subject) => this.text(`study-${stage}`, { subject })))
   }
 
@@ -445,7 +453,8 @@ export class Ensemble {
     const s = store.get()
     const github = s.repo ? await this.platform.secrets.get(GITHUB_SECRET) : null
     if (!s.repo || !github) return null
-    return pairingCode({ repo: s.repo.name, github, routines: await this.routineTokens() })
+    const access = await Promise.all(FEED_IDS.map(async (id) => [id, await this.feeds.access(id)] as const))
+    return pairingCode({ repo: s.repo.name, github, routines: await this.routineTokens(), ...(Object.fromEntries(access.filter(([, a]) => a)) as Pick<Pairing, 'untis' | 'calendar'>) })
   }
 
   private async backgroundConfig(): Promise<BackgroundConfig | null> {
@@ -496,6 +505,7 @@ export class Ensemble {
     const problem = await this.connectRepo(p.repo, p.github)
     for (const [id, token] of Object.entries(p.routines)) await this.platform.secrets.set(routineSecret(id), token)
     store.set((s) => ({ secrets: { ...s.secrets, ...Object.fromEntries(Object.keys(p.routines).map((id) => [routineSecret(id), true])) } }))
+    for (const id of FEED_IDS) if (p[id]) await this.feeds.adopt(id, p[id] as Access)
     this.retryCloud(Object.keys(p.routines))
     return problem
   }
@@ -697,7 +707,7 @@ export class Ensemble {
 
   private async refreshSecrets() {
     const has = (key: string) => this.platform.secrets.get(key).then((v) => v !== null, () => false)
-    const keys = [GITHUB_SECRET, ...store.get().accounts.flatMap((a) => [a.id, routineSecret(a.id)])]
+    const keys = [GITHUB_SECRET, ...FEED_IDS, ...store.get().accounts.flatMap((a) => [a.id, routineSecret(a.id)])]
     const entries = await Promise.all(keys.map(async (key) => [key, await has(key)] as const))
     store.set({ secrets: Object.fromEntries(entries) })
   }

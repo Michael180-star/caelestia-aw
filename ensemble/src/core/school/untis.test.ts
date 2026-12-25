@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { entry, FakeUntis } from './fake'
-import { fetchSchool, findSchools, readSchoolCode, UntisError, type SchoolLogin } from './untis'
+import { FeedError } from './problem'
+import { fetchSchool, findSchools, readSchoolCode, type SchoolLogin } from './untis'
 
 const now = new Date('2026-10-19T10:00').getTime()
 const MATHS: [string, string] = ['M', 'Mathematik']
@@ -16,7 +17,7 @@ beforeEach(() => {
 
 const login = (over: Partial<SchoolLogin> = {}): SchoolLogin => ({ server: untis.server, school: untis.school, name: 'Testschule Beispielstadt', user: untis.user, password: untis.password, ...over })
 const fetchIt = (over: Partial<SchoolLogin> = {}) => fetchSchool(untis.send, login(over), now, async (ms) => void pauses.push(ms))
-const reason = async (over: Partial<SchoolLogin> = {}) => fetchIt(over).then(() => 'ok', (err: unknown) => (err instanceof UntisError ? err.reason : String(err)))
+const reason = async (over: Partial<SchoolLogin> = {}) => fetchIt(over).then(() => 'ok', (err: unknown) => (err instanceof FeedError ? err.reason : String(err)))
 const count = (path: string) => untis.paths().filter((p) => p.endsWith(path)).length
 
 describe('finding a school', () => {

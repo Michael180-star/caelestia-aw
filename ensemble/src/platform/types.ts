@@ -227,6 +227,8 @@ export interface Platform {
   }
   notify(n: { title: string; body: string; tag?: string }): Promise<void>
   openExternal(url: string): Promise<void>
+  untis?(req: RawRequest): Promise<RawResponse>
+  calendar?(url: string): Promise<RawResponse>
   saveFile(name: string, data: Uint8Array): Promise<string | null>
   onResume(cb: () => void): () => void
   onBack?(back: () => boolean): () => void

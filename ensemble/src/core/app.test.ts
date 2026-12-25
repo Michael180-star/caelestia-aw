@@ -15,7 +15,8 @@ import type { Account, Device, Routine, Task, UsageSnapshot } from './types'
 import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
 import { putPlan } from './plan/actions'
-import { item } from './plan/testkit'
+import { item, lesson, feed } from './plan/testkit'
+import { entry, FakeUntis } from './school/fake'
 import { builtinPrompt } from './prompts'
 import { utcDay } from './time'
 
@@ -478,6 +479,58 @@ describe('pairing and setup', () => {
     expect(store.get().secrets).toMatchObject({ github: true, 'routine:pro': true })
     await app.sync()
     expect(fake.files()[paths.settings]).toBe(pushed)
+  })
+
+  it('the code takes the way to the school along, so the phone stays current on its own', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const untis = new FakeUntis()
+    untis.days = { '2026-12-11': [entry('2026-12-11', '08:00', '08:50', ['M', 'Mathematik'])] }
+    const access = { server: untis.server, school: untis.school, name: 'Testschule', user: untis.user, password: untis.password }
+    const pcSecrets: Record<string, string> = {}
+    app = new Ensemble({ ...platform({ fake, secrets: pcSecrets }), untis: untis.send }, text)
+    await app.start()
+    await app.connectRepo(fake.repo, fake.token)
+    await app.feeds.connect('untis', access)
+    vi.setSystemTime(now + 60_000)
+    await app.sync()
+    const code = await app.pairingCode()
+    app.stop()
+    expect(JSON.parse(fake.files()['state/feeds/untis.json'])).toMatchObject({ name: 'Testschule', events: [{ title: 'Mathematik' }] })
+
+    await clear(createStore('ensemble', 'kv'))
+    store.set(initialState(), true)
+    const phoneSecrets: Record<string, string> = {}
+    const visits = untis.requests.length
+    app = new Ensemble({ ...platform({ fake, secrets: phoneSecrets }), kind: 'android', name: 'Handy', untis: untis.send }, text)
+    await app.start()
+    await app.pair(readPairing(code!)!)
+    expect(JSON.parse(phoneSecrets.untis)).toEqual(access)
+    expect(store.get().secrets.untis).toBe(true)
+    expect(store.get().feeds.untis.events).toHaveLength(1)
+    app.tick()
+    await app.feeds.refresh(2 * HOUR)
+    expect(untis.requests).toHaveLength(visits)
+  })
+
+  it('looks into the repo before it asks the school', async () => {
+    const fake = new FakeGitHub({ 'state/feeds/untis.json': JSON.stringify(feed([lesson('2026-12-11', '08:00', '08:50', 'Mathematik')], { fetchedAt: now - HOUR / 2 })) })
+    const untis = new FakeUntis()
+    const gate = held(fake)
+    const secrets = linked(fake, { untis: JSON.stringify({ server: untis.server, school: untis.school, name: 'Testschule', user: untis.user, password: untis.password }) })
+    app = new Ensemble({ ...platform({ github: gate.fetch, secrets }), untis: untis.send }, text)
+    await app.start()
+    app.tick()
+    expect(store.get().secrets.untis).toBe(true)
+    gate.release()
+    await app.sync()
+    app.tick()
+    await app.feeds.refresh(2 * HOUR)
+    expect(untis.requests).toEqual([])
+    expect(store.get().feeds.untis.events).toHaveLength(1)
+    vi.setSystemTime(now + 2 * HOUR)
+    app.tick()
+    await vi.waitFor(() => expect(untis.paths()).toContain('GET /api/rest/view/v1/timetable/entries'))
+    await vi.waitFor(() => expect(store.get().feeds.untis.fetchedAt).toBeGreaterThanOrEqual(now + 2 * HOUR))
   })
 
   it('a PC without a connected repo has no code to show', async () => {

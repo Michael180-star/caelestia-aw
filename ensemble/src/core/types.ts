@@ -239,6 +239,8 @@ export interface PlanSeries extends PlanBase {
   until?: string
 }
 
+export type FeedProblem = 'login' | 'locked' | 'school' | 'many' | 'denied' | 'busy' | 'offline' | 'broken' | 'link'
+
 export interface FeedEvent {
   id: string
   day: string

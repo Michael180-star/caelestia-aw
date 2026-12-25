@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Account, AccountUsage, Connector, DayResult, Device, Feed, Job, MemoryDoc, Message, Output, PlanItem, PlanSeries, Routine, Settings, Task, Thread } from './types'
+import type { Account, AccountUsage, Connector, DayResult, Device, Feed, FeedId, FeedProblem, Job, MemoryDoc, Message, Output, PlanItem, PlanSeries, Routine, Settings, Task, Thread } from './types'
 import type { ClaudeLogin, LocalStatus } from '../platform/types'
 import { defaultSettings } from './defaults'
 
@@ -60,6 +60,7 @@ export interface State extends PersistedState {
   secrets: Record<string, boolean>
   logins: ClaudeLogin[]
   chatgpt: string[]
+  feedStatus: Partial<Record<FeedId, FeedProblem | 'busy'>>
   syncStatus: 'off' | 'idle' | 'syncing' | 'error'
   syncError: SyncProblem | null
   localStatus: LocalStatus | null
@@ -120,6 +121,7 @@ export function initialState(): State {
     secrets: {},
     logins: [],
     chatgpt: [],
+    feedStatus: {},
     syncStatus: 'off',
     syncError: null,
     localStatus: null,

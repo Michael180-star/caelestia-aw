@@ -2,12 +2,12 @@ import type { RawRequest, RawResponse } from '../../platform/types'
 import { addDays, isDay, weekOf } from '../plan/days'
 import { isTest, sameSubject } from '../plan/subjects'
 import { dayKey } from '../time'
-import type { Feed, FeedEvent } from '../types'
+import type { Feed, FeedEvent, FeedProblem } from '../types'
 import { line, NOTE, PLACE, TITLE } from './clean'
+import { FeedError } from './problem'
 import { fromBase32, totp } from './totp'
 
 export type Send = (req: RawRequest) => Promise<RawResponse>
-export type Reason = 'login' | 'locked' | 'school' | 'many' | 'denied' | 'busy' | 'offline' | 'broken'
 
 export interface School {
   server: string
@@ -26,15 +26,6 @@ export interface SchoolLogin {
 }
 
 export type SchoolData = Pick<Feed, 'name' | 'events' | 'holidays'>
-
-export class UntisError extends Error {
-  constructor(
-    readonly reason: Reason,
-    detail = '',
-  ) {
-    super(detail || reason)
-  }
-}
 
 class SessionGone extends Error {}
 
@@ -58,7 +49,7 @@ const SERVER = /^(?:[a-z0-9-]+\.)+webuntis\.com$/i
 const LESSON_WEEKS = 5
 const EXAM_WEEKS = 10
 const PAUSES = [2000, 8000]
-const LOGIN_ERRORS: Record<number, Reason> = { [-8504]: 'login', [-8520]: 'login', [-8521]: 'login', [-8509]: 'locked', [-8511]: 'locked', [-8522]: 'locked', [-8998]: 'locked', [-8500]: 'school' }
+const LOGIN_ERRORS: Record<number, FeedProblem> = { [-8504]: 'login', [-8520]: 'login', [-8521]: 'login', [-8509]: 'locked', [-8511]: 'locked', [-8522]: 'locked', [-8998]: 'locked', [-8500]: 'school' }
 const TOO_MANY = -6003
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -82,7 +73,7 @@ async function ask(send: Send, req: RawRequest, sleep: typeof wait | null): Prom
     const res = await send(req).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))))
     const away = res instanceof Error
     if (!away && res.status !== 429 && res.status < 500) return res
-    if (!sleep || n === PAUSES.length) throw new UntisError(away ? 'offline' : 'busy', away ? res.message : `HTTP ${res.status}`)
+    if (!sleep || n === PAUSES.length) throw new FeedError(away ? 'offline' : 'busy', away ? res.message : `HTTP ${res.status}`)
     await sleep(PAUSES[n])
   }
 }
@@ -91,7 +82,7 @@ function parse(res: RawResponse): Json {
   try {
     return object(JSON.parse(res.text))
   } catch {
-    throw new UntisError('broken', `HTTP ${res.status}`)
+    throw new FeedError('broken', `HTTP ${res.status}`)
   }
 }
 
@@ -110,7 +101,7 @@ export async function findSchools(send: Send, text: string): Promise<School[]> {
   }
   const body = parse(await ask(send, rpc(SEARCH, 'searchSchool', [{ search: text.trim() }]), null))
   const error = object(body.error)
-  if (body.error) throw new UntisError(error.code === TOO_MANY ? 'many' : 'broken', String(error.message))
+  if (body.error) throw new FeedError(error.code === TOO_MANY ? 'many' : 'broken', String(error.message))
   return list<Json>(object(body.result).schools).flatMap((s) => {
     const server = String(s.server)
     return SERVER.test(server) ? [{ server, school: String(s.loginName), name: line(s.displayName, TITLE), address: line(s.address, TITLE) }] : []
@@ -130,14 +121,14 @@ export function readSchoolCode(text: string): SchoolLogin | null {
 }
 
 export async function fetchSchool(send: Send, login: SchoolLogin, now: number, sleep = wait): Promise<SchoolData> {
-  if (!SERVER.test(login.server)) throw new UntisError('school', login.server)
+  if (!SERVER.test(login.server)) throw new FeedError('school', login.server)
   try {
     return await visit(send, login, now, sleep, false)
   } catch (err) {
     if (!(err instanceof SessionGone)) throw err
   }
   return visit(send, login, now, sleep, true).catch((err: unknown) => {
-    throw err instanceof SessionGone ? new UntisError('broken', err.message) : err
+    throw err instanceof SessionGone ? new FeedError('broken', err.message) : err
   })
 }
 
@@ -161,7 +152,7 @@ async function visit(send: Send, login: SchoolLogin, now: number, sleep: typeof 
       : rpc(`${base}/jsonrpc.do?${at}`, 'authenticate', { user: login.user, password: login.password, client: 'Ensemble' })
     const body = parse(await call(req))
     const error = object(body.error)
-    if (body.error) throw new UntisError(LOGIN_ERRORS[Number(error.code)] ?? 'denied', `${error.message} (${error.code})`)
+    if (body.error) throw new FeedError(LOGIN_ERRORS[Number(error.code)] ?? 'denied', `${error.message} (${error.code})`)
     const result = object(body.result)
     if (!cookies.has('JSESSIONID') && result.sessionId) cookies.set('JSESSIONID', String(result.sessionId))
     return result.personId ?? object(result.userData).elemId
@@ -177,7 +168,7 @@ async function visit(send: Send, login: SchoolLogin, now: number, sleep: typeof 
     const get = async (path: string, query: Record<string, string> = {}): Promise<Json> => {
       const res = await call({ url: `${base}${path}?${new URLSearchParams(query)}`, method: 'GET', headers: access })
       if (res.status === 401 || (res.status >= 300 && res.status < 400) || /^\s*</.test(res.text)) throw new SessionGone(`${path} ${res.status}`)
-      if (res.status >= 400) throw new UntisError('denied', `${path} ${res.status}`)
+      if (res.status >= 400) throw new FeedError('denied', `${path} ${res.status}`)
       return parse(res)
     }
 
@@ -193,7 +184,7 @@ async function visit(send: Send, login: SchoolLogin, now: number, sleep: typeof 
     const exams = await get('/api/exams', { startDate: compact(monday), endDate: compact(until(EXAM_WEEKS)), studentId: String(person), klasseId: '-1', withGrades: 'false' }).then(
       (body) => list<Json>(object(body.data).exams),
       (err: unknown) => {
-        if ((err instanceof SessionGone && last) || (err instanceof UntisError && err.reason === 'denied')) return null
+        if ((err instanceof SessionGone && last) || (err instanceof FeedError && err.reason === 'denied')) return null
         throw err
       },
     )
@@ -201,9 +192,9 @@ async function visit(send: Send, login: SchoolLogin, now: number, sleep: typeof 
     const start = [monday, dayOf(range.start) ?? monday].sort()[1]
     const end = [until(exams ? LESSON_WEEKS : EXAM_WEEKS), dayOf(range.end) ?? '9999'].sort()[0]
     const table = start > end ? { days: [] } : await get('/api/rest/view/v1/timetable/entries', { start, end, format: '4', resourceType: 'STUDENT', resources: String(person), periodTypes: '', timetableType: 'MY_TIMETABLE' })
-    if (!Array.isArray(table.days)) throw new UntisError('broken', 'days')
+    if (!Array.isArray(table.days)) throw new FeedError('broken', 'days')
     const days = list<Json>(table.days)
-    if (days.length && days.every((d) => String(d.status).startsWith('NOT_ALLOWED'))) throw new UntisError('denied', String(days[0].status))
+    if (days.length && days.every((d) => String(d.status).startsWith('NOT_ALLOWED'))) throw new FeedError('denied', String(days[0].status))
 
     const holidays = list<Json>(app.holidays).flatMap((h) => {
       const [from, to] = [dayOf(h.start), dayOf(h.end)]
