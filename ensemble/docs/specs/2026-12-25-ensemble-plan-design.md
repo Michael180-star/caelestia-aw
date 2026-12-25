@@ -126,7 +126,7 @@ Einträge nach Tageszeit, zuletzt „irgendwann“. Erledigtes bleibt durchgestr
 ist. Am heutigen Tag steht zuerst „Offen von gestern“ mit „Heute“, „Später“ und „Weg“.
 
 **Wochenplan.** Am breiten Fenster sieben Spalten mit Ziehen und Ablegen, darunter der Eingang. Am Handy und im schmalen
-Fenster die sieben Tage untereinander. Ein Tipp auf einen Eintrag öffnet ein Blatt, dessen erste Zeile aus Tagen besteht:
+Fenster die sieben Tage untereinander. Im Tagesplan steht der Eingang zugeklappt unter der Liste und schiebt Einträge mit einem Tipp auf den gezeigten Tag. Ein Tipp auf einen Eintrag öffnet ein Blatt, dessen erste Zeile aus Tagen besteht:
 ein Tipp verschiebt.
 
 **Blatt.** Titel, Tag, Tageszeit oder Uhrzeit, Dauer, Wiederholung, Notiz, „fest“, Löschen mit „Rückgängig“.

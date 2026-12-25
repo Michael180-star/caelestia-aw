@@ -4,13 +4,15 @@ import { FolderPlus, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { patchSettings, removeConnector, upsertConnector } from '../../core/actions'
 import { uid } from '../../core/ids'
 import { useEnsemble } from '../../core/store'
-import type { Connector } from '../../core/types'
+import type { Connector, FeedId } from '../../core/types'
 import type { OwnPlugin } from '../../platform/types'
 import { useT } from '../../i18n'
 import { Field, Row, Section, Segmented, Toggle } from '../components/Form'
 import { Page } from '../components/Page'
 import { Sheet } from '../components/Sheet'
 import { useApp } from '../context'
+import { SourceRows } from '../plan/PlanSettings'
+import { SourceSetup } from '../plan/SourceSetup'
 import { ui } from '../state'
 
 const describe = (c: Connector) => (c.transport === 'stdio' ? [c.command, ...(c.args ?? [])].filter(Boolean).join(' ') : (c.url ?? ''))
@@ -21,6 +23,7 @@ export function Connections() {
   const connectors = useEnsemble((s) => s.connectors)
   const plugins = useEnsemble((s) => s.settings.plugins)
   const [adding, setAdding] = useState(false)
+  const [source, setSource] = useState<FeedId | null>(null)
   const [own, setOwn] = useState<OwnPlugin[]>([])
   const pc = app.platform.pc
   const loadOwn = useCallback(() => void pc?.ownPlugins().then(setOwn, ui.fail), [pc])
@@ -75,6 +78,7 @@ export function Connections() {
           <Plus size={18} /> {t('connections.add')}
         </button>
       </Section>
+      <SourceRows onOpen={setSource} />
       {pc && bySource('claude-desktop').length > 0 && <Section title={t('connections.desktop')}>{list(bySource('claude-desktop'), false)}</Section>}
       {pc && bySource('claude-code').length > 0 && (
         <Section title={t('connections.code')} note={t('connections.codeNote')}>
@@ -112,7 +116,10 @@ export function Connections() {
           </button>
         </Section>
       )}
-      <AnimatePresence>{adding && <AddConnector onClose={() => setAdding(false)} local={!!pc} />}</AnimatePresence>
+      <AnimatePresence>
+        {adding && <AddConnector key="add" onClose={() => setAdding(false)} local={!!pc} />}
+        {source && <SourceSetup key={source} id={source} onClose={() => setSource(null)} />}
+      </AnimatePresence>
     </Page>
   )
 }

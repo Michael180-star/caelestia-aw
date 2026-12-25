@@ -170,7 +170,7 @@ Files: `src/ui/screens/Plan.tsx`, `src/ui/plan/{DayStrip,DayList,Entry,ItemSheet
 ### Task 12: Week plan and settings
 Files: `src/ui/plan/{WeekGrid,WeekList,PlanSettings,SchoolSetup}.tsx`, styles, texts.
 
-- [ ] Seven columns with drag and drop at ≥ 900 px, stacked days below; inbox; add per day.
+- [ ] Seven columns with drag and drop at ≥ 1180 px (the sidebar takes 260 px), stacked days below; inbox; add per day.
 - [ ] Settings sheet; school setup with search and the three ways; error texts for every `UntisError`. Commit.
 
 ### Task 13: The game

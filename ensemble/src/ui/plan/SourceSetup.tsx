@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ScanLine } from 'lucide-react'
 import { FeedError } from '../../core/school/problem'
 import type { Access } from '../../core/school/feeds'
 import { readSchoolCode, type School } from '../../core/school/untis'
 import { useEnsemble } from '../../core/store'
-import type { FeedId, FeedProblem } from '../../core/types'
+import type { FeedId } from '../../core/types'
 import { useT } from '../../i18n'
 import { Field, Row, Segmented } from '../components/Form'
 import { Sheet } from '../components/Sheet'
@@ -12,11 +12,10 @@ import { useApp } from '../context'
 import { useNow } from '../hooks'
 import { SpinnerIcon } from '../icons'
 import { ui } from '../state'
-import { accessOf, feedFacts, feedHint, problemText, type SchoolForm, type Way } from './feeds'
+import { accessOf, connectProblem, feedFacts, feedHint, formOf, needsYou, problemText, type SchoolForm, type Way } from './feeds'
 
 const PAUSE_MS = 450
 const MOST = 8
-const BLANK: SchoolForm = { way: 'password', school: null, user: '', password: '', key: '', url: '' }
 
 export function SourceSetup({ id, onClose }: { id: FeedId; onClose: () => void }) {
   const t = useT()
@@ -26,27 +25,37 @@ export function SourceSetup({ id, onClose }: { id: FeedId; onClose: () => void }
   const feed = useEnsemble((s) => s.feeds[id])
   const status = useEnsemble((s) => s.feedStatus[id])
   const known = useEnsemble((s) => !!s.secrets[id])
-  const [changing, setChanging] = useState(false)
   const connected = !!feed && !feed.off
+  const refused = status && status !== 'loading' && needsYou(status) ? status : null
+  const [had] = useState(connected || known)
+  const [editing, setEditing] = useState(!had || !!refused)
+  const [old, setOld] = useState<Access | null | undefined>(known ? undefined : null)
   const school = id === 'untis'
   const name = connected ? feed.name : school ? 'WebUntis' : t('plan.calendar')
+
+  useEffect(() => {
+    if (known) void app.feeds.access(id).then(setOld, () => setOld(null))
+  }, [app, id, known])
 
   const disconnect = async () => {
     await app.feeds.disconnect(id)
     ui.toast(t('feed.disconnected', { name }))
     onClose()
   }
+  const off = (
+    <button className="btn btn--ghost btn--danger item-sheet__remove" onClick={() => void disconnect().catch(ui.fail)}>
+      {t('feed.disconnect')}
+    </button>
+  )
 
-  if ((connected || known) && !changing) {
+  if (!editing) {
     return (
       <Sheet
         title={name}
         onClose={onClose}
         footer={
           <>
-            <button className="btn btn--ghost btn--danger item-sheet__remove" onClick={() => void disconnect().catch(ui.fail)}>
-              {t('feed.disconnect')}
-            </button>
+            {off}
             {known && (
               <button className="btn btn--primary" disabled={status === 'loading'} onClick={() => void app.feeds.refresh(0)}>
                 {t('feed.refresh')}
@@ -57,7 +66,7 @@ export function SourceSetup({ id, onClose }: { id: FeedId; onClose: () => void }
       >
         <div className="card">
           <Row label={connected ? feedFacts(feed, t) : name} hint={feedHint(id, feed, status, now, t, lang)} />
-          <Row label={t('feed.change')} onClick={() => setChanging(true)} />
+          <Row label={t('feed.change')} onClick={() => setEditing(true)} />
         </div>
       </Sheet>
     )
@@ -69,14 +78,16 @@ export function SourceSetup({ id, onClose }: { id: FeedId; onClose: () => void }
       </Sheet>
     )
   }
-  return <Connect id={id} onClose={onClose} />
+  if (old === undefined) return null
+  const trouble = refused && problemText(refused, name, t, !!old && 'key' in old)
+  return <Connect id={id} onClose={onClose} start={formOf(old, school ? 'password' : 'link')} trouble={trouble} off={had && off} />
 }
 
-function Connect({ id, onClose }: { id: FeedId; onClose: () => void }) {
+function Connect({ id, onClose, start, trouble, off }: { id: FeedId; onClose: () => void; start: SchoolForm; trouble: string | null; off: ReactNode }) {
   const t = useT()
   const app = useApp()
-  const [form, setForm] = useState<SchoolForm>({ ...BLANK, way: id === 'untis' ? 'password' : 'link' })
-  const [problem, setProblem] = useState<string | null>(null)
+  const [form, setForm] = useState(start)
+  const [problem, setProblem] = useState(trouble)
   const [busy, setBusy] = useState(false)
   const access = accessOf(form)
   const school = id === 'untis'
@@ -94,9 +105,8 @@ function Connect({ id, onClose }: { id: FeedId; onClose: () => void }) {
       ui.toast(t('feed.done', { facts: feedFacts(feed, t) }))
       onClose()
     } catch (err) {
-      const reason: FeedProblem = err instanceof FeedError ? err.reason : 'offline'
-      setProblem(problemText(reason, 'server' in own ? own.name : school ? 'WebUntis' : t('plan.calendar'), t, 'key' in own))
-      if (reason === 'school') setForm((f) => ({ ...f, school: null }))
+      setProblem(connectProblem(err, 'server' in own ? own.name : school ? 'WebUntis' : t('plan.calendar'), t, 'key' in own))
+      if (err instanceof FeedError && err.reason === 'school') setForm((f) => ({ ...f, school: null }))
       setBusy(false)
     }
   }
@@ -114,9 +124,12 @@ function Connect({ id, onClose }: { id: FeedId; onClose: () => void }) {
       title={t(school ? 'school.title' : 'calendar.title')}
       onClose={onClose}
       footer={
-        <button className="btn btn--primary" disabled={!access || busy} onClick={() => void connect(access)}>
-          {busy && <SpinnerIcon size={16} className="spin" />} {t(busy ? 'feed.connecting' : 'plan.connect')}
-        </button>
+        <>
+          {off}
+          <button className="btn btn--primary" disabled={!access || busy} onClick={() => void connect(access)}>
+            {busy && <SpinnerIcon size={16} className="spin" />} {t(busy ? 'feed.connecting' : 'plan.connect')}
+          </button>
+        </>
       }
     >
       {school ? <SchoolFields form={form} edit={edit} onScan={app.platform.scan && (() => void scan().catch(ui.fail))} onEnter={() => void connect(access)} /> : <CalendarFields form={form} edit={edit} onEnter={() => void connect(access)} />}
@@ -236,7 +249,7 @@ function Search({ onPick }: { onPick: (school: School) => void }) {
       } catch (err) {
         if (latest.current !== wanted) return
         setFound(null)
-        setProblem(problemText(err instanceof FeedError ? err.reason : 'offline', 'WebUntis', t))
+        setProblem(connectProblem(err, 'WebUntis', t))
       } finally {
         if (latest.current === wanted) setBusy(false)
       }

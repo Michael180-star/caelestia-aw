@@ -294,7 +294,7 @@ export const de = {
   'error.title': 'Das hat nicht geklappt.',
   'error.retry': 'Nochmal',
   'error.noCloud': 'Die Cloud ist auf diesem Gerät nicht eingerichtet.',
-  'error.keyring': 'Ensemble kann hier keine Tokens und Schlüssel speichern, weil der Schlüsselbund des Systems fehlt oder gesperrt ist (unter KDE Plasma KWallet, sonst zum Beispiel gnome-keyring). Die Anmeldung mit E-Mail geht auch ohne.',
+  'error.keyring': 'Ensemble kann hier keine Passwörter und Schlüssel speichern, weil der Schlüsselbund des Systems fehlt oder gesperrt ist (unter KDE Plasma KWallet, sonst zum Beispiel gnome-keyring). Claude-Konten gehen mit E-Mail-Anmeldung auch ohne.',
 
   'tasks.new': 'Neue Aufgabe',
   'tasks.empty': 'Noch keine Aufgaben. Größere Sachen legt Claude hier selbst an, du kannst aber auch direkt eine starten.',

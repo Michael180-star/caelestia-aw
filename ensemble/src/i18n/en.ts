@@ -296,7 +296,7 @@ export const en: Record<Key, string> = {
   'error.title': 'That didn’t work.',
   'error.retry': 'Retry',
   'error.noCloud': 'The cloud is not set up on this device.',
-  'error.keyring': 'Ensemble cannot store tokens and keys here because the system keyring is missing or locked (KWallet on KDE Plasma, otherwise for example gnome-keyring). Signing in by email works without it.',
+  'error.keyring': 'Ensemble cannot store passwords and keys here because the system keyring is missing or locked (KWallet on KDE Plasma, otherwise for example gnome-keyring). Claude accounts work without it when you sign in by email.',
 
   'tasks.new': 'New task',
   'tasks.empty': 'No tasks yet. Claude creates them for bigger jobs, or you can start one yourself.',

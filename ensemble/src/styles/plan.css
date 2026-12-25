@@ -829,6 +829,10 @@
   outline-offset: 2px;
 }
 
+.sheet__body > .form-note {
+  margin-inline: 0;
+}
+
 .form-problem {
   padding: 10px 14px;
   border-radius: 12px;

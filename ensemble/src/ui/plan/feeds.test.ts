@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { feed, lesson } from '../../core/plan/testkit'
 import type { FeedProblem } from '../../core/types'
 import { translate, type Key } from '../../i18n'
-import { accessOf, feedFacts, feedHint, needsYou, problemText, type SchoolForm } from './feeds'
+import { FeedError } from '../../core/school/problem'
+import { accessOf, connectProblem, feedFacts, feedHint, formOf, needsYou, problemText, type SchoolForm } from './feeds'
 
 const t = (key: Key, vars?: Record<string, string | number>) => translate('de', key, vars)
 const now = new Date(2026, 11, 28, 16, 20).getTime()
@@ -77,7 +78,24 @@ describe('the school form', () => {
     expect(accessOf(form({ way: 'link', url: '  ' }))).toBeNull()
   })
 
+  it('starts with what is known when the access changes, but never with the secret', () => {
+    const login = { server: school.server, school: 'testschule', name: 'Testschule Wien', user: 'alex' }
+    expect(formOf({ ...login, password: 'geheim' }, 'password')).toEqual({ way: 'password', school, user: 'alex', password: '', key: '', url: '' })
+    expect(formOf({ ...login, key: 'GEZDGNBVGY3TQOJQ' }, 'password')).toMatchObject({ way: 'key', school, user: 'alex', key: '' })
+    expect(formOf({ url: 'https://kalender.example.test/a.ics' }, 'password')).toMatchObject({ way: 'link', school: null, url: 'https://kalender.example.test/a.ics' })
+    expect(formOf(null, 'password')).toEqual({ way: 'password', school: null, user: '', password: '', key: '', url: '' })
+  })
+
   it('needs no school for a calendar link', () => {
     expect(accessOf(form({ way: 'link', school: null, url: ' webcal://kalender.example.test/a.ics ' }))).toEqual({ url: 'webcal://kalender.example.test/a.ics' })
+  })
+})
+
+describe('when connecting fails', () => {
+  it('blames what really failed, the school or this computer', () => {
+    expect(connectProblem(new FeedError('login'), 'Testschule', t)).toBe(problemText('login', 'Testschule', t))
+    expect(connectProblem(new FeedError('login'), 'Testschule', t, true)).toBe(problemText('login', 'Testschule', t, true))
+    const keyring = "Error invoking remote method 'secrets:set': Error: Error while encrypting the text provided to safeStorage.encryptString. Encryption is not available."
+    expect(connectProblem(new Error(keyring), 'Testschule', t)).toBe(t('error.keyring'))
   })
 })
