@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { parseEntry } from '../../core/plan/parse'
 import { feed, item, lesson, planState, series } from '../../core/plan/testkit'
 import { rowsOn } from '../../core/plan/view'
-import type { Settings } from '../../core/types'
+import type { FeedEvent, Settings } from '../../core/types'
 import { translate, type Key } from '../../i18n'
-import { addedText, chipsOf, dayLabel, dayTitle, examLine, factsOf, gutters, lessonBlocks, markLabel, minutesLabel, onDay, overdueTitle, partLabel, repeatLabel, schoolWords, weekTitle } from './words'
+import { addedText, chipsOf, dayLabel, dayTitle, examLine, factsOf, gutters, lessonBlocks, markLabel, minutesLabel, onDay, overdueTitle, partLabel, repeatLabel, schoolWords, weekLine, weekTitle } from './words'
 
 const today = '2026-12-28'
 const now = new Date(2026, 11, 28, 10, 0).getTime()
@@ -84,9 +84,10 @@ describe('small words', () => {
 
   it('says what is special about an entry, and nothing when nothing is', () => {
     expect(factsOf(item({ title: 'Oma anrufen' }), today, de, 'de')).toBe('')
-    expect(factsOf(item({ title: 'Mathe', minutes: 45, note: 'Kapitel 3\nund 4' }), today, de, 'de')).toBe('45 min, Kapitel 3 und 4')
-    expect(factsOf(item({ title: 'Mathe üben', kind: 'study', minutes: 45, examDay: '2026-12-31' }), today, de, 'de')).toBe('45 min, für den Test am Do, 31.12.')
-    expect(factsOf(item({ title: 'Mathe üben', kind: 'study', minutes: 45, examDay: '2026-12-29' }), today, de, 'de')).toBe('45 min, für den Test morgen')
+    expect(factsOf(item({ title: 'Mathe', minutes: 45, note: 'Kapitel 3\nund 4' }), today, de, 'de')).toBe('45\u00a0min, Kapitel 3 und 4')
+    expect(factsOf(item({ title: 'Mathe üben', kind: 'study', minutes: 45, examDay: '2026-12-31' }), today, de, 'de')).toBe('45\u00a0min, für den Test am Do,\u00a031.12.')
+    expect(factsOf(item({ title: 'Mathe üben', kind: 'study', minutes: 45, examDay: '2026-12-29' }), today, de, 'de')).toBe('45\u00a0min, für den Test morgen')
+    expect(factsOf(item({ title: 'Kino', minutes: 150 }), today, de, 'de')).toBe('2\u00a0h\u00a030\u00a0min')
   })
 
   it('counts down to a test', () => {
@@ -185,5 +186,29 @@ describe('the school day', () => {
     expect(schoolWords({ ...school, off: [maths('09:00', '09:50'), lesson(day, '10:00', '10:50', 'Englisch')] }, de, 'de').sub).toBe('bis 13:35, 2 Stunden entfallen')
     expect(schoolWords({ from: '', to: '', lessons: [], off: [maths('08:00', '08:50')] }, de, 'de')).toEqual({ title: 'Schule entfällt', sub: '' })
     expect(schoolWords(school, en, 'en')).toEqual({ title: 'School', sub: 'until 1:35 pm' })
+  })
+})
+
+describe('a line in the week', () => {
+  const lines = (over: Parameters<typeof planState>[0]) => rowsOn(planState(over), today).map((row) => weekLine(row, de, 'de'))
+
+  it('says when something is and how long it takes', () => {
+    expect(lines({ items: [item({ title: 'Zahnarzt', day: today, time: '15:00', minutes: 30 })] })).toEqual([{ title: 'Zahnarzt', sub: '15:00, 30\u00a0min' }])
+    expect(lines({ items: [item({ title: 'Gym', day: today, part: 'evening', minutes: 60 })] })).toEqual([{ title: 'Gym', sub: 'Abend, 1\u00a0h' }])
+    expect(lines({ items: [item({ title: 'Oma anrufen', day: today, note: 'Geburtstag' })] })).toEqual([{ title: 'Oma anrufen', sub: '' }])
+  })
+
+  it('shows school as one block with its hours', () => {
+    const events = [lesson(today, '08:00', '08:50', 'Mathematik'), lesson(today, '12:45', '13:35', 'Physik'), lesson(today, '10:00', '10:50', 'Geschichte', { state: 'cancelled' })]
+    expect(lines({ feeds: [feed(events)] })).toEqual([{ title: 'Schule', sub: '8:00 bis 13:35, Geschichte entfällt' }])
+    expect(lines({ feeds: [feed([lesson(today, '08:00', '08:50', 'Mathematik', { state: 'cancelled' })])] })).toEqual([{ title: 'Schule entfällt', sub: '' }])
+  })
+
+  it('shows appointments with their place and tests with their hour', () => {
+    const event = (over: Partial<FeedEvent>) => lesson(today, '17:00', '18:00', 'Elternsprechtag', { kind: 'event', ...over })
+    expect(lines({ feeds: [feed([event({ place: 'Aula' })])] })).toEqual([{ title: 'Elternsprechtag', sub: '17:00 bis 18:00, Aula' }])
+    expect(lines({ feeds: [feed([event({ to: '' })])] })).toEqual([{ title: 'Elternsprechtag', sub: '17:00' }])
+    expect(lines({ feeds: [feed([event({ from: '', to: '', title: 'Geburtstag Oma' })])] })).toEqual([{ title: 'Geburtstag Oma', sub: '' }])
+    expect(lines({ feeds: [feed([lesson(today, '08:00', '09:45', 'Mathematik Schularbeit', { kind: 'exam', note: 'Kapitel 4' })])] })).toEqual([{ title: 'Mathematik Schularbeit', sub: '8:00' }])
   })
 })

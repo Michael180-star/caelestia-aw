@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { forget, importSections, remember, renderForPrompt } from './memory'
+import { bodyOf, forget, importSections, remember, renderForPrompt, withBody } from './memory'
 
 const at = new Date('2026-12-11T09:00:00').getTime()
 const doc = (path: string, content: string) => ({ [path]: { path, content, updatedAt: at } })
@@ -12,6 +12,16 @@ describe('memory', () => {
   it('remember ignores duplicates', () => {
     const docs = doc('/vorlieben.md', '# Vorlieben\n- Trinkt Kaffee schwarz (2026-12-01)\n')
     expect(remember(docs, 'trinkt kaffee  schwarz', 'vorlieben', at)).toBeNull()
+  })
+
+  it('shows a topic without its heading and puts it back when saving', () => {
+    expect(bodyOf('# Planung\n- Gym am Abend\n')).toBe('- Gym am Abend')
+    expect(bodyOf('- ohne Überschrift\n')).toBe('- ohne Überschrift')
+    expect(bodyOf('# Planung\n')).toBe('')
+    expect(withBody('planung', '# Planung\n- alt\n', '- Gym am Abend\n- Lernen nach der Schule\n\n')).toBe('# Planung\n- Gym am Abend\n- Lernen nach der Schule\n')
+    expect(withBody('planung', '# Mein Plan\n- alt\n', '')).toBe('# Mein Plan\n')
+    expect(withBody('planung', '- alt\n', '- neu')).toBe('# Planung\n- neu\n')
+    expect(remember({ ...doc('/planung.md', withBody('planung', '', '- Gym am Abend')) }, 'Sonntag frei', 'planung', at)).toBe('# Planung\n- Gym am Abend\n- Sonntag frei (2026-12-11)\n')
   })
 
   it('forget removes matching bullets only, across topics or in one', () => {

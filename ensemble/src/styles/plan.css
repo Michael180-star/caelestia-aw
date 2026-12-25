@@ -127,9 +127,8 @@
 
 .plan-tests {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 2px 18px;
   margin: -6px 0 14px;
 }
 
@@ -478,11 +477,385 @@
   font-size: 15px;
 }
 
-.page__body > .plan-waiting {
-  width: 100%;
-  margin-top: 6px;
+.inbox {
+  margin-top: 26px;
+  border-radius: 18px;
+}
+
+.inbox h2 {
+  margin-bottom: 4px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.inbox > p {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.inbox--folded {
+  margin-top: 8px;
+}
+
+.inbox__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.inbox__toggle:hover {
+  color: var(--text);
+}
+
+.inbox__toggle svg {
+  transition: transform 0.18s var(--ease);
+}
+
+.inbox__toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.inbox ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.inbox-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.inbox-row:last-child {
+  border-bottom: 0;
+}
+
+.inbox-row .tick {
+  width: 40px;
+  margin-left: -8px;
+}
+
+.inbox-row__title {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 8px 9px 0;
   text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.inbox-row__title small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.pill {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--chip);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pill:hover {
+  background: var(--surface-2);
+}
+
+.page--roomy .inbox ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px;
+}
+
+.page--roomy .inbox-row {
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.plan-notice {
+  width: 100%;
+}
+
+.plan-notice .icon-btn {
+  width: 30px;
+  height: 30px;
+  margin: -4px -6px -4px 0;
+}
+
+.week {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.week-day {
+  border-radius: 18px;
+  transition: background 0.15s;
+}
+
+.week-day header {
+  display: flex;
+  align-items: center;
+}
+
+.week-day__head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  text-align: left;
+}
+
+.week-day__head strong {
+  font-size: 16.5px;
+  font-weight: 600;
+}
+
+.week-day__head small {
+  display: block;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+
+.week-day__head:hover strong {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.week-day.is-today .week-day__head strong {
+  color: var(--accent);
+}
+
+.week-day.is-past .week-day__head strong {
+  color: var(--muted);
+}
+
+.week-day__add {
+  color: var(--muted);
+}
+
+.week-day.is-target .week-day__add {
+  background: var(--ink);
+  color: var(--ink-text);
+}
+
+.week-day ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 10px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.week-row {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 12px;
+}
+
+.week-row > button:not(.tick) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 7px 10px 7px 0;
+  text-align: left;
+}
+
+.week-row__title,
+.week-row__sub {
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.week-row__title {
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.week-row__sub {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.week-row--item {
+  background: var(--surface);
+}
+
+.week-row .tick {
+  width: 36px;
+  min-height: 34px;
+}
+
+.week-row .tick span {
+  width: 20px;
+  height: 20px;
+}
+
+.week-row .tick svg {
+  width: 13px;
+  height: 13px;
+}
+
+.week-row > svg {
+  flex-shrink: 0;
+  margin: 9px 10px 0 11px;
+  color: var(--muted);
+}
+
+.week-row--school,
+.week-row--event {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.week-row--school .week-row__title {
+  color: var(--muted);
+}
+
+.week-row--exam {
+  background: var(--needs-bg);
+}
+
+.week-row--exam > svg {
+  color: var(--needs);
+}
+
+.week-row--exam .week-row__title {
+  font-weight: 600;
+}
+
+.week-row.is-done {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.week-row.is-done .week-row__title {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--faint);
+}
+
+.week-row.is-done .week-row__sub {
+  opacity: 0.55;
+}
+
+.week--wide {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+}
+
+.week--wide .week-day {
+  min-height: 260px;
+  padding: 6px 4px;
+}
+
+.week--wide .week-day.is-today {
+  background: var(--deep);
+}
+
+.week--wide .week-day__head {
+  gap: 8px;
+  padding: 2px 0 8px;
+}
+
+.week--wide .week-day ul {
+  padding: 0;
+}
+
+.week--wide .week-day__add {
+  width: 30px;
+  height: 30px;
+  margin-top: -6px;
+  opacity: 0.6;
+}
+
+.week--wide .week-day:hover .week-day__add,
+.week--wide .week-day.is-target .week-day__add,
+.week--wide .week-day__add:focus-visible {
+  opacity: 1;
+}
+
+.week--wide .week-row .tick {
+  width: 28px;
+  min-height: 32px;
+}
+
+.week--wide .week-row .tick span {
+  width: 17px;
+  height: 17px;
+  border-width: 1.6px;
+}
+
+.week--wide .week-row .tick svg {
+  width: 11px;
+  height: 11px;
+}
+
+.week--wide .week-row > svg {
+  display: none;
+}
+
+.week--wide .week-row > button:not(.tick) {
+  padding-right: 5px;
+}
+
+.week--wide .week-row > svg + button:not(.tick) {
+  padding-left: 9px;
+}
+
+.week--wide .week-row__title {
+  font-size: 14px;
+}
+
+.week-day.is-over,
+.inbox.is-over {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  outline: 1.5px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+.form-problem {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  font-size: 14.5px;
+}
+
+.school-search {
+  position: relative;
+  display: block;
+}
+
+.school-search svg {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  margin-top: -8px;
+  color: var(--muted);
+}
+
+.school-search .field {
+  width: 100%;
+}
+
+.school-list {
+  max-height: 240px;
+  overflow-y: auto;
 }
 
 .page__dock > .plan-dock {

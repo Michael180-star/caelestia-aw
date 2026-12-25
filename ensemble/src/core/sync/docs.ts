@@ -50,6 +50,7 @@ const SHARED_SETTINGS = [
   'notify',
   'planStudy',
   'planRemindAt',
+  'dismissed',
   'timezone',
   'onboarded',
   'updatedAt',

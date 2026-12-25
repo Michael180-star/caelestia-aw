@@ -1,19 +1,19 @@
 import { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { setMemoryDoc } from '../../core/actions'
-import { defaultDoc, importSections, topicPath, TOPICS, type Topic } from '../../core/memory'
+import { defaultDoc, importSections, topicPath, TOPICS } from '../../core/memory'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { Section } from '../components/Form'
 import { Page } from '../components/Page'
 import { Sheet } from '../components/Sheet'
+import { TopicEditor } from '../components/TopicEditor'
 import { useApp } from '../context'
 import { ui } from '../state'
 
 export function Memory() {
   const t = useT()
   const app = useApp()
-  const docs = useEnsemble((s) => s.memory)
   const [importing, setImporting] = useState(false)
 
   const fromClaudeCode = async () => {
@@ -43,7 +43,7 @@ export function Memory() {
     <Page title={t('screen.memory')} onBack={() => ui.set({ screen: null })}>
       <p className="page__intro">{t('memory.intro')}</p>
       {TOPICS.map((topic) => (
-        <TopicEditor key={topic} topic={topic} content={docs[topicPath(topic)]?.content ?? defaultDoc(topic)} />
+        <TopicEditor key={topic} topic={topic} />
       ))}
       <Section title={t('memory.import')}>
         {app.platform.pc && (
@@ -63,25 +63,6 @@ export function Memory() {
       </button>
       <AnimatePresence>{importing && <ImportSheet onClose={() => setImporting(false)} />}</AnimatePresence>
     </Page>
-  )
-}
-
-function TopicEditor({ topic, content }: { topic: Topic; content: string }) {
-  const t = useT()
-  const [draft, setDraft] = useState<string | null>(null)
-  return (
-    <Section title={t(`memory.${topic}`)}>
-      <textarea
-        className="field field--area field--doc"
-        rows={Math.min(14, Math.max(4, (draft ?? content).split('\n').length + 1))}
-        value={draft ?? content}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft !== null && draft !== content) setMemoryDoc(topicPath(topic), draft)
-          setDraft(null)
-        }}
-      />
-    </Section>
   )
 }
 

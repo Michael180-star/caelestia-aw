@@ -63,6 +63,7 @@ export function defaultSettings(language: Settings['language']): Settings {
     notify: { 'needs-you': true, done: true, plan: true, brief: true, checkin: false, limit: true },
     planStudy: true,
     planRemindAt: '19:00',
+    dismissed: [],
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Vienna',
     onboarded: false,
     updatedAt: 0,

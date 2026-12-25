@@ -404,6 +404,7 @@ export interface Settings {
   notify: Record<NotifyKind, boolean>
   planStudy: boolean
   planRemindAt: string
+  dismissed: string[]
   timezone: string
   onboarded: boolean
   updatedAt: number

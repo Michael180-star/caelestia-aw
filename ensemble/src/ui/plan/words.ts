@@ -24,6 +24,7 @@ const longDate = (day: string, today: string, lang: Lang) => format(day, today, 
 const relative = (n: number, unit: 'day' | 'week', lang: Lang) => new Intl.RelativeTimeFormat(locale(lang), { numeric: 'auto' }).format(n, unit)
 const near = (day: string, today: string): Key | undefined => NEAR[daysBetween(today, day)]
 const spaced = (text: string) => text.trim().replace(/\s+/g, ' ')
+const tight = (text: string) => text.replaceAll(' ', '\u00a0')
 
 export const timeLabel = clock
 export const partLabel = (part: DayPart, t: Translate) => t(PART[part])
@@ -99,7 +100,7 @@ export function overdueTitle(items: PlanItem[], today: string, t: Translate): st
 export function factsOf(i: PlanItem, today: string, t: Translate, lang: Lang): string {
   const exam = i.kind === 'study' && i.examDay
   const near = exam && daysBetween(today, exam) <= 1
-  return [i.minutes && minutesLabel(i.minutes), exam && t(near ? 'plan.forTestNear' : 'plan.forTest', { day: dayWord(exam, today, t, lang) }), i.note && spaced(i.note)].filter(Boolean).join(', ')
+  return [i.minutes && tight(minutesLabel(i.minutes)), exam && t(near ? 'plan.forTestNear' : 'plan.forTest', { day: tight(dayWord(exam, today, t, lang)) }), i.note && spaced(i.note)].filter(Boolean).join(', ')
 }
 
 export function gutters(rows: PlanRow[], t: Translate, lang: Lang): string[] {
@@ -131,9 +132,25 @@ export function lessonBlocks(lessons: FeedEvent[]): FeedEvent[] {
   return blocks
 }
 
+function offWords(school: School, t: Translate): string {
+  const names = new Set(school.off.map((e) => e.title))
+  return names.size === 1 ? t('plan.lessonOff', { title: [...names][0] }) : names.size ? t('plan.lessonsOff', { n: school.off.length }) : ''
+}
+
 export function schoolWords(school: School, t: Translate, lang: Lang): { title: string; sub: string } {
   if (!school.lessons.length) return { title: t('plan.schoolOff'), sub: '' }
-  const names = new Set(school.off.map((e) => e.title))
-  const off = names.size === 1 ? t('plan.lessonOff', { title: [...names][0] }) : names.size ? t('plan.lessonsOff', { n: school.off.length }) : ''
-  return { title: t('plan.school'), sub: [school.to && t('plan.schoolUntil', { time: timeLabel(school.to, lang) }), off].filter(Boolean).join(', ') }
+  return { title: t('plan.school'), sub: [school.to && t('plan.schoolUntil', { time: timeLabel(school.to, lang) }), offWords(school, t)].filter(Boolean).join(', ') }
+}
+
+export function weekLine(row: PlanRow, t: Translate, lang: Lang): { title: string; sub: string } {
+  const span = (from: string, to: string) => (from && to ? t('plan.range', { from: timeLabel(from, lang), to: timeLabel(to, lang) }) : from && timeLabel(from, lang))
+  const line = (title: string, ...facts: (string | null | undefined)[]) => ({ title, sub: facts.filter(Boolean).join(', ') })
+  if (row.type === 'item') {
+    const { title, time, part, minutes } = row.item
+    return line(title, time ? timeLabel(time, lang) : part && partLabel(part, t), minutes ? tight(minutesLabel(minutes)) : null)
+  }
+  if (row.type === 'exam') return line(row.exam.title, span(row.exam.from, ''))
+  if (row.type === 'event') return line(row.event.title, span(row.event.from, row.event.to), row.event.place)
+  const { title, sub } = schoolWords(row.school, t, lang)
+  return line(title, sub && span(row.school.from, row.school.to), sub && offWords(row.school, t))
 }

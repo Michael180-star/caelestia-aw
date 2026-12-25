@@ -11,6 +11,15 @@ export function defaultDoc(topic: Topic): string {
   return `# ${topic[0].toUpperCase()}${topic.slice(1)}\n`
 }
 
+const HEADING = /^#[^\n]*(?:\n|$)/
+
+export const bodyOf = (content: string) => content.replace(HEADING, '').trim()
+
+export function withBody(topic: Topic, content: string, body: string): string {
+  const head = HEADING.exec(content)?.[0].trim() ?? defaultDoc(topic).trim()
+  return `${[head, body.trim()].filter(Boolean).join('\n')}\n`
+}
+
 export function remember(docs: Record<string, MemoryDoc>, fact: string, topic: Topic, now: number): string | null {
   const clean = fact.trim().replace(/\s+/g, ' ')
   const current = docs[topicPath(topic)]?.content ?? defaultDoc(topic)
