@@ -6,6 +6,7 @@ import type { BrowserStatus } from '../../platform/types'
 import { Row, Section } from '../components/Form'
 import { Page } from '../components/Page'
 import { useApp } from '../context'
+import { plainError } from '../errors'
 import { ui } from '../state'
 
 export function ThisPc() {
@@ -60,7 +61,7 @@ export function ThisPc() {
           </div>
         )}
         {(status?.state === 'missing' || status?.state === 'error') && (
-          <Row label={status.state === 'error' ? t('pc.error') : t('pc.missing')} hint={status.error ?? t('pc.missingHint')}>
+          <Row label={status.state === 'error' ? t('pc.error') : t('pc.missing')} hint={status.error ? plainError(t, status.error) : t('pc.missingHint')}>
             <button className="btn btn--primary btn--small" onClick={() => void install()}>
               <Download size={16} /> {t('pc.install')}
             </button>

@@ -7,6 +7,7 @@ import { useT } from '../../i18n'
 import { Choice, Row, Section, Segmented, Select, Slider, Toggle } from '../components/Form'
 import { Page } from '../components/Page'
 import { useApp } from '../context'
+import { plainError } from '../errors'
 import { ui } from '../state'
 import { megabytes } from '../voice/VoiceSetup'
 import { useVoiceStatus } from '../voice/useVoiceStatus'
@@ -285,7 +286,7 @@ function VoiceSection() {
           </Row>
           <Row
             label={t('settings.voicePack')}
-            hint={pack.state === 'ready' ? t('settings.voicePackReady') : pack.state === 'downloading' ? t('voice.downloading', { percent }) : pack.state === 'error' ? t('voice.downloadFailed', { error: pack.error ?? '' }) : t('settings.voicePackMissing', { size: megabytes(pack.size) })}
+            hint={pack.state === 'ready' ? t('settings.voicePackReady') : pack.state === 'downloading' ? t('voice.downloading', { percent }) : pack.state === 'error' ? t('voice.downloadFailed', { error: plainError(t, pack.error ?? '') }) : t('settings.voicePackMissing', { size: megabytes(pack.size) })}
             onClick={pack.state === 'missing' || pack.state === 'error' ? prepare : undefined}
           />
         </>

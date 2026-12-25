@@ -1,6 +1,7 @@
 import { useT } from '../../i18n'
 import type { VoiceDownload } from '../../platform/types'
 import { Orb } from '../components/Orb'
+import { plainError } from '../errors'
 
 export const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`
 
@@ -20,7 +21,7 @@ export function VoiceSetup({ download, text, onStart }: { download: VoiceDownloa
         </>
       ) : (
         <>
-          {download.state === 'error' && <p className="voice__error">{t('voice.downloadFailed', { error: download.error ?? '' })}</p>}
+          {download.state === 'error' && <p className="voice__error">{t('voice.downloadFailed', { error: plainError(t, download.error ?? '') })}</p>}
           <button className="btn btn--primary" onClick={onStart}>
             {t('voice.download')}
           </button>

@@ -41,7 +41,7 @@ export function Plan({ view }: { view: 'day' | 'week' }) {
   const [target, setTarget] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [sheet, setSheet] = useState<'settings' | FeedId | null>(null)
-  const wide = useMedia('(min-width: 1180px)')
+  const wide = useMedia('(min-width: 1240px)')
   const sidebar = useMedia('(min-width: 900px)')
   const streak = useStreak(now)
   const week = view === 'week'

@@ -1,6 +1,9 @@
 import { create } from 'zustand'
 import { MAIN_THREAD } from '../core/defaults'
+import { store } from '../core/store'
 import type { Attachment } from '../core/types'
+import { translate } from '../i18n'
+import { plainError } from './errors'
 import type { Cheer } from './plan/cheer'
 
 export type Tab = 'chat' | 'tasks' | 'make'
@@ -112,7 +115,7 @@ export const ui = {
     toastTimer = setTimeout(close, typeof more === 'number' ? more : 7000)
   },
   fail(e: unknown) {
-    ui.toast(e instanceof Error ? e.message : String(e))
+    ui.toast(plainError((key, vars) => translate(store.get().settings.language, key, vars), e))
   },
   confirm(text: string, action: string): Promise<boolean> {
     useUi.getState().ask?.resolve(false)

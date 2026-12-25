@@ -256,7 +256,7 @@ export const de = {
   'voice.ready': 'Fertig geladen.',
   'voice.download': 'Laden',
   'voice.downloading': 'Lädt … {percent} %',
-  'voice.downloadFailed': 'Der Download hat nicht geklappt: {error}',
+  'voice.downloadFailed': 'Der Download hat nicht geklappt. {error}',
 
   'chat.hello': 'Hallo. Was steht an?',
   'chat.helloName': 'Hallo {name}. Was steht an?',
@@ -331,6 +331,7 @@ export const de = {
   'limit.over': 'Pause vorbei',
   'error.title': 'Das hat nicht geklappt.',
   'error.retry': 'Nochmal',
+  'error.offline': 'Prüf deine Internetverbindung und versuch es noch einmal.',
   'error.noCloud': 'Die Cloud ist auf diesem Gerät nicht eingerichtet.',
   'error.keyring': 'Ensemble kann hier keine Passwörter und Schlüssel speichern, weil der Schlüsselbund des Systems fehlt oder gesperrt ist (unter KDE Plasma KWallet, sonst zum Beispiel gnome-keyring). Claude-Konten gehen mit E-Mail-Anmeldung auch ohne.',
 

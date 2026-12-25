@@ -258,7 +258,7 @@ export const en: Record<Key, string> = {
   'voice.ready': 'Download finished.',
   'voice.download': 'Download',
   'voice.downloading': 'Downloading … {percent} %',
-  'voice.downloadFailed': 'The download failed: {error}',
+  'voice.downloadFailed': 'The download failed. {error}',
 
   'chat.hello': 'Hi. What’s up?',
   'chat.helloName': 'Hi {name}. What’s up?',
@@ -333,6 +333,7 @@ export const en: Record<Key, string> = {
   'limit.over': 'Pause over',
   'error.title': 'That didn’t work.',
   'error.retry': 'Retry',
+  'error.offline': 'Check your internet connection and try again.',
   'error.noCloud': 'The cloud is not set up on this device.',
   'error.keyring': 'Ensemble cannot store passwords and keys here because the system keyring is missing or locked (KWallet on KDE Plasma, otherwise for example gnome-keyring). Claude accounts work without it when you sign in by email.',
 
