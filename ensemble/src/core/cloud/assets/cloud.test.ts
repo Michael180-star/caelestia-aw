@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import planCode from 'virtual:cloud-plan'
 import { uploadPath, withFiles } from '../../attachments'
+import { addDays } from '../../plan/days'
+import { feed, item, lesson, planState, series } from '../../plan/testkit'
+import { planText } from '../../plan/text'
+import { dayKey } from '../../time'
 import { TOOL_SPECS } from '../../tools'
 
 const script = readFileSync(new URL('./cloud.mjs', import.meta.url), 'utf8')
@@ -50,6 +55,13 @@ function cloudAsync(...args: string[]): Promise<string> {
 const photo = Buffer.from([0xff, 0xd8, 0, 0x0d, 0x0a, 0xff, 0x0a])
 const [PHOTO, OLD, PLAN] = [{ id: 'f1', name: 'Foto 1.jpg' }, { id: 'f0', name: 'alt.pdf' }, { id: 'f2', name: 'Plan.pdf' }]
 const copyOf = (name: string, out: string) => readFileSync(out.match(new RegExp(`^- (/.*/${name})$`, 'm'))?.[1] ?? 'kein Pfad')
+const today = dayKey(Date.now())
+const plan = planState({
+  items: [item({ id: 'p1', title: 'Zahnarzt', day: today, time: '15:00', fixed: true }), item({ id: 'p2', title: 'Gym', day: today, part: 'evening' }), item({ id: 'p3', title: 'Zimmer streichen' })],
+  series: [series({ id: 's1', title: 'Training', days: [0, 1, 2, 3, 4, 5, 6], time: '18:00' })],
+  feeds: [feed([lesson(addDays(today, 1), '08:00', '08:50', 'Mathematik')], { fetchedAt: Date.now() })],
+  streak: { [addDays(today, -1)]: 'kept' },
+})
 const branchFile = (path: string) => git(origin, 'show', `claude/ensemble-r1:${path}`)
 const job = (id: string, over: Record<string, unknown> = {}) =>
   JSON.stringify({ id, run: 'r1', kind: 'task', title: 'Wetter', prompt: `Prompt ${id}`, system: 'SYSTEM-A', threadId: 'main', taskId: 't1', origin: 'phone', createdAt: Date.now(), ...over })
@@ -67,7 +79,14 @@ beforeAll(() => {
   git(device, 'checkout', '-q', '-b', 'main')
   deviceWrite({
     '.ensemble/cloud.mjs': script,
+    '.ensemble/plan.mjs': planCode,
     '.ensemble/tools.json': JSON.stringify(TOOL_SPECS),
+    'state/settings.json': JSON.stringify({ timezone: 'Europe/Vienna' }),
+    'state/plan/2026-12.json': JSON.stringify([plan.plan.p1, plan.plan.p2]),
+    'state/plan/2026-11.json': JSON.stringify([plan.plan.p3]),
+    'state/series.json': JSON.stringify(Object.values(plan.series)),
+    'state/feeds/untis.json': JSON.stringify(plan.feeds.untis),
+    'state/streak.json': JSON.stringify(plan.streak),
     'state/tasks/t1.json': JSON.stringify({ id: 't1', title: 'Wetter', status: 'running', updatedAt: 1, summary: '' }),
     'state/routines.json': JSON.stringify([{ id: 'brief', title: 'Morgen-Brief', enabled: true, schedule: { type: 'daily', time: '07:30', days: [1] }, prompt: '' }]),
     'cloud/runs/r1.json': JSON.stringify({ run: 'r1', account: 'acc1', device: 'phone', firedAt: Date.now(), keepAliveMin: 0.02 }),
@@ -115,6 +134,27 @@ describe('cloud helper', () => {
     expect(JSON.parse(cloud('tool', 'j1', 'list_tasks', '{}').out)).toEqual([{ id: 't1', title: 'Wetter', status: 'running', summary: '' }])
     expect(cloud('tool', 'j1', 'list_routines', '{}').out).toContain('Morgen-Brief')
     expect(cloud('tools').out).toContain('create_task:')
+  })
+
+  it('reads the plan like a device would, in the time zone of the human', () => {
+    const before = planText(plan, Date.now(), { days: 3 })
+    const res = spawnSync('node', ['.ensemble/cloud.mjs', 'tool', 'j1', 'list_plan', '{"days": 3}'], { cwd: session, env: { ...env, TZ: 'Asia/Tokyo' }, encoding: 'utf8' })
+    expect([before, planText(plan, Date.now(), { days: 3 })]).toContain(res.stdout.trimEnd())
+    expect(res.stdout).toContain('[p1] 15:00: Zahnarzt (fest)')
+  })
+
+  it('says at once what a change of the plan will do, and queues it for a device', () => {
+    const changes = JSON.stringify([{ do: 'set', id: 'p2', day: addDays(today, 1) }, { do: 'remove', id: 'p1' }, { do: 'add', title: 'Kino', day: today }])
+    const { out } = cloud('tool', 'j1', 'change_plan', JSON.stringify({ changes }))
+    expect(out).toContain('[p2] Gym: jetzt ')
+    expect(out).toMatch(/^- neu: Kino, /m)
+    expect(out).toContain('„Zahnarzt“ ist fest')
+    expect(out).toContain('Vorgemerkt')
+    expect(JSON.parse(branchFile('out/j1/tools/2.json'))).toMatchObject({ n: 2, name: 'change_plan', input: { changes } })
+    const refused = cloud('tool', 'j1', 'change_plan', JSON.stringify({ changes: '[{"do":"remove","id":"p1"}]' })).out
+    expect(refused).toContain('Nicht geändert')
+    expect(refused).not.toContain('Vorgemerkt')
+    expect(() => branchFile('out/j1/tools/3.json')).toThrow()
   })
 
   it('beats while a job runs, silently, from any folder and only when a beat is due', () => {

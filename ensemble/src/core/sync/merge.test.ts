@@ -127,7 +127,7 @@ describe('merge', () => {
 
   it('a set-up device that connects an existing repo takes over its settings, routines and main thread', () => {
     const fresh = initialState()
-    const [brief] = builtinRoutines(at, { brief: 'Briefing', checkin: 'Check-in' })
+    const [brief] = builtinRoutines(at, { brief: 'Briefing', checkin: 'Check-in', week: '' })
     const shared = {
       ...fresh,
       settings: { ...fresh.settings, instructions: 'Antworte kurz', rules: ['Nie ohne Rückfrage Mails senden'], onboarded: true, updatedAt: at },

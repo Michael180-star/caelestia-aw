@@ -2,7 +2,7 @@ import type { MemoryDoc } from './types'
 import { mergeLines } from './sync/merge'
 import { dayKey } from './time'
 
-export const TOPICS = ['profil', 'vorlieben', 'arbeitsweise', 'notizen'] as const
+export const TOPICS = ['profil', 'vorlieben', 'planung', 'arbeitsweise', 'notizen'] as const
 export type Topic = (typeof TOPICS)[number]
 
 export const topicPath = (topic: Topic) => `/${topic}.md`
@@ -47,7 +47,7 @@ export function renderForPrompt(docs: Record<string, MemoryDoc>, maxChars = 2400
 export function importSections(docs: Record<string, MemoryDoc>, text: string): Record<string, string> {
   const out: Record<string, string> = {}
   let topic: Topic = 'notizen'
-  const buckets: Record<Topic, string[]> = { profil: [], vorlieben: [], arbeitsweise: [], notizen: [] }
+  const buckets: Record<Topic, string[]> = { profil: [], vorlieben: [], planung: [], arbeitsweise: [], notizen: [] }
   for (const line of text.split('\n')) {
     const heading = /^#{1,3}\s+(.+)$/.exec(line.trim())
     if (heading) {

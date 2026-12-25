@@ -16,7 +16,7 @@ import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
 import { putPlan } from './plan/actions'
 import { item } from './plan/testkit'
-import { briefPrompt, checkinPrompt } from './prompts'
+import { builtinPrompt } from './prompts'
 import { utcDay } from './time'
 
 const HOUR = 3_600_000
@@ -166,7 +166,7 @@ describe('app', () => {
     expect(await app.connectRepo('https://github.com/alex/ensemble-daten', ` ${fake.token} `)).toBeNull()
     expect(store.get().repo).toEqual({ name: 'alex/ensemble-daten', branch: 'main' })
     expect(secrets.github).toBe(fake.token)
-    expect(Object.keys(fake.files())).toEqual(expect.arrayContaining(['.ensemble/CLOUD.md', '.ensemble/cloud.mjs', '.ensemble/tools.json', '.ensemble/VERSION', 'state/threads.json', 'state/settings.json', 'state/routines.json']))
+    expect(Object.keys(fake.files())).toEqual(expect.arrayContaining(['.ensemble/CLOUD.md', '.ensemble/cloud.mjs', '.ensemble/plan.mjs', '.ensemble/tools.json', '.ensemble/VERSION', 'state/threads.json', 'state/settings.json', 'state/routines.json']))
     expect(fake.history()).toEqual(['ensemble: sync', 'ensemble: setup', 'test'])
     expect(store.get()).toMatchObject({ dirty: [], syncStatus: 'idle', syncError: null })
   })
@@ -294,7 +294,7 @@ describe('app', () => {
   })
 
   it('migrates old routines once: no deployment fields, builtins run anywhere, an untouched check-in goes quiet', async () => {
-    const [brief, checkin] = builtinRoutines(now - HOUR, { brief: 'Morgen-Brief', checkin: 'Check-in' })
+    const [brief, checkin] = builtinRoutines(now - HOUR, { brief: 'Morgen-Brief', checkin: 'Check-in', week: 'Wochenplanung' })
     const old = { ...brief, runOn: 'cloud', deploymentId: 'dep_1', deployed: 'hash' } as Routine
     store.set({ routines: { brief: old, checkin: { ...checkin, enabled: true }, own: routine('own', { runOn: 'cloud' }) } })
     app = new Ensemble(platform(), text)
@@ -342,6 +342,14 @@ describe('the plan looks after itself', () => {
     app.tick()
     expect(Object.values(store.get().plan).filter((i) => i.kind === 'study').map((i) => [i.day, i.title])).toEqual([['2026-12-12', 'study-overview'], ['2026-12-13', 'study-practice'], ['2026-12-14', 'study-review']])
     expect(store.get().dirty).toContain('/plan/2026-12.json')
+  })
+
+  it('brings a weekly planning routine that waits to be switched on', async () => {
+    app = new Ensemble(platform(), text)
+    await app.start()
+    expect(store.get().routines.week).toMatchObject({ builtin: 'week', enabled: false, schedule: { type: 'daily', time: '18:00', days: [0] }, prompt: builtinPrompt('week', '') })
+    app.runner.runRoutine('week')
+    expect(Object.values(store.get().jobs)).toMatchObject([{ kind: 'routine', routineId: 'week', prompt: builtinPrompt('week', '') }])
   })
 
   it('a test entered now gets its study blocks right away, without waiting for the next round', async () => {
@@ -874,7 +882,7 @@ describe('background check on the phone', () => {
       github: fake.token,
       device: store.get().deviceId,
       routines: { pro: 'sk-ant-oat01-routine' },
-      prompts: { brief: briefPrompt('Alex'), checkin: checkinPrompt() },
+      prompts: { brief: builtinPrompt('brief', 'Alex'), checkin: builtinPrompt('checkin', 'Alex'), week: builtinPrompt('week', 'Alex') },
       texts: { taskDone: 'Fertig: {title}', needsYou: 'needsYou', reply: 'reply' },
       seen: ['job-1'],
     })

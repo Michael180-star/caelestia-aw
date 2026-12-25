@@ -3,7 +3,7 @@ import { Runner, type RunnerText } from './runner'
 import { around, availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, loginRef, newAccount, onlyOn, pcOnline, renewals, routineSecret, sameLogin, usableHere } from './accounts'
 import { amendAccount, heartbeat, openJob, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
-import type { Account, Attachment, NotifyKind, Output } from './types'
+import type { Account, Attachment, Builtin, NotifyKind, Output } from './types'
 import { Files, fileUse } from './files'
 import { fingerprint, uid } from './ids'
 import { accepted, addCloudStart, applyUsageSnapshot, emptyUsage } from './limits'
@@ -12,7 +12,7 @@ import { clearPersisted, loadPersisted, persistChanges, snapshot } from './persi
 import { markDays, putPlan } from './plan/actions'
 import { closeDays } from './plan/streak'
 import { studyChanges, type Stage } from './plan/study'
-import { briefPrompt, checkinPrompt, probePrompt, systemPrompt } from './prompts'
+import { builtinPrompt, probePrompt, systemPrompt } from './prompts'
 import { previousRun } from './schedule'
 import { store, type State, type SyncProblem } from './store'
 import { dayKey, inQuietHours, utcDay } from './time'
@@ -42,7 +42,7 @@ const BACKGROUND_MS = 3_000
 const PLAN_MS = 300
 
 type LoginText = 'loginSoon' | 'loginSoonBody' | 'loginEnded' | 'loginEndedBody'
-export type AppText = (key: 'mainThread' | 'brief' | 'checkin' | 'noCloud' | 'subscription' | 'reply' | `study-${Stage}` | LoginText | RunnerText, vars?: Record<string, string>) => string
+export type AppText = (key: 'mainThread' | Builtin | 'noCloud' | 'subscription' | 'reply' | `study-${Stage}` | LoginText | RunnerText, vars?: Record<string, string>) => string
 
 export interface SetupResult {
   accounts: number
@@ -459,7 +459,7 @@ export class Ensemble {
       device: s.deviceId,
       routines: await this.routineTokens(),
       system: systemPrompt({ settings: s.settings, memory: renderForPrompt(s.memory), now: null, where: 'cloud' }),
-      prompts: { brief: briefPrompt(s.settings.name), checkin: checkinPrompt() },
+      prompts: { brief: builtinPrompt('brief', s.settings.name), checkin: builtinPrompt('checkin', s.settings.name), week: builtinPrompt('week', s.settings.name) },
       texts: { taskDone: this.text('taskDone', { title: '{title}' }), needsYou: this.text('needsYou'), reply: this.text('reply') },
       seen: Object.values(s.cloudSeen).flatMap((x) => x.results),
     }
@@ -783,7 +783,7 @@ export class Ensemble {
 
   private ensureBuiltins() {
     const s = store.get()
-    for (const r of builtinRoutines(Date.now(), { brief: this.text('brief'), checkin: this.text('checkin') })) if (!s.routines[r.id]) upsertRoutine(r)
+    for (const r of builtinRoutines(Date.now(), { brief: this.text('brief'), checkin: this.text('checkin'), week: this.text('week') })) if (!s.routines[r.id]) upsertRoutine(r)
   }
 
   private migrate() {
@@ -794,7 +794,7 @@ export class Ensemble {
       store.set((s) => ({ migrations: [...s.migrations, id] }))
     }
     run('repo-routines', () => {
-      const defaults = builtinRoutines(0, { brief: '', checkin: '' })
+      const defaults = builtinRoutines(0, { brief: '', checkin: '', week: '' })
       for (const r of Object.values(store.get().routines)) {
         const { deploymentId, deployed, ...rest } = r as typeof r & { deploymentId?: string; deployed?: unknown }
         const stale = deploymentId !== undefined || deployed !== undefined

@@ -3,64 +3,37 @@ import { shortId } from '../ids'
 import { store } from '../store'
 import { mergeStreak } from '../sync/merge'
 import { paths } from '../sync/docs'
-import { dayKey } from '../time'
 import type { DayResult, Feed, PlanItem, PlanSeries } from '../types'
-import { addDays } from './days'
+import { ended, moved, newItem, newSeries, patched, ticked, type PlanInput, type PlanPatch, type SeriesInput } from './edit'
 import { findIn } from './view'
-
-export type PlanInput = Pick<PlanItem, 'title'> & Partial<Pick<PlanItem, 'note' | 'day' | 'part' | 'time' | 'minutes' | 'kind' | 'fixed' | 'by'>>
-export type SeriesInput = Omit<PlanInput, 'day'> & Pick<PlanSeries, 'days'> & Partial<Pick<PlanSeries, 'from' | 'until'>>
-export type PlanPatch = Partial<Omit<PlanItem, 'id' | 'createdAt' | 'updatedAt'>>
 
 const now = () => Date.now()
 
 export const findPlan = (id: string): PlanItem | null => findIn(store.get(), id)
 
-function base(input: Omit<PlanInput, 'day'>) {
-  const t = now()
-  const { title, note, part = null, time = null, minutes = null, kind = 'todo', fixed = time !== null, by = 'me' } = input
-  return { title, ...(note ? { note } : {}), part, time, minutes, kind, fixed, by, createdAt: t, updatedAt: t }
-}
-
-function save(item: PlanItem): PlanItem {
-  commit((s) => ({ plan: { ...s.plan, [item.id]: item } }), [paths.plan(item.createdAt)])
-  return item
-}
-
-export function addPlan(input: PlanInput): PlanItem {
-  return save({ id: shortId('p'), day: input.day ?? null, doneAt: null, ...base(input) })
-}
-
 export function putPlan(items: PlanItem[]): void {
   if (items.length) commit((s) => ({ plan: { ...s.plan, ...Object.fromEntries(items.map((i) => [i.id, i])) } }), [...new Set(items.map((i) => paths.plan(i.createdAt)))])
 }
 
-const PLANNED = ['title', 'day', 'part', 'time', 'minutes'] as const
+export function putSeries(list: PlanSeries[]): void {
+  if (list.length) commit((s) => ({ series: { ...s.series, ...Object.fromEntries(list.map((x) => [x.id, x])) } }), [paths.series])
+}
 
-export function patchPlan(id: string, patch: PlanPatch): PlanItem | null {
+function save(item: PlanItem): PlanItem {
+  putPlan([item])
+  return item
+}
+
+function change(id: string, next: (item: PlanItem) => PlanItem): PlanItem | null {
   const item = findPlan(id)
-  if (!item) return null
-  const mine = item.by === 'auto' && PLANNED.some((k) => k in patch && patch[k] !== item[k])
-  return save({ ...item, ...(mine ? { by: 'me' } : {}), ...patch, updatedAt: now() })
+  return item && save(next(item))
 }
 
-export function movePlan(id: string, day: string | null, patch: PlanPatch = {}): PlanItem | null {
-  const item = findPlan(id)
-  if (!item) return null
-  const missed = item.day !== null && item.day !== day && item.doneAt === null && item.day < dayKey(now())
-  return patchPlan(id, { ...patch, day, ...(missed ? { slips: [...new Set([...(item.slips ?? []), item.day!])].sort() } : {}) })
-}
-
-export function tickPlan(id: string, done: boolean): PlanItem | null {
-  const item = findPlan(id)
-  if (!item) return null
-  const t = now()
-  return patchPlan(id, { day: item.day ?? dayKey(t), doneAt: done ? t : null, tickAt: t })
-}
-
-export function removePlan(id: string): void {
-  patchPlan(id, { deletedAt: now() })
-}
+export const addPlan = (input: PlanInput): PlanItem => save(newItem(input, now()))
+export const patchPlan = (id: string, patch: PlanPatch) => change(id, (i) => patched(i, patch, now()))
+export const movePlan = (id: string, day: string | null, patch: PlanPatch = {}) => change(id, (i) => moved(i, day, patch, now()))
+export const tickPlan = (id: string, done: boolean) => change(id, (i) => ticked(i, done, now()))
+export const removePlan = (id: string) => void patchPlan(id, { deletedAt: now() })
 
 export function restorePlan(item: PlanItem): PlanItem {
   const { series: _series, exam: _exam, examDay: _examDay, deletedAt: _deletedAt, ...rest } = item
@@ -68,23 +41,26 @@ export function restorePlan(item: PlanItem): PlanItem {
   return save({ ...rest, id: shortId('p'), createdAt: t, updatedAt: t })
 }
 
-function saveSeries(series: PlanSeries): PlanSeries {
-  commit((s) => ({ series: { ...s.series, [series.id]: series } }), [paths.series])
-  return series
-}
-
 export function addSeries(input: SeriesInput): PlanSeries {
-  const { days, from = dayKey(now()), until } = input
-  return saveSeries({ id: shortId('s'), ...base(input), days: [...new Set(days)].sort(), from, ...(until ? { until } : {}) })
+  const series = newSeries(input, now())
+  putSeries([series])
+  return series
 }
 
 export function patchSeries(id: string, patch: Partial<Omit<PlanSeries, 'id' | 'createdAt' | 'updatedAt'>>): PlanSeries | null {
   const series = store.get().series[id]
-  return series && !series.deletedAt ? saveSeries({ ...series, ...patch, updatedAt: now() }) : null
+  if (!series || series.deletedAt) return null
+  const next = { ...series, ...patch, updatedAt: now() }
+  putSeries([next])
+  return next
 }
 
 export function endSeries(id: string): void {
-  patchSeries(id, { until: addDays(dayKey(now()), -1) })
+  const s = store.get()
+  if (!s.series[id] || s.series[id].deletedAt) return
+  const { series, items } = ended(s, s.series[id], now())
+  putSeries([series])
+  putPlan(items)
 }
 
 export function setFeed(feed: Feed): void {

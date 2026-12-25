@@ -187,6 +187,8 @@ export type Schedule =
   | { type: 'interval'; everyHours: number; from: string; to: string; days: number[] }
   | { type: 'once'; at: number }
 
+export type Builtin = 'brief' | 'checkin' | 'week'
+
 export interface Routine {
   id: string
   title: string
@@ -194,7 +196,7 @@ export interface Routine {
   schedule: Schedule
   runOn: 'auto' | 'pc' | 'cloud'
   enabled: boolean
-  builtin?: 'brief' | 'checkin'
+  builtin?: Builtin
   threadId: string
   lastRunAt: number | null
   createdAt: number

@@ -1,3 +1,4 @@
+import cloudPlan from 'virtual:cloud-plan'
 import cloudGuide from '../cloud/assets/CLOUD.md?raw'
 import cloudScript from '../cloud/assets/cloud.mjs?raw'
 import { PROTOCOL_VERSION } from '../cloud/protocol'
@@ -41,6 +42,7 @@ export function cloudFiles(): Record<string, string> {
   return {
     [`${DIR}/CLOUD.md`]: cloudGuide,
     [`${DIR}/cloud.mjs`]: cloudScript,
+    [`${DIR}/plan.mjs`]: cloudPlan,
     [`${DIR}/tools.json`]: `${JSON.stringify(TOOL_SPECS, null, 2)}\n`,
     [VERSION]: `${STAMP}\n`,
   }

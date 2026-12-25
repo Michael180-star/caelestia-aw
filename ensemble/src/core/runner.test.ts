@@ -604,6 +604,18 @@ describe('runner', () => {
     expect(notes).toContain('brief')
   })
 
+  it('the weekly planning answers in the chat and reports as part of the plan', async () => {
+    const { runner, local, notes } = setup()
+    upsertRoutine({ id: 'week', title: 'Wochenplanung', prompt: 'alt', builtin: 'week', runOn: 'pc', enabled: true, threadId: 'main', lastRunAt: null, createdAt: clock, updatedAt: clock, schedule: { type: 'daily', time: '18:00', days: [0] } })
+    runner.runRoutine('week')
+    await flush()
+    expect(local.starts[0].prompt).toContain('kommende Woche')
+    local.emit({ type: 'done', text: 'Deine Woche steht.' })
+    await flush()
+    expect(Object.values(store.get().messages).at(-1)).toMatchObject({ role: 'assistant', text: 'Deine Woche steht.' })
+    expect(notes).toEqual(['plan'])
+  })
+
   it('android relays to an online PC and does not run the job itself', async () => {
     store.set({ deviceId: 'phone', devices: { pc: { id: 'pc', name: 'PC', kind: 'desktop', seenAt: clock - 10_000, freeSubscription: true } } })
     const { runner, local } = setup({ platform: 'android' })

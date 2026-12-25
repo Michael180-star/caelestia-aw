@@ -303,7 +303,7 @@ async function dispatch(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State, 
     const run: RunInfo = { run: fired.run, account: fired.account, device: c.device, firedAt: fired.at, keepAliveMin: v.settings?.cloudKeepAliveMin ?? 10, sessionId: fired.sessionId, sessionUrl: fired.sessionUrl }
     info ||= await ensure(gh, runInfoPath(fired.run), json(run))
     if (!info) return
-    const prompt = r.builtin === 'brief' ? c.prompts.brief : r.builtin === 'checkin' ? c.prompts.checkin : r.prompt
+    const prompt = r.builtin ? c.prompts[r.builtin] : r.prompt
     const job: CloudJob = { id: p.job, run: fired.run, kind: 'routine', title: r.title, prompt, system: c.system, threadId: r.threadId, routineId: r.id, origin: c.device, createdAt: fired.at }
     if (!(await ensure(gh, jobPath(fired.run, p.job), json(job)))) return
     st.inbox[p.job] = { run: fired.run, sha: '' }
@@ -397,7 +397,7 @@ function message(meta: JobMeta, result: RunResult, routine: Routine | undefined,
   if (meta.kind === 'routine') {
     const reply = parseReply(result.text)
     if (reply.quiet || (!reply.body && !reply.tasks.length)) return null
-    return { kind: routine?.builtin === 'brief' ? 'brief' : 'checkin', title: routine?.title ?? 'Ensemble', body: firstParagraph(reply.body) }
+    return { kind: routine?.builtin === 'week' ? 'plan' : (routine?.builtin ?? 'checkin'), title: routine?.title ?? 'Ensemble', body: firstParagraph(reply.body) }
   }
   if (result.status === 'ask') return { kind: 'needs-you', title: c.texts.needsYou, body: firstParagraph(result.text) }
   if (meta.kind === 'task') return { kind: 'done', title: c.texts.taskDone.replace('{title}', meta.title), body: firstParagraph(result.text) }

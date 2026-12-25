@@ -1,4 +1,4 @@
-import type { Connector, Device, PermissionLevel, RunEvent, ToolCall, ToolSpec, UsageSnapshot } from '../core/types'
+import type { Builtin, Connector, Device, PermissionLevel, RunEvent, ToolCall, ToolSpec, UsageSnapshot } from '../core/types'
 
 export interface LocalRunRequest {
   runId: string
@@ -112,7 +112,7 @@ export interface BackgroundConfig {
   device: string
   routines: Record<string, string>
   system: string
-  prompts: { brief: string; checkin: string }
+  prompts: Record<Builtin, string>
   texts: { taskDone: string; needsYou: string; reply: string }
   seen: string[]
 }

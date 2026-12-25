@@ -75,6 +75,34 @@ describe('settings tool', () => {
   })
 })
 
+describe('plan tools', () => {
+  const plan = (name: string, input: Record<string, unknown>) => handleTool({ name, input, threadId: 'main' }, deps)
+
+  it('shows the plan and changes it', async () => {
+    const reply = await plan('change_plan', { changes: '[{"do":"add","title":"Zahnarzt","day":"2099-01-05","time":"15:00"},{"do":"add","title":"Training","repeat":"1","time":"18:00"}]' })
+    const [item] = Object.values(store.get().plan)
+    const [series] = Object.values(store.get().series)
+    expect(item).toMatchObject({ title: 'Zahnarzt', day: '2099-01-05', time: '15:00', fixed: true, by: 'claude' })
+    expect(series).toMatchObject({ title: 'Training', days: [1], by: 'claude' })
+    expect(reply).toContain(`[${item.id}]`)
+    expect(await plan('list_plan', { from: '2099-01-05', days: 1 })).toContain(`[${item.id}] 15:00: Zahnarzt (fest)`)
+    expect(store.get().dirty).toEqual(expect.arrayContaining(['/series.json']))
+  })
+
+  it('says what went wrong', async () => {
+    expect(await plan('change_plan', {})).toMatch(/^Fehler: changes muss eine JSON-Liste sein/)
+    expect(await plan('change_plan', { changes: '[{"do":"done","id":"weg"}]' })).toBe('Nicht geändert:\n- [weg] gibt es nicht (mehr)')
+  })
+
+  it('switches study blocks and the evening reminder', async () => {
+    const s = defaultSettings('de')
+    expect(settingsPatch({ study_blocks: false, plan_reminder: '20:15' }, s).patch).toEqual({ planStudy: false, planRemindAt: '20:15' })
+    expect(settingsPatch({ plan_reminder: 'off' }, s).patch).toEqual({ notify: { ...s.notify, plan: false } })
+    expect(settingsPatch({ plan_reminder: '19:00' }, { ...s, notify: { ...s.notify, plan: false } }).patch).toEqual({ notify: { ...s.notify, plan: true } })
+    expect(settingsPatch({ plan_reminder: 'abends' }, s).errors).toEqual(['plan_reminder muss eine Uhrzeit HH:MM oder off sein'])
+  })
+})
+
 describe('forget tool', () => {
   it('forgets what matches, but wants precise text before deleting a lot', async () => {
     setMemoryDoc('/notizen.md', `# Notizen\n${Array.from({ length: 12 }, (_, n) => `- Termin ${n + 1} beim Zahnarzt`).join('\n')}\n- Lena hat am 3. März Geburtstag\n`)

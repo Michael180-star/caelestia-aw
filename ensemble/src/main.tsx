@@ -17,6 +17,7 @@ const TEXT = {
   mainThread: 'thread.main',
   brief: 'routine.brief',
   checkin: 'routine.checkin',
+  week: 'routine.week',
   noCloud: 'error.noCloud',
   subscription: 'accounts.defaultSubName',
   paused: 'note.paused',

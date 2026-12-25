@@ -2,6 +2,9 @@ import type { Attachment, OutputKind, Routine, Schedule, Settings, TaskStatus, T
 import { addOutput, appendMessage, createTask, patchSettings, patchTask, setMemoryDoc, upsertRoutine } from './actions'
 import { forget, remember, topicPath, TOPICS, type Topic } from './memory'
 import { ALL_DAYS, nextRun } from './schedule'
+import { putPlan, putSeries } from './plan/actions'
+import { changePlan } from './plan/change'
+import { planText } from './plan/text'
 import { store } from './store'
 import { sharedSetting } from './sync/docs'
 import { uid } from './ids'
@@ -62,6 +65,29 @@ export const TOOL_SPECS: ToolSpec[] = [
     },
   },
   {
+    name: 'list_plan',
+    description: 'Zeigt den Plan des Menschen: Schule, Tests, Termine und Einträge pro Tag, dazu alles ohne Tag, Liegengebliebenes, Wöchentliches und die Streak.',
+    input: {
+      days: { type: 'number', description: 'Wie viele Tage, 1 bis 28 (Standard 7)', optional: true },
+      from: { type: 'string', description: 'Erster Tag als JJJJ-MM-TT (Standard heute)', optional: true },
+    },
+  },
+  {
+    name: 'change_plan',
+    description: 'Ändert den Plan des Menschen, beliebig viele Änderungen in einem Aufruf. Schule lässt sich nicht ändern.',
+    input: {
+      changes: {
+        type: 'string',
+        description: [
+          'JSON-Liste. Jede Änderung hat "do": add (title), set (id und neue Werte), done, open oder remove (je id).',
+          'Werte: day JJJJ-MM-TT oder null für ohne Tag, part morning, afternoon oder evening, time HH:MM, minutes, note, kind todo oder test, repeat Wochentage wie "1,3" (0 = Sonntag) mit until als letztem Tag.',
+          'Neues mit time gilt als fester Termin, außer fixed ist false: für Zeiten, die du selbst gewählt hast. Festes verschiebt oder löscht nur "force": true.',
+          'Beispiel: [{"do":"add","title":"Gym","day":"2026-12-29","part":"evening"},{"do":"set","id":"p4k2","day":"2026-12-30"}]',
+        ].join(' '),
+      },
+    },
+  },
+  {
     name: 'remember',
     description: 'Speichert eine dauerhafte Erinnerung über den Menschen im gemeinsamen Gedächtnis aller Geräte und Konten.',
     input: {
@@ -97,6 +123,8 @@ export const TOOL_SPECS: ToolSpec[] = [
       name: { type: 'string', description: 'Wie der Mensch genannt werden will', optional: true },
       quiet_from: { type: 'string', description: 'Beginn der Ruhezeit HH:MM', optional: true },
       quiet_to: { type: 'string', description: 'Ende der Ruhezeit HH:MM', optional: true },
+      study_blocks: { type: 'boolean', description: 'Lernblöcke vor Tests von selbst in den Plan legen', optional: true },
+      plan_reminder: { type: 'string', description: 'Uhrzeit HH:MM der Abend-Erinnerung an Offenes im Plan, oder off', optional: true },
       add_rule: { type: 'string', description: 'Neue Regel, ein Satz. Entfernen kann Regeln nur der Mensch.', optional: true },
     },
   },
@@ -214,6 +242,13 @@ export function settingsPatch(i: Record<string, unknown>, s: Settings, sameDevic
     if (time) patch[field] = time
     else errors.push(`${key} muss eine Uhrzeit HH:MM sein`)
   }
+  if (typeof i.study_blocks === 'boolean') patch.planStudy = i.study_blocks
+  if (i.plan_reminder !== undefined) {
+    const time = hhmm(i.plan_reminder)
+    if (time) patch.planRemindAt = time
+    if (time || str(i.plan_reminder) === 'off') patch.notify = { ...s.notify, plan: !!time }
+    else errors.push('plan_reminder muss eine Uhrzeit HH:MM oder off sein')
+  }
   const rule = str(i.add_rule).replace(/\s+/g, ' ')
   if (rule && !s.rules.some((r) => r.toLowerCase() === rule.toLowerCase())) patch.rules = [...s.rules, rule]
   const differs = Object.keys(patch).filter((key) => JSON.stringify(patch[key]) !== JSON.stringify(s[key as keyof Settings]))
@@ -286,6 +321,14 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
         prompt: str(i.prompt) || routine.prompt,
       })
       return 'Routine aktualisiert.'
+    }
+    case 'list_plan':
+      return planText(s, Date.now(), i)
+    case 'change_plan': {
+      const { items, series, text } = changePlan(s, str(i.changes), Date.now())
+      putSeries(series)
+      putPlan(items)
+      return text
     }
     case 'remember': {
       const topic = (TOPICS as readonly string[]).includes(str(i.topic)) ? (str(i.topic) as Topic) : 'notizen'

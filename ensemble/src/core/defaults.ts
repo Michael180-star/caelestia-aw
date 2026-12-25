@@ -1,4 +1,5 @@
-import type { Routine, Settings, Thread } from './types'
+import { builtinPrompt } from './prompts'
+import type { Builtin, Routine, Settings, Thread } from './types'
 import { ALL_DAYS, WEEKDAYS } from './schedule'
 
 export const MAIN_THREAD = 'main'
@@ -72,10 +73,11 @@ export function mainThread(now: number, title: string): Thread {
   return { id: MAIN_THREAD, kind: 'main', title, createdAt: now, updatedAt: now, sessions: {} }
 }
 
-export function builtinRoutines(now: number, titles: { brief: string; checkin: string }): Routine[] {
+export function builtinRoutines(now: number, titles: Record<Builtin, string>): Routine[] {
   const base = { prompt: '', runOn: 'auto' as const, threadId: MAIN_THREAD, lastRunAt: null, createdAt: now, updatedAt: now }
   return [
     { ...base, id: 'brief', builtin: 'brief', enabled: true, title: titles.brief, schedule: { type: 'daily', time: '07:30', days: WEEKDAYS } },
     { ...base, id: 'checkin', builtin: 'checkin', enabled: false, title: titles.checkin, schedule: { type: 'interval', everyHours: 3, from: '10:00', to: '19:00', days: ALL_DAYS } },
+    { ...base, id: 'week', builtin: 'week', enabled: false, title: titles.week, prompt: builtinPrompt('week', ''), schedule: { type: 'daily', time: '18:00', days: [0] } },
   ]
 }

@@ -21,7 +21,7 @@ const HOUR = 60 * MIN
 const now = new Date('2026-12-21T07:05:00').getTime()
 const due = new Date('2026-12-21T07:00:00').getTime()
 const DEVICE = 'dev_phone'
-const SETTINGS = { onboarded: true, pauseAll: false, quietFrom: '22:00', quietTo: '06:30', workWhere: 'auto', distribution: 'subscriptions-first', cloudKeepAliveMin: 10, notify: { 'needs-you': true, done: true, brief: true, checkin: false, limit: true } }
+const SETTINGS = { onboarded: true, pauseAll: false, quietFrom: '22:00', quietTo: '06:30', workWhere: 'auto', distribution: 'subscriptions-first', cloudKeepAliveMin: 10, notify: { 'needs-you': true, plan: true, done: true, brief: true, checkin: false, limit: true } }
 const noHost: SyncHost = { synced: () => ({}), dirty: () => [], build: () => null, apply: () => undefined, removed: () => undefined, markSynced: () => undefined }
 
 let source = ''
@@ -61,7 +61,7 @@ function config(gh: FakeGitHub, over: Partial<BackgroundConfig> = {}): Backgroun
     device: DEVICE,
     routines: { pro: 'tok-pro', max: 'tok-max' },
     system: 'SYSTEM',
-    prompts: { brief: 'BRIEF', checkin: 'CHECKIN' },
+    prompts: { brief: 'BRIEF', checkin: 'CHECKIN', week: 'WEEK' },
     texts: { taskDone: 'Fertig: {title}', needsYou: 'Braucht dich', reply: 'Claude hat geantwortet' },
     seen: [],
     ...over,
@@ -261,6 +261,18 @@ describe('background runner', () => {
       [notificationId('cloud-job-chat'), 'Claude hat geantwortet', 'Hier ist die Antwort.'],
       [notificationId('cloud-job-task'), 'Fertig: Steuer', 'Erledigt.'],
     ])
+  })
+
+  it('the weekly planning runs here too and reports as part of the plan', async () => {
+    const week = routine({ id: 'week', title: 'Wochenplanung', builtin: 'week', prompt: 'alt' })
+    const gh = repo({ routines: [week] })
+    inbox(gh, 'r1', 'job-w', { title: 'Wochenplanung', routineId: 'week' })
+    finish(gh, 'r1', 'job-w', { text: 'Deine Woche steht.' })
+    const p = phone(gh)
+    await p.dispatch('configure', config(gh))
+    await p.check()
+    expect(JSON.parse(gh.files()[`cloud/inbox/${runOf(p.fired[0].text)}/${jobId('week', due)}.json`])).toMatchObject({ prompt: 'WEEK' })
+    expect(p.shown).toMatchObject([{ title: 'Wochenplanung', body: 'Deine Woche steht.' }])
   })
 
   it('stays silent in quiet hours and for kinds switched off', async () => {

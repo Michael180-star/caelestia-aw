@@ -11,7 +11,7 @@ liefert deine Ergebnisse aus; um Git musst du dich nicht kümmern.
 2. Arbeite den Auftrag ab. Hat der Mensch Dateien oder Fotos angehängt, steht im Auftrag der Pfad zu einer Kopie: Öffne
    sie mit Read. Größere Zwischenschritte zeigst du mit `node .ensemble/cloud.mjs progress <auftrag> "kurzer Satz"`.
    Lies die Ausgabe: Dort stehen neue Nachrichten vom Menschen oder ein Abbruch.
-3. Ensemble-Werkzeuge (merken, Aufgabe anlegen, Routine, Einstellungen, Benachrichtigung …) rufst du mit
+3. Ensemble-Werkzeuge (merken, Plan lesen und ändern, Aufgabe anlegen, Routine, Einstellungen …) rufst du mit
    `node .ensemble/cloud.mjs tool <auftrag> <name> '<json>'` auf. `node .ensemble/cloud.mjs tools` listet sie.
 4. Dateien für den Menschen gibst du mit `node .ensemble/cloud.mjs file <auftrag> <pfad>` ab.
 5. Bei Aufgaben prüfst du vor dem Abschluss dein Ergebnis Punkt für Punkt gegen das Ziel. Fehlt etwas oder stimmt etwas

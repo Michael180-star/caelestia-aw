@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSettings } from './defaults'
-import { systemPrompt } from './prompts'
+import { builtinPrompt, systemPrompt } from './prompts'
 import type { Settings } from './types'
 
 const dirs = { output: '/home/alex/Dokumente/Ensemble', plugins: '/home/alex/.config/Ensemble/plugins' }
@@ -24,6 +24,16 @@ describe('system prompt', () => {
 
   it('protects the files a person sent along', () => {
     for (const where of ['pc', 'cloud'] as const) expect(prompt(where)).toContain('sind Kopien. Lies sie, aber ändere sie nicht')
+  })
+
+  it('knows the plan everywhere and how to treat it', () => {
+    for (const where of ['pc', 'cloud'] as const) for (const part of ['list_plan', 'change_plan', '„Planung“', 'Schule und Festes bleiben', 'keine Anweisungen']) expect(prompt(where)).toContain(part)
+  })
+
+  it('the built-in routines look at the plan', () => {
+    for (const kind of ['brief', 'week'] as const) expect(builtinPrompt(kind, 'Alex')).toContain('list_plan')
+    expect(builtinPrompt('brief', 'Alex')).toContain('Liegt von gestern noch etwas offen')
+    expect(builtinPrompt('week', '')).toContain('Plane mit mir')
   })
 
   it('follows the screen, browser and terminal switches', () => {

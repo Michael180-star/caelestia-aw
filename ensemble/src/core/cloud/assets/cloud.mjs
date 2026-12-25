@@ -271,6 +271,15 @@ function listRoutines(state) {
   return JSON.stringify(routines.filter((r) => !r.deletedAt).map((r) => ({ id: r.id, title: r.title, enabled: r.enabled, schedule: r.schedule, prompt: r.prompt })))
 }
 
+async function askPlan(state, name, input) {
+  const paths = ['state/series.json', 'state/streak.json', ...['state/plan', 'state/feeds'].flatMap((dir) => list(state, dir).map((n) => `${dir}/${n}`))]
+  const texts = readMany(state, paths)
+  const { timezone } = JSON.parse(show(state, 'state/settings.json') ?? '{}')
+  if (timezone) process.env.TZ = timezone
+  const plan = await import('./plan.mjs')
+  return plan[name](Object.fromEntries(paths.map((path, n) => [path, texts[n]])), input)
+}
+
 function addFile(state, id, path, name) {
   const abs = resolve(path || '')
   if (!path || !existsSync(abs) || !statSync(abs).isFile()) die(`Datei ${path} nicht gefunden.`)
@@ -341,7 +350,7 @@ const commands = {
       process.stdout.write(`${spec.name}: ${spec.description}\n${params.map((p) => `  ${p}`).join('\n')}\n`)
     }
   },
-  tool(id, name, raw = '{}') {
+  async tool(id, name, raw = '{}') {
     const state = load()
     requireJob(state, id)
     fetchBase(state)
@@ -359,6 +368,11 @@ const commands = {
     if (name === 'list_routines') return void process.stdout.write(`${listRoutines(state)}\n`)
     if (name === 'add_output') return void process.stdout.write(`Datei ${addFile(state, id, input.path, input.name)} abgegeben.\n`)
     if (name === 'ask_user') return settle(state, id, 'ask', input.question, 'Frage gestellt. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000).\n')
+    if (name === 'list_plan' || name === 'change_plan') {
+      const { text, queue } = await askPlan(state, name, input)
+      process.stdout.write(`${text}\n`)
+      if (!queue) return
+    }
     const n = bump(state, `t:${id}`)
     setFile(state, `out/${id}/tools/${n}.json`, json({ n, at: Date.now(), name, input }))
     push(state)

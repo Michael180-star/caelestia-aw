@@ -24,7 +24,7 @@ import { store } from './store'
 import { uid } from './ids'
 import { filesIn, withFiles } from './attachments'
 import { currentModel } from './defaults'
-import { briefPrompt, checkinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
+import { builtinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
 import { firstParagraph, parseReply } from './brief'
 import { handleTool } from './tools'
 
@@ -242,8 +242,7 @@ export class Runner {
     const routine = store.get().routines[routineId]
     if (!routine) return
     patchRoutine(routineId, { lastRunAt: this.now() })
-    const name = store.get().settings.name
-    const prompt = routine.builtin === 'brief' ? briefPrompt(name) : routine.builtin === 'checkin' ? checkinPrompt() : routine.prompt
+    const prompt = routine.builtin ? builtinPrompt(routine.builtin, store.get().settings.name) : routine.prompt
     this.enqueue({ kind: 'routine', threadId: routine.threadId, routineId, prompt, pin: routine.runOn === 'auto' ? undefined : routine.runOn })
   }
 
@@ -902,9 +901,9 @@ export class Runner {
     if (reply.quiet || (!reply.body && !reply.tasks.length && !created.length)) return
     const routine = run.routineId ? store.get().routines[run.routineId] : undefined
     const refs = [...created, ...this.createBriefTasks(reply.tasks, run.threadId, run.seed, routine?.id)]
-    const kind = routine?.builtin === 'brief' ? 'brief' : routine?.builtin === 'checkin' ? 'checkin' : undefined
+    const kind = routine?.builtin === 'week' ? undefined : routine?.builtin
     appendMessage({ id: `msg-${run.seed}`, threadId: run.threadId, role: 'assistant', text: reply.body, taskRefs: refs, kind, jobId: run.jobId })
-    this.deps.notify(kind ?? 'checkin', routine?.title ?? 'Ensemble', firstParagraph(reply.body), run.seed)
+    this.deps.notify(kind ?? (routine?.builtin ? 'plan' : 'checkin'), routine?.title ?? 'Ensemble', firstParagraph(reply.body), run.seed)
   }
 
   private pauseForBudget(jobId: string): void {

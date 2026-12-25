@@ -33,6 +33,13 @@ describe('memory', () => {
     expect(text.length).toBeLessThanOrEqual(600)
   })
 
+  it('keeps preferences for planning in a topic of their own', () => {
+    const docs = doc('/planung.md', remember({}, 'Gym lieber abends', 'planung', at)!)
+    expect(docs['/planung.md'].content).toBe('# Planung\n- Gym lieber abends (2026-12-11)\n')
+    expect(renderForPrompt({ ...docs, ...doc('/notizen.md', '# Notizen\n- x') })).toBe('# Planung\n- Gym lieber abends (2026-12-11)\n\n# Notizen\n- x')
+    expect(importSections({}, '## Planung\n- Sonntag frei')['/planung.md']).toBe('# Planung\n- Sonntag frei\n')
+  })
+
   it('imports sections into the matching docs', () => {
     const out = importSections({}, '## Über mich\nWohnt in Wien\n## Vorlieben\n- Dunkles Design\n## Sonstiges\n* Hat einen Hund')
     expect(out['/profil.md']).toBe('# Profil\n- Wohnt in Wien\n')
