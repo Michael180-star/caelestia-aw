@@ -5,6 +5,10 @@ export function uid(prefix = ''): string {
   return `${prefix}${time}${rand}`
 }
 
+export function shortId(prefix: string): string {
+  return prefix + Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => (n % 36).toString(36)).join('')
+}
+
 export async function fingerprint(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return Array.from(new Uint8Array(digest).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('')

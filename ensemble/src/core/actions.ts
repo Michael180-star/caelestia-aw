@@ -4,7 +4,7 @@ import { paths } from './sync/docs'
 import { uid } from './ids'
 import { MAIN_THREAD } from './defaults'
 
-function commit(update: (s: State) => Partial<State>, dirty: string[] = []): void {
+export function commit(update: (s: State) => Partial<State>, dirty: string[] = []): void {
   store.set((s) => {
     const patch = update(s)
     if (!dirty.length) return patch

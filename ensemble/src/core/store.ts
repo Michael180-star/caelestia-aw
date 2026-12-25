@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Account, AccountUsage, Connector, Device, Job, MemoryDoc, Message, Output, Routine, Settings, Task, Thread } from './types'
+import type { Account, AccountUsage, Connector, DayResult, Device, Feed, Job, MemoryDoc, Message, Output, PlanItem, PlanSeries, Routine, Settings, Task, Thread } from './types'
 import type { ClaudeLogin, LocalStatus } from '../platform/types'
 import { defaultSettings } from './defaults'
 
@@ -12,6 +12,10 @@ export interface PersistedState {
   tasks: Record<string, Task>
   routines: Record<string, Routine>
   outputs: Record<string, Output>
+  plan: Record<string, PlanItem>
+  series: Record<string, PlanSeries>
+  feeds: Record<string, Feed>
+  streak: Record<string, DayResult>
   memory: Record<string, MemoryDoc>
   connectors: Connector[]
   jobs: Record<string, Job>
@@ -70,6 +74,10 @@ export const PERSISTED_KEYS: (keyof PersistedState)[] = [
   'tasks',
   'routines',
   'outputs',
+  'plan',
+  'series',
+  'feeds',
+  'streak',
   'memory',
   'connectors',
   'jobs',
@@ -93,6 +101,10 @@ export function initialState(): State {
     tasks: {},
     routines: {},
     outputs: {},
+    plan: {},
+    series: {},
+    feeds: {},
+    streak: {},
     memory: {},
     connectors: [],
     jobs: {},

@@ -21,7 +21,7 @@ const HOUR = 3_600_000
 const now = new Date('2026-12-11T10:00:00').getTime()
 const NAMES: Record<string, string> = { mainThread: 'Ensemble', brief: 'Morgen-Brief', checkin: 'Check-in' }
 const text: AppText = (key) => NAMES[key] ?? key
-const settings = { ...defaultSettings('de'), onboarded: true, notify: { 'needs-you': false, done: false, brief: false, checkin: false, limit: false } }
+const settings = { ...defaultSettings('de'), onboarded: true, notify: { 'needs-you': false, plan: false, done: false, brief: false, checkin: false, limit: false } }
 
 interface Harness {
   fake?: FakeGitHub

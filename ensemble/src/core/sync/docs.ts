@@ -1,8 +1,8 @@
 import type { State } from '../store'
-import type { Account, AccountUsage, Device, Job, Message, Output, Routine, Settings, Task, Thread } from '../types'
+import type { Account, AccountUsage, DayResult, Device, Feed, Job, Message, Output, PlanItem, PlanSeries, Routine, Settings, Task, Thread } from '../types'
 import { shared } from '../limits'
-import { dayKey } from '../time'
-import { mergeById, mergeLines, mergeMessage, mergeRecords, mergeTask, mergeUsage, newer, theirs } from './merge'
+import { dayKey, utcDay } from '../time'
+import { mergeById, mergeLines, mergeMessage, mergePlan, mergeRecords, mergeStreak, mergeTask, mergeUsage, newer, theirs } from './merge'
 
 export const MEMORY_PREFIX = 'memory:'
 
@@ -12,6 +12,10 @@ export const paths = {
   outputs: '/outputs.json',
   accounts: '/accounts.json',
   settings: '/settings.json',
+  series: '/series.json',
+  streak: '/streak.json',
+  plan: (at: number) => `/plan/${utcDay(at).slice(0, 7)}.json`,
+  feed: (id: string) => `/feeds/${id}.json`,
   messages: (threadId: string, at: number) => `/messages/${threadId}/${dayKey(at)}.json`,
   task: (id: string) => `/tasks/${id}.json`,
   device: (id: string) => `/devices/${id}.json`,
@@ -44,6 +48,8 @@ const SHARED_SETTINGS = [
   'taskBudgetUsd',
   'routineBudgetUsd',
   'notify',
+  'planStudy',
+  'planRemindAt',
   'timezone',
   'onboarded',
   'updatedAt',
@@ -68,7 +74,14 @@ export function buildDoc(path: string, s: State): string | null {
   if (path === paths.outputs) return json(values(s.outputs))
   if (path === paths.accounts) return json({ accounts: s.accounts, usage: Object.fromEntries(Object.entries(s.usage).map(([id, u]) => [id, shared(u)])) } satisfies AccountsDoc)
   if (path === paths.settings) return json(Object.fromEntries(SHARED_SETTINGS.map((k) => [k, s.settings[k]])))
+  if (path === paths.series) return json(values(s.series))
+  if (path === paths.streak) return json(s.streak)
   const parts = path.split('/')
+  if (parts[1] === 'plan') return json(values(s.plan).filter((i) => paths.plan(i.createdAt) === path))
+  if (parts[1] === 'feeds') {
+    const feed = s.feeds[parts[2].replace('.json', '')]
+    return feed ? json(feed) : null
+  }
   if (parts[1] === 'messages') {
     const [threadId, day] = [parts[2], parts[3].replace('.json', '')]
     return json(values(s.messages).filter((m) => m.threadId === threadId && dayKey(m.createdAt) === day))
@@ -109,9 +122,17 @@ export function applyDoc(path: string, content: string, s: State): Partial<State
   }
   if (path === paths.settings) {
     const remote = data as SharedSettings
-    return (remote.onboarded && (joining || !s.settings.onboarded)) || remote.updatedAt > s.settings.updatedAt ? { settings: { ...s.settings, ...remote } } : {}
+    const wins = (remote.onboarded && (joining || !s.settings.onboarded)) || remote.updatedAt > s.settings.updatedAt
+    return wins ? { settings: { ...s.settings, ...remote, notify: { ...s.settings.notify, ...remote.notify } } } : {}
   }
+  if (path === paths.series) return { series: mergeById(s.series, data as PlanSeries[]) }
+  if (path === paths.streak) return { streak: mergeStreak(s.streak, data as Record<string, DayResult>) }
   const kind = path.split('/')[1]
+  if (kind === 'plan') return { plan: mergeById(s.plan, data as PlanItem[], mergePlan) }
+  if (kind === 'feeds') {
+    const feed = data as Feed
+    return (s.feeds[feed.id]?.fetchedAt ?? 0) > feed.fetchedAt ? {} : { feeds: { ...s.feeds, [feed.id]: feed } }
+  }
   if (kind === 'messages') return { messages: mergeById(s.messages, data as Message[], mergeMessage) }
   if (kind === 'tasks') return { tasks: mergeById(s.tasks, [data as Task], mergeTask) }
   if (kind === 'devices') {
@@ -129,6 +150,10 @@ export function allDocKeys(s: State): string[] {
   const keys = new Set<string>([paths.threads, paths.routines, paths.outputs, paths.accounts, paths.settings])
   for (const m of values(s.messages)) keys.add(paths.messages(m.threadId, m.createdAt))
   for (const id of Object.keys(s.tasks)) keys.add(paths.task(id))
+  for (const i of values(s.plan)) keys.add(paths.plan(i.createdAt))
+  for (const id of Object.keys(s.feeds)) keys.add(paths.feed(id))
+  if (Object.keys(s.series).length) keys.add(paths.series)
+  if (Object.keys(s.streak).length) keys.add(paths.streak)
   for (const j of values(s.jobs)) if (j.target === 'pc') keys.add(paths.relay(j.id))
   for (const path of Object.keys(s.memory)) keys.add(paths.memory(path))
   if (s.devices[s.deviceId]) keys.add(paths.device(s.deviceId))

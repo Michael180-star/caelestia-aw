@@ -1,4 +1,4 @@
-import type { AccountUsage, LimitWindow, Message, Spend, Task, TaskStatus } from '../types'
+import type { AccountUsage, DayResult, LimitWindow, Message, PlanItem, Spend, Task, TaskStatus } from '../types'
 import { shared } from '../limits'
 
 interface Versioned {
@@ -39,6 +39,20 @@ export function theirs<T extends Versioned>(local: T, remote: T): T {
 
 export function mergeMessage(a: Message, b: Message): Message {
   return !a.pending === !b.pending ? newer(a, b) : keepDeleted(a.pending ? b : a, a, b)
+}
+
+export function mergePlan(a: PlanItem, b: PlanItem): PlanItem {
+  const win = newer(a, b)
+  const tick = (a.tickAt ?? 0) === (b.tickAt ?? 0) ? win : (a.tickAt ?? 0) > (b.tickAt ?? 0) ? a : b
+  const slips = [...new Set([...(a.slips ?? []), ...(b.slips ?? [])])].sort()
+  if (tick.doneAt === win.doneAt && tick.tickAt === win.tickAt && slips.length === (win.slips?.length ?? 0)) return win
+  return { ...win, doneAt: tick.doneAt, tickAt: tick.tickAt, slips: slips.length ? slips : undefined }
+}
+
+export function mergeStreak(a: Record<string, DayResult>, b: Record<string, DayResult>): Record<string, DayResult> {
+  const out = { ...a }
+  for (const [day, result] of Object.entries(b)) if (out[day] !== 'kept') out[day] = result
+  return out
 }
 
 export function mergeRecords<T extends Versioned>(local: T[], remote: T[]): T[] {
