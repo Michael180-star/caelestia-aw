@@ -1171,6 +1171,8 @@ describe('cloud work', () => {
       const job = { id: 'j-pc', run: 'gpt-9', kind: 'chat' as const, title: '', prompt: 'x', system: '', threadId: 'main', origin: 'pc', createdAt: clock }
       runner.cloudResult(job, { status: 'done', text: 'Hallo', at: clock }, { run: 'gpt-9', account: 'gpt', device: 'pc', firedAt: clock, keepAliveMin: 0, pr: 1 })
       expect(store.get().messages[cloudBubbleId('j-pc')]).toMatchObject({ text: 'Hallo', accountId: 'gpt' })
+      runner.cloudResult({ ...job, id: 'j-r', kind: 'routine' }, { status: 'done', text: 'Guten Morgen', at: clock }, { run: 'gpt-9', account: 'gpt', device: 'pc', firedAt: clock, keepAliveMin: 0, pr: 1 })
+      expect(store.get().messages['msg-cloud-j-r']).toMatchObject({ text: 'Guten Morgen', accountId: 'gpt' })
     })
 
     it('shows that it has begun', async () => {
@@ -1211,9 +1213,30 @@ describe('cloud work', () => {
         await flush()
       }
       expect(store.get().tasks[task.id]).toMatchObject({ status: 'failed', summary: 'gptLost https://github.com/gpt-2' })
+      expect(Object.values(store.get().messages).filter((m) => m.kind === 'error').map((m) => [m.text, m.taskRefs])).toEqual([
+        ['gptSilent https://github.com/gpt-1', undefined],
+        ['gptLost https://github.com/gpt-2', [task.id]],
+      ])
       appendMessage({ id: cloudBubbleId('j-chat'), threadId: 'main', role: 'assistant', text: '', pending: true, jobId: 'j-chat' })
       runner.cloudTakeOver({ id: 'j-chat', run: 'gpt-3', kind: 'chat', title: '', prompt: '', system: '', threadId: 'main', origin: 'pc', createdAt: clock }, 'https://github.com/gpt-3')
       expect(Object.values(store.get().messages).filter((m) => m.kind === 'error').map((m) => m.text)).toContain('gptLostChat https://github.com/gpt-3')
+    })
+
+    it('says so when a change it asked for could not be made', async () => {
+      const { runner } = limited({ text: (key, vars) => [key, vars?.what].filter(Boolean).join(': ') })
+      const job = { id: 'j1', run: 'gpt-1', kind: 'chat' as const, title: '', prompt: 'x', system: '', threadId: 'main', origin: 'pc', createdAt: clock }
+      const tool = (n: number, name: string, input: Record<string, unknown>) => runner.cloudTool(job, { n, at: clock, name, input })
+      await tool(1, 'remember', { fact: 'Trinkt gern Tee', topic: 'vorlieben' })
+      await tool(2, 'unreadable', {})
+      await tool(3, 'create_routine', { title: 'Lernen', prompt: 'x', schedule: 'daily' })
+      await tool(4, 'change_plan', { changes: '[{"do":"add","title":"Gym","day":"2026-12-12"},{"do":"done","id":"weg"}]' })
+      await tool(5, 'fly_away', {})
+      const errors = Object.values(store.get().messages).filter((m) => m.kind === 'error')
+      expect(errors.map((m) => m.text)).toEqual(['gptUnread', 'gptRefused: Zeitplan unvollständig', 'gptRefused: [weg] gibt es nicht (mehr)', 'gptRefused: Unbekanntes Werkzeug fly_away'])
+      expect(errors.every((m) => m.threadId === 'main' && !m.taskRefs)).toBe(true)
+      expect(Object.values(store.get().plan).map((i) => i.title)).toEqual(['Gym'])
+      await runner.cloudTool({ ...job, run: 'r1' }, { n: 6, at: clock, name: 'fly_away', input: {} })
+      expect(Object.values(store.get().messages).filter((m) => m.kind === 'error')).toHaveLength(4)
     })
 
     it('a passed test makes the account ready, a failed one does not', () => {

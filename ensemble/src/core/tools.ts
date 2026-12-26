@@ -121,6 +121,11 @@ export function settingsPatch(i: Record<string, unknown>, s: Settings, sameDevic
   return { patch: Object.fromEntries(changed.map((key) => [key, patch[key]])) as Partial<Settings>, changed, errors }
 }
 
+export function refusals(outcome: string): string[] {
+  const lines = /^(?:Fehler|Unbekanntes Werkzeug)/.test(outcome) ? [outcome.replace(/^Fehler: /, '')] : (outcome.split('Nicht geändert:\n')[1]?.split('\n').map((line) => line.replace(/^- /, '')) ?? [])
+  return lines.map((line) => line.split(/\.(?:\s|$)/)[0])
+}
+
 export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string> {
   const i = call.input
   const s = store.get()
