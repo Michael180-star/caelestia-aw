@@ -5,6 +5,7 @@ import { useT } from '../../i18n'
 import { useApp } from '../context'
 import { clockTime } from '../format'
 import { ui } from '../state'
+import { splitLinks } from './links'
 
 export function LimitNotice({ message }: { message: Message }) {
   const t = useT()
@@ -52,7 +53,17 @@ export function ErrorNotice({ message }: { message: Message }) {
       <AlertCircle size={16} />
       <span>
         {t('error.title')}
-        <small>{message.text}</small>
+        <small>
+          {splitLinks(message.text).map(({ text, url }, i) =>
+            url ? (
+              <button key={i} className="notice__link" onClick={() => void app.platform.openExternal(url)}>
+                {text}
+              </button>
+            ) : (
+              text
+            ),
+          )}
+        </small>
       </span>
       {taskId && (
         <button className="notice__action" onClick={() => app.runner.startTask(taskId)}>

@@ -378,6 +378,13 @@ button.cloud-line:hover {
   font-size: 14px;
 }
 
+.guide-step__result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scroll-margin: 12px;
+}
+
 .guide-step__actions {
   display: flex;
   flex-wrap: wrap;

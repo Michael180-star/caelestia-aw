@@ -59,7 +59,8 @@ describe('order for ChatGPT', () => {
     const { title } = order('gpt-1', { ...job, title: `Erste Zeile\nzweite ${'lang '.repeat(60)}` })
     expect(title).toMatch(/^Ensemble: Erste Zeile zweite lang/)
     expect(title.length).toBeLessThanOrEqual(120)
-    expect(order('gpt-1', { ...job, title: '  ' }).title).toBe('Ensemble: Auftrag')
+    expect(order('gpt-1', { ...job, title: '  ' }).title).toBe('Ensemble: Nachricht aus dem Chat')
+    expect(order('gpt-1', { ...job, kind: 'task', title: '' }).title).toBe('Ensemble: Auftrag')
   })
 })
 

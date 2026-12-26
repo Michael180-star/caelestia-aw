@@ -43,6 +43,12 @@
   flex-shrink: 0;
 }
 
+.notice__link {
+  color: var(--link);
+  font-size: inherit;
+  text-align: left;
+}
+
 .notice__action {
   color: var(--link);
   font-weight: 600;

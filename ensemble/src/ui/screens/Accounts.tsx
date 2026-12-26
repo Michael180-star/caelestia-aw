@@ -155,7 +155,7 @@ function CloudLine({ kind, onSetup }: { kind: 'subscription' | 'chatgpt'; onSetu
   )
 }
 
-function statusText(t: Translate, av: Availability, ended: boolean, device: string | undefined, gpt: AccountUsage | undefined, now: number, lang: 'de' | 'en'): string {
+function statusText(t: Translate, av: Availability, cloud: boolean, ended: boolean, device: string | undefined, gpt: AccountUsage | undefined, now: number, lang: 'de' | 'en'): string {
   const when = av.until ? stamp(av.until, now, lang, { yesterday: t('time.yesterday') }) : ''
   switch (av.reason) {
     case null:
@@ -165,7 +165,7 @@ function statusText(t: Translate, av: Availability, ended: boolean, device: stri
     case 'no-secret':
       return t('accounts.noKey')
     case 'login':
-      return device ? t('login.onlyOn', { device }) : t(ended ? 'login.ended' : 'login.notHere')
+      return device ? t('login.onlyOn', { device }) : t(ended ? 'login.ended' : cloud ? 'accounts.cloudOnly' : 'login.notHere')
     case 'account':
       return t('login.retry', { when })
     case 'engine':
@@ -198,19 +198,21 @@ function AccountCard({ account, onOpen, onUp }: { account: Account; onOpen: () =
   const device = useEnsemble((s) => onlyOn(account, s, now)?.name)
   const cloud = useEnsemble((s) => cloudReady(account, s.secrets) && !s.usage[account.id]?.cloudError)
   const av = availability(account, usage, engine, now, usable)
+  const held = engine === 'local' && usage?.cloudBlockedUntil && usage.cloudBlockedUntil > now ? usage.cloudBlockedUntil : null
+  const ready = cloud && !held
   return (
-    <div className={`account${av.ok ? '' : ' account--blocked'}`}>
+    <div className={`account${av.ok || (ready && av.reason === 'login') ? '' : ' account--blocked'}`}>
       <button className="account__main" onClick={onOpen}>
         <span className="account__head">
           <span className="account__name">{account.name}</span>
           {cloud && (
             <span className="badge badge--cloud">
-              <Cloud size={12} /> {t('output.cloud')}
+              <Cloud size={12} /> {held ? t('accounts.cloudPaused', { when: stamp(held, now, lang, { yesterday: t('time.yesterday') }) }) : t('output.cloud')}
             </span>
           )}
         </span>
         {account.email && <span className="account__email">{account.email}</span>}
-        <span className={`account__status${av.ok ? ' is-ok' : ''}`}>{statusText(t, av, ended, device, account.kind === 'chatgpt' ? usage : undefined, now, lang)}</span>
+        <span className={`account__status${av.ok ? ' is-ok' : ''}`}>{statusText(t, av, ready, ended, device, account.kind === 'chatgpt' ? usage : undefined, now, lang)}</span>
         {account.kind === 'api' ? <ApiMeters account={account} usage={usage} /> : <SubscriptionMeters account={account} usage={usage} now={now} />}
         {account.kind !== 'api' && usage?.checkedAt && <span className="account__asof">{t('accounts.asOf', { when: relative(usage.checkedAt, now, lang) })}</span>}
       </button>

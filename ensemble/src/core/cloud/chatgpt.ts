@@ -114,7 +114,7 @@ const FILES = [
 function write(o: { rules: string; parts: string[]; title: string; prompt: string; path: string; branch: string }): Order {
   const full = [o.rules, ...o.parts, `## Dein Auftrag\n\n${o.prompt}`].filter(Boolean).join('\n\n')
   const fits = full.length <= BODY_MAX
-  const title = `${TITLE} ${o.title.replace(/\s+/g, ' ').trim() || 'Auftrag'}`
+  const title = `${TITLE} ${o.title.replace(/\s+/g, ' ').trim()}`
   return {
     title: title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX - 1).trimEnd()}…` : title,
     body: fits ? full : `${o.rules}\n\n## Dein Auftrag\n\nEr ist zu lang für diese Beschreibung und steht in der Datei \`${o.path}\` auf dem Zweig \`${o.branch}\`. Lies sie ganz, bevor du anfängst.`,
@@ -125,7 +125,7 @@ function write(o: { rules: string; parts: string[]; title: string; prompt: strin
 
 export function order(run: string, job: Pick<CloudJob, 'id' | 'kind' | 'title' | 'prompt' | 'system'>, state = ''): Order {
   const parts = job.kind === 'probe' ? [] : [CHANGES, FILES, job.system && `## Wer du bist und für wen du arbeitest\n\n${job.system}`, state && `## Stand in Ensemble, als dieser Auftrag abging\n\n${state}`]
-  return write({ rules: rules(job.id, job.kind === 'task', HUMAN), parts, title: job.title, prompt: job.prompt, path: `auftraege/${run}.md`, branch: gptBranch(run) })
+  return write({ rules: rules(job.id, job.kind === 'task', HUMAN), parts, title: job.title.trim() || (job.kind === 'chat' ? 'Nachricht aus dem Chat' : 'Auftrag'), prompt: job.prompt, path: `auftraege/${run}.md`, branch: gptBranch(run) })
 }
 
 export function helperOrder(o: { id: string; title: string; prompt: string; language: Settings['language'] }): Order {

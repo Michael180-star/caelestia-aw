@@ -711,6 +711,8 @@ export const en: Record<Key, string> = {
   'accounts.monthlyBudget': 'Monthly budget reached',
   'accounts.noCloud': 'Cloud not set up',
   'accounts.noRights': 'The GitHub token lacks a permission',
+  'accounts.cloudOnly': 'Ready in the cloud, not signed in here yet',
+  'accounts.cloudPaused': 'Cloud, paused until {when}',
   'accounts.gptSilent': 'Did not answer, paused until {when}',
   'accounts.cloudStarts': 'No cloud starts left today',
   'accounts.fiveHour': '5 hours',

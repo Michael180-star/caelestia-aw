@@ -709,6 +709,8 @@ export const de = {
   'accounts.monthlyBudget': 'Monatsbudget erreicht',
   'accounts.noCloud': 'Cloud nicht eingerichtet',
   'accounts.noRights': 'Dem GitHub-Token fehlt ein Recht',
+  'accounts.cloudOnly': 'In der Cloud bereit, hier noch nicht angemeldet',
+  'accounts.cloudPaused': 'Cloud, Pause bis {when}',
   'accounts.gptSilent': 'Hat nicht geantwortet, Pause bis {when}',
   'accounts.cloudStarts': 'Cloud-Starts für heute verbraucht',
   'accounts.fiveHour': '5 Stunden',

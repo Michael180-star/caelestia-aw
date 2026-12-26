@@ -151,11 +151,13 @@ function AssistantMessage({ message }: { message: Message }) {
   const tasks = useEnsemble((s) => s.tasks)
   const live = useEnsemble((s) => (message.pending && message.jobId ? s.live[message.jobId] : undefined))
   const gpt = useEnsemble((s) => s.accounts.some((a) => a.id === message.accountId && a.kind === 'chatgpt'))
+  const typing = useEnsemble((s) => message.pending === true && (!message.jobId || s.jobs[message.jobId]?.state !== 'waiting'))
   const refs = message.taskRefs ?? NO_REFS
   const raw = live?.text ? (message.text ? `${message.text}\n\n${live.text}` : live.text) : message.text
   const { text, linked } = useMemo(() => linkTasks(raw, refs, tasks), [raw, refs, tasks])
   const extra = refs.filter((id) => !linked.has(id) && tasks[id])
   const label = message.kind === 'brief' ? t('routine.brief') : message.kind === 'checkin' ? t('routine.checkin') : null
+  if (!text && !typing && !message.activity?.length && !label) return null
   return (
     <div className={`msg msg--assistant${label ? ' msg--labelled' : ''}`}>
       {label && (
@@ -169,7 +171,7 @@ function AssistantMessage({ message }: { message: Message }) {
       )}
       {gpt && <div className="msg__author">{t('accounts.chatgpt')}</div>}
       {(message.activity?.length || live?.activity) && <ActivityLine steps={message.activity ?? []} live={message.pending ? live?.activity : null} />}
-      {(text || message.pending) && (
+      {(text || typing) && (
         <div className={`bubble${message.kind === 'task-update' ? ' bubble--update' : ''}`}>
           {text ? <Markdown text={text} /> : <span className="typing" aria-label={t('chat.typing')}><i /><i /><i /></span>}
           {extra.length > 0 && (

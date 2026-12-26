@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { setupMessage } from '../../core/cloud/chatgpt'
 import { FireError } from '../../core/cloud/fire'
 import { useEnsemble } from '../../core/store'
@@ -38,7 +38,13 @@ function Setup({ account, repo }: { account: Account; repo: string | null }) {
   const open = guide || lacking
   const status = gptStatus(t, account, usage, test, now, lang)
 
+  const result = useRef<HTMLDivElement>(null)
+  const since = test?.since
+
   useEffect(() => setGuide(!ready), [ready])
+  useEffect(() => {
+    if (since) result.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [since])
 
   const runTest = async () => {
     setBusy(true)
@@ -91,8 +97,10 @@ function Setup({ account, repo }: { account: Account; repo: string | null }) {
           </Step>
           <Step n={4} title={t('cloud.gptStep4')}>
             <p>{t('cloud.gptStep4Text')}</p>
-            {status.tone !== 'off' && !lacking && line}
-            {testButton}
+            <div className="guide-step__result" ref={result}>
+              {status.tone !== 'off' && !lacking && line}
+              {testButton}
+            </div>
           </Step>
         </ol>
       ) : (
