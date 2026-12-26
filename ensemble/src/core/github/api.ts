@@ -31,6 +31,20 @@ export interface BranchRef {
   sha: string
 }
 
+export interface PullDraft {
+  title: string
+  body: string
+  head: string
+  base: string
+}
+
+export interface PullComment {
+  id: number
+  body: string
+  bot: boolean
+  at: number
+}
+
 export interface GitHub {
   readonly repo: string
   repoInfo(): Promise<RepoInfo>
@@ -49,6 +63,10 @@ export interface GitHub {
   createRef(branch: string, sha: string): Promise<boolean>
   deleteRef(branch: string): Promise<void>
   createFile(path: string, text: string, message: string, branch?: string): Promise<'created' | 'exists'>
+  openPull(pull: PullDraft): Promise<{ number: number; url: string }>
+  closePull(number: number): Promise<void>
+  comments(number: number, etag?: string | null): Promise<{ comments: PullComment[]; etag: string | null } | 'unchanged'>
+  mayOpenPulls(base: string): Promise<boolean>
 }
 
 export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/
@@ -73,6 +91,8 @@ function errorOf(res: Response, text: string): GitHubError {
   }
   return new GitHubError(res.status, message || `GitHub ${res.status}`, retryAt(res))
 }
+
+export const missingRight = (e: unknown) => e instanceof GitHubError && e.status === 403 && /not accessible/i.test(e.message)
 
 export async function gitBlobSha(text: string): Promise<string> {
   const body = utf8(text)
@@ -196,6 +216,27 @@ export function createGitHub(o: { repo: string; token: string; fetch: typeof fet
       const reply = await res.text().catch(() => '')
       if (res.status === 422 && /sha/i.test(reply)) return 'exists'
       throw errorOf(res, reply)
+    },
+    async openPull(pull) {
+      const data = await json<{ number: number; html_url: string }>('POST', '/pulls', { body: pull })
+      return { number: data.number, url: data.html_url }
+    },
+    async closePull(number) {
+      await json('PATCH', `/pulls/${number}`, { body: { state: 'closed' } })
+    },
+    async comments(number, etag) {
+      const res = await call('GET', `/issues/${number}/comments?per_page=100`, { etag })
+      if (res.status === 304) return 'unchanged'
+      if (!res.ok) throw errorOf(res, await res.text().catch(() => ''))
+      const data = (await res.json()) as { id: number; body?: string | null; user?: { type?: string } | null; created_at: string }[]
+      return { comments: data.map((c) => ({ id: c.id, body: c.body ?? '', bot: c.user?.type === 'Bot', at: Date.parse(c.created_at) })), etag: res.headers.get('etag') }
+    },
+    async mayOpenPulls(base) {
+      const res = await call('POST', '/pulls', { body: { title: 'Ensemble', body: '', head: 'ensemble/pruefung', base } })
+      if (res.status === 422) return true
+      const error = errorOf(res, await res.text().catch(() => ''))
+      if (missingRight(error)) return false
+      throw error
     },
   }
 }

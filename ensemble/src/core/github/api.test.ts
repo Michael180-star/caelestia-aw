@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromBase64, fromUtf8, toBase64, utf8 } from '../base64'
-import { createGitHub, gitBlobSha, GitHubError } from './api'
+import { createGitHub, gitBlobSha, GitHubError, missingRight } from './api'
 import { FakeGitHub } from './fake'
 
 const client = (fake: FakeGitHub) => createGitHub({ repo: fake.repo, token: fake.token, fetch: fake.fetch })
@@ -73,6 +73,46 @@ describe('github client', () => {
     expect(await gh.createFile('claims/2026-12-19/x.json', '{"device":"a"}', 'ensemble: claim')).toBe('created')
     expect(await gh.createFile('claims/2026-12-19/x.json', '{"device":"b"}', 'ensemble: claim')).toBe('exists')
     expect(fake.files()['claims/2026-12-19/x.json']).toBe('{"device":"a"}')
+  })
+
+  it('opens a pull request, reads its comments with an etag and closes it', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'hi' })
+    fake.clock = () => 1_800_000_000_000
+    const gh = client(fake)
+    const head = fake.head()!
+    const order = await gh.createCommit('ensemble: order', await gh.createTree((await gh.commit(head)).tree, [{ path: 'order.md', content: 'x' }]), [head])
+    await gh.createRef('ensemble/chatgpt-gpt-1', order)
+    const pull = { title: 'Ensemble: Recherche', body: 'Der Auftrag', head: 'ensemble/chatgpt-gpt-1', base: 'main' }
+    expect(await gh.openPull(pull)).toEqual({ number: 1, url: 'https://github.com/alex/ensemble-daten/pull/1' })
+    expect(fake.pulls).toEqual([expect.objectContaining({ ...pull, state: 'open' })])
+    const none = await gh.comments(1)
+    if (none === 'unchanged') throw new Error('unexpected')
+    expect(none.comments).toEqual([])
+    expect(await gh.comments(1, none.etag)).toBe('unchanged')
+    fake.answer(1, 'ENSEMBLE-START j1')
+    fake.answer(1, 'Lint ok', true)
+    const read = await gh.comments(1, none.etag)
+    expect(read !== 'unchanged' && read.comments).toEqual([
+      { id: 1, body: 'ENSEMBLE-START j1', bot: false, at: 1_800_000_000_000 },
+      { id: 2, body: 'Lint ok', bot: true, at: 1_800_000_000_000 },
+    ])
+    await gh.closePull(1)
+    expect(fake.pulls[0].state).toBe('closed')
+  })
+
+  it('tells whether the token may open pull requests without opening one', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'hi' })
+    const gh = client(fake)
+    expect(await gh.mayOpenPulls('main')).toBe(true)
+    fake.pullRights = false
+    expect(await gh.mayOpenPulls('main')).toBe(false)
+    const refused = await gh.openPull({ title: 'Ensemble: x', body: '', head: 'main', base: 'main' }).catch((e: unknown) => e)
+    expect(missingRight(refused)).toBe(true)
+    fake.failures.push({ method: 'POST', path: /^\/pulls$/, status: 403, message: 'You have exceeded a secondary rate limit' })
+    const limited = await gh.mayOpenPulls('main').catch((e: unknown) => e)
+    expect(limited).toMatchObject({ status: 403 })
+    expect(missingRight(limited)).toBe(false)
+    expect(fake.pulls).toEqual([])
   })
 
   it('handles an empty repo, run branches and errors', async () => {

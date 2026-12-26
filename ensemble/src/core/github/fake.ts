@@ -15,6 +15,16 @@ interface Commit {
   date: number
 }
 
+interface Pull {
+  number: number
+  title: string
+  body: string
+  head: string
+  base: string
+  state: 'open' | 'closed'
+  comments: { id: number; body: string; user: { login: string; type: 'User' | 'Bot' }; created_at: string }[]
+}
+
 type Flat = Map<string, { sha: string; mode: string }>
 
 export interface FakeFailure {
@@ -45,6 +55,8 @@ export class FakeGitHub {
   refs = new Map<string, string>()
   calls: { method: string; path: string; status: number }[] = []
   failures: FakeFailure[] = []
+  pulls: Pull[] = []
+  pullRights = true
   beforeWrite: ((method: string, path: string) => void) | null = null
   clock = () => Date.now()
   private blobs = new Map<string, Uint8Array>()
@@ -147,6 +159,11 @@ export class FakeGitHub {
     return sha
   }
 
+  answer(number: number, body: string, bot = false): void {
+    const id = this.pulls.reduce((n, p) => n + p.comments.length, 0) + 1
+    this.pulls[number - 1].comments.push({ id, body, user: { login: bot ? 'checks[bot]' : 'alex', type: bot ? 'Bot' : 'User' }, created_at: new Date(this.clock()).toISOString() })
+  }
+
   private descends(sha: string, ancestor: string): boolean {
     const seen = new Set<string>()
     const queue = [sha]
@@ -192,11 +209,37 @@ export class FakeGitHub {
     return this.calls.filter((c) => c.method !== 'GET' && c.status < 300).length
   }
 
+  private pullRoute(method: string, path: string, req: Request, body: Record<string, unknown> | null): Response {
+    if (!this.pullRights) return reply(403, { message: 'Resource not accessible by personal access token' })
+    const invalid = (errors: object[]) => reply(422, { message: 'Validation Failed', errors })
+    if (method === 'POST' && path === '/pulls') {
+      const { title, head, base } = body as { title: string; head: string; base: string }
+      const text = String(body!.body ?? '')
+      if (!this.refs.has(head)) return invalid([{ resource: 'PullRequest', field: 'head', code: 'invalid' }])
+      if (!this.refs.has(base)) return invalid([{ resource: 'PullRequest', field: 'base', code: 'invalid' }])
+      if (text.length > 65_536) return invalid([{ resource: 'Issue', code: 'custom', field: 'body', message: 'body is too long (maximum is 65536 characters)' }])
+      if (this.descends(this.refs.get(base)!, this.refs.get(head)!)) return invalid([{ resource: 'PullRequest', code: 'custom', message: `No commits between ${base} and ${head}` }])
+      if (this.pulls.some((p) => p.state === 'open' && p.head === head)) return invalid([{ resource: 'PullRequest', code: 'custom', message: `A pull request already exists for alex:${head}.` }])
+      const pull: Pull = { number: this.pulls.length + 1, title, body: text, head, base, state: 'open', comments: [] }
+      this.pulls.push(pull)
+      return reply(201, { number: pull.number, html_url: `https://github.com/${this.repo}/pull/${pull.number}`, state: pull.state })
+    }
+    const pull = this.pulls[Number(/\/(\d+)/.exec(path)?.[1]) - 1]
+    if (!pull) return reply(404, { message: 'Not Found' })
+    if (method === 'PATCH' && path === `/pulls/${pull.number}`) {
+      pull.state = body!.state as Pull['state']
+      return reply(200, { number: pull.number, state: pull.state })
+    }
+    if (method === 'GET' && path === `/issues/${pull.number}/comments`) return this.etagged(req, pull.comments)
+    return reply(404, { message: `No route ${method} ${path}` })
+  }
+
   private async route(method: string, path: string, url: URL, req: Request): Promise<Response> {
     const body = method === 'GET' || method === 'DELETE' ? null : ((await req.json()) as Record<string, unknown>)
     if (method !== 'GET') this.beforeWrite?.(method, path)
     const raw = (req.headers.get('accept') ?? '').includes('raw')
     let m: RegExpExecArray | null
+    if (/^\/(?:pulls|issues)(?:\/|$)/.test(path)) return this.pullRoute(method, path, req, body)
     if (method === 'GET' && path === '') return reply(200, { private: this.isPrivate, default_branch: this.defaultBranch, permissions: { push: true } })
     if (method === 'GET' && (m = /^\/git\/ref\/heads\/(.+)$/.exec(path))) {
       if (!this.refs.size) return reply(409, { message: 'Git Repository is empty.' })
