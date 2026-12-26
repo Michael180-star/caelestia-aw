@@ -494,6 +494,7 @@ export class CloudHub {
         this.markSeen(v.run, (x) => ({ ...x, files: [...x.files, key] }))
       }
       if (result) {
+        if (won && result.silent) this.cloudState(result.silent.account, this.now(), { cloudBlockedUntil: result.at + GPT_PAUSE_MS })
         if (won) this.deps.apply.result(job, result, v.info)
         const late = (this.written.get(id) ?? []).filter((n) => n.at > (result.notes ?? 0)).map((n) => n.text)
         this.written.delete(id)

@@ -954,6 +954,7 @@ export const de = {
   'note.cloudLostChat': 'Die Cloud-Sitzung ist abgebrochen, bevor die Antwort fertig war. Schick die Nachricht bitte noch einmal. {url}',
   'note.gptWorking': 'ChatGPT arbeitet daran',
   'note.gptSilent': 'ChatGPT hat auf einen Auftrag nicht geantwortet, Ensemble versucht es noch einmal. Schau in ChatGPT unter „Geplant“ nach, ob dort eine Freigabe auf dich wartet oder die Aufgabe pausiert ist. {url}',
+  'note.gptHelper': 'Claude wollte ChatGPT einen Teil abgeben, bekam aber keine Antwort und hat es selbst gemacht. Schau in ChatGPT unter „Geplant“ nach, ob dort eine Freigabe auf dich wartet oder die Aufgabe pausiert ist. {url}',
   'note.gptLost': 'ChatGPT hat auch beim zweiten Mal nicht geantwortet. Schau in ChatGPT unter „Geplant“ nach, ob dort eine Freigabe auf dich wartet oder die Aufgabe pausiert ist. {url}',
   'note.gptLostChat': 'ChatGPT hat nicht geantwortet. Schau in ChatGPT unter „Geplant“ nach, ob dort eine Freigabe auf dich wartet, und schick die Nachricht dann noch einmal. {url}',
   'note.gptUnread': 'ChatGPT wollte in Ensemble noch etwas ändern, aber Ensemble konnte es nicht lesen. Sag einfach noch einmal, was sich ändern soll.',

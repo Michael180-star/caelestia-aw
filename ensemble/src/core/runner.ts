@@ -71,7 +71,7 @@ export class SessionGone extends Error {
 
 export class Requeue extends Error {}
 
-export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou' | 'checking' | 'checked' | 'cloudLost' | 'cloudLostChat' | 'gptWorking' | 'gptSilent' | 'gptLost' | 'gptLostChat' | 'gptUnread' | 'gptRefused'
+export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou' | 'checking' | 'checked' | 'cloudLost' | 'cloudLostChat' | 'gptWorking' | 'gptSilent' | 'gptHelper' | 'gptLost' | 'gptLostChat' | 'gptUnread' | 'gptRefused'
 
 export interface CloudView {
   warm(accountId: string): boolean
@@ -1004,6 +1004,7 @@ export class Runner {
       if (account && (account.cloud || account.kind === 'chatgpt') && result.status !== 'failed') upsertAccount({ ...account, cloud: { ...account.cloud, testedAt: result.at } })
       return
     }
+    if (result.silent) this.problem(job.threadId, job.id, this.deps.text('gptHelper', { url: result.silent.url }))
     const accountId = info?.account
     const task = job.taskId ? s.tasks[job.taskId] : undefined
     const open = !!task && !task.deletedAt && task.status !== 'cancelled'

@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
-export async function bundlePlan(): Promise<string> {
+export async function bundleCloud(name: 'plan' | 'team'): Promise<string> {
   const out = await build({
-    entryPoints: [fileURLToPath(new URL('./plan.ts', import.meta.url))],
+    entryPoints: [fileURLToPath(new URL(`./${name}.ts`, import.meta.url))],
     bundle: true,
     format: 'esm',
     target: 'es2022',

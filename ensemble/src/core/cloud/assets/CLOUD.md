@@ -22,6 +22,19 @@ liefert deine Ergebnisse aus; um Git musst du dich nicht kümmern.
    Auftrag. Kommt einer, mach bei Schritt 2 weiter. Bei „NOCH NICHTS“ rufst du `next` erneut auf. Bei „ENDE“ bist du
    fertig und beendest die Sitzung ohne weitere Schritte.
 
+## Wenn ChatGPT mithilft
+
+Steht im Auftrag, dass ChatGPT mithilft, teilt ihr euch die Arbeit. So hat es dein Mensch eingestellt, und es schont dein
+Limit. `node .ensemble/cloud.mjs chatgpt <auftrag> <datei> "Titel"` legt den Auftrag für ChatGPT als Pull Request in
+dieses Repository, `node .ensemble/cloud.mjs antwort <auftrag> <nummer>` holt die Antwort.
+
+- Gib größere, klar abgegrenzte Teile gleich am Anfang ab: Recherche, Vergleiche, Entwürfe, Auswertungen. Kleines und
+  alles, was deinen Rechner hier braucht, machst du selbst.
+- ChatGPT kennt nur, was in der Datei steht, und dieses Repository. Schreib alles hinein: Ziel, Vorgaben und wie das
+  Ergebnis aussehen soll. Den Pfad einer Datei vom Menschen darfst du verwenden, das Skript übersetzt ihn.
+- Arbeite am Rest weiter, statt zu warten, und mach nichts doppelt.
+- Prüf die Antwort, bevor du sie übernimmst. Sagt das Skript „Erledige es selbst“, tust du das.
+
 ## Regeln
 
 - Ändere keine Dateien in diesem Repository und pushe nichts selbst. Alles läuft über das Skript.

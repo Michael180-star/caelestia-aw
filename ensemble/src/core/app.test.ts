@@ -167,7 +167,7 @@ describe('app', () => {
     expect(await app.connectRepo('https://github.com/alex/ensemble-daten', ` ${fake.token} `)).toBeNull()
     expect(store.get().repo).toEqual({ name: 'alex/ensemble-daten', branch: 'main' })
     expect(secrets.github).toBe(fake.token)
-    expect(Object.keys(fake.files())).toEqual(expect.arrayContaining(['.ensemble/CLOUD.md', '.ensemble/cloud.mjs', '.ensemble/plan.mjs', '.ensemble/tools.json', '.ensemble/VERSION', 'state/threads.json', 'state/settings.json', 'state/routines.json']))
+    expect(Object.keys(fake.files())).toEqual(expect.arrayContaining(['.ensemble/CLOUD.md', '.ensemble/cloud.mjs', '.ensemble/plan.mjs', '.ensemble/team.mjs', '.ensemble/tools.json', '.ensemble/VERSION', 'state/threads.json', 'state/settings.json', 'state/routines.json']))
     expect(fake.history()).toEqual(['ensemble: sync', 'ensemble: setup', 'test'])
     expect(store.get()).toMatchObject({ dirty: [], syncStatus: 'idle', syncError: null })
   })

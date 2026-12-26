@@ -169,6 +169,17 @@ describe('cloud hub', () => {
     expect(phone.log.settled).toEqual(['j1:done'])
   })
 
+  it('leaves ChatGPT alone for a while when Claude heard nothing from it', async () => {
+    const { fake, hub, repo } = setup()
+    await repo.pull()
+    const d = await hub.dispatch({ job: job('j1'), account: acc, keepAliveMin: 10 })
+    clock += 40 * MIN
+    cloudPush(fake, d.run, { 'out/j1/result.json': { status: 'done', text: 'Selbst gemacht', at: clock, silent: { account: 'gpt', url: 'https://github.test/pull/4' } } }, { done: ['j1'], until: clock + 10 * MIN })
+    await repo.pull()
+    await hub.collect()
+    expect(store.get().usage.gpt.cloudBlockedUntil).toBe(clock + 5 * 60 * MIN)
+  })
+
   it('hands back the notes the cloud never saw before it finished', async () => {
     const { fake, hub, repo, log } = setup()
     await repo.pull()

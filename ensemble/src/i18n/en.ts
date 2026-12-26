@@ -956,6 +956,7 @@ export const en: Record<Key, string> = {
   'note.cloudLostChat': 'The cloud session stopped before the reply was finished. Please send your message again. {url}',
   'note.gptWorking': 'ChatGPT is working on it',
   'note.gptSilent': 'ChatGPT did not answer one of its jobs, so Ensemble tries again. Look in ChatGPT under “Scheduled” whether a permission is waiting for you or the task is paused. {url}',
+  'note.gptHelper': 'Claude wanted to give ChatGPT a part of the work, heard nothing back and did it alone. Look in ChatGPT under “Scheduled” whether a permission is waiting for you or the task is paused. {url}',
   'note.gptLost': 'ChatGPT did not answer the second time either. Look in ChatGPT under “Scheduled” whether a permission is waiting for you or the task is paused. {url}',
   'note.gptLostChat': 'ChatGPT did not answer. Look in ChatGPT under “Scheduled” whether a permission is waiting for you there, then send your message again. {url}',
   'note.gptUnread': 'ChatGPT wanted to change something in Ensemble, but Ensemble could not read it. Just say again what should change.',

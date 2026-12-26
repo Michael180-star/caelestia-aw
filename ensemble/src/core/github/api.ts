@@ -38,12 +38,21 @@ export interface PullDraft {
   base: string
 }
 
+export interface RawComment {
+  id: number
+  body?: string | null
+  user?: { type?: string } | null
+  created_at: string
+}
+
 export interface PullComment {
   id: number
   body: string
   bot: boolean
   at: number
 }
+
+export const pullComment = (c: RawComment): PullComment => ({ id: c.id, body: c.body ?? '', bot: c.user?.type === 'Bot', at: Date.parse(c.created_at) })
 
 export interface GitHub {
   readonly repo: string
@@ -228,8 +237,7 @@ export function createGitHub(o: { repo: string; token: string; fetch: typeof fet
       const res = await call('GET', `/issues/${number}/comments?per_page=100`, { etag })
       if (res.status === 304) return 'unchanged'
       if (!res.ok) throw errorOf(res, await res.text().catch(() => ''))
-      const data = (await res.json()) as { id: number; body?: string | null; user?: { type?: string } | null; created_at: string }[]
-      return { comments: data.map((c) => ({ id: c.id, body: c.body ?? '', bot: c.user?.type === 'Bot', at: Date.parse(c.created_at) })), etag: res.headers.get('etag') }
+      return { comments: ((await res.json()) as RawComment[]).map(pullComment), etag: res.headers.get('etag') }
     },
     async mayOpenPulls(base) {
       const res = await call('POST', '/pulls', { body: { title: 'Ensemble', body: '', head: 'ensemble/pruefung', base } })

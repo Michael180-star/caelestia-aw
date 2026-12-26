@@ -1222,6 +1222,15 @@ describe('cloud work', () => {
       expect(Object.values(store.get().messages).filter((m) => m.kind === 'error').map((m) => m.text)).toContain('gptLostChat https://github.com/gpt-3')
     })
 
+    it('says so when it did not answer Claude', () => {
+      const { runner } = limited()
+      const task = createTask({ title: 'Recherche', goal: 'Flüge' })
+      const job = { id: 'j1', run: 'r1', kind: 'task' as const, title: '', prompt: 'x', system: '', threadId: 'main', taskId: task.id, origin: 'phone', createdAt: clock }
+      runner.cloudResult(job, { status: 'done', text: 'Selbst gemacht', at: clock, silent: { account: 'gpt', url: 'https://github.com/4' } }, null)
+      expect(store.get().tasks[task.id]).toMatchObject({ status: 'done', summary: 'Selbst gemacht' })
+      expect(Object.values(store.get().messages).filter((m) => m.kind === 'error').map((m) => [m.text, m.taskRefs])).toEqual([['gptHelper https://github.com/4', undefined]])
+    })
+
     it('says so when a change it asked for could not be made', async () => {
       const { runner } = limited({ text: (key, vars) => [key, vars?.what].filter(Boolean).join(': ') })
       const job = { id: 'j1', run: 'gpt-1', kind: 'chat' as const, title: '', prompt: 'x', system: '', threadId: 'main', origin: 'pc', createdAt: clock }

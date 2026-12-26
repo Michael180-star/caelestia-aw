@@ -55,6 +55,7 @@ export interface RunResult {
   text: string
   at: number
   notes?: number
+  silent?: { account: string; url: string }
 }
 
 export interface RunFile {

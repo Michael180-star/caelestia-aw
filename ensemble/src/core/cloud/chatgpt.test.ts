@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PullComment, TreeEntry } from '../github/api'
 import { item, planState } from '../plan/testkit'
 import type { Routine, Task } from '../types'
-import { gptBranch, isGpt, order, readAnswer, runFiles, stateText, UNREADABLE } from './chatgpt'
+import { gptBranch, helperOrder, isGpt, order, readAnswer, runFiles, stateText, UNREADABLE } from './chatgpt'
 import { parseRunTree } from './protocol'
 
 const T0 = Date.parse('2026-12-28T10:00:00')
@@ -60,6 +60,25 @@ describe('order for ChatGPT', () => {
     expect(title).toMatch(/^Ensemble: Erste Zeile zweite lang/)
     expect(title.length).toBeLessThanOrEqual(120)
     expect(order('gpt-1', { ...job, title: '  ' }).title).toBe('Ensemble: Auftrag')
+  })
+})
+
+describe('order from Claude', () => {
+  it('says that Claude reads the answer and leaves changes in Ensemble to Claude', () => {
+    const { title, body, path, file } = helperOrder({ id: 'r1-2', title: 'Preise  sammeln', prompt: 'Sammle Preise.', language: 'de' })
+    expect(title).toBe('Ensemble: Preise sammeln')
+    expect(path).toBe('auftraege/r1-2.md')
+    for (const part of ['Claude', 'ENSEMBLE-START r1-2', 'ENSEMBLE-ANTWORT r1-2 FERTIG', 'FRAGE', 'FEHLER', 'Punkt für Punkt', 'ensemble-datei', 'Sammle Preise.', 'auf Deutsch']) expect(body).toContain(part)
+    for (const part of ['ensemble-tools', 'change_plan', 'Der Mensch liest']) expect(body).not.toContain(part)
+    expect(file).toContain('Beschreibung des Pull Requests')
+  })
+
+  it('moves an order that is too long into its file on the branch of Claude', () => {
+    const prompt = 'Lies das. '.repeat(7000)
+    const { body, file } = helperOrder({ id: 'r1-2', title: 'Lang', prompt, language: 'en' })
+    for (const part of ['auftraege/r1-2.md', 'claude/gpt-r1-2', 'ENSEMBLE-ANTWORT r1-2 FERTIG']) expect(body).toContain(part)
+    expect(file).toContain(prompt)
+    expect(file).toContain('auf Englisch')
   })
 })
 

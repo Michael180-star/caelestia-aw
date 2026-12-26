@@ -2,7 +2,7 @@ import type { PullComment } from '../github/api'
 import { planText } from '../plan/text'
 import type { PlanState } from '../plan/view'
 import { TOOL_SPECS } from '../toolSpecs'
-import type { Routine, Task, TaskStatus, ToolSpec } from '../types'
+import type { Routine, Settings, Task, TaskStatus, ToolSpec } from '../types'
 import type { CloudJob, RunAlive, RunResult, RunTool } from './protocol'
 
 export interface Order {
@@ -40,30 +40,49 @@ const NEEDS_TALK = new Set(['list_tasks', 'list_routines', 'list_plan', 'ask_use
 
 export const isGpt = (run: string) => run.startsWith(RUN)
 export const gptBranch = (run: string) => `${GPT_PREFIX}${run}`
+export const helperBranch = (id: string) => `${HELPER_PREFIX}${id}`
 
 const field = ([key, p]: [string, ToolSpec['input'][string]]) => `${key}${p.optional ? '?' : ''} (${p.description}${p.enum ? `: ${p.enum.join(', ')}` : ''})`
 const toolLine = (spec: ToolSpec) => `- ${spec.name}: ${spec.description} Felder: ${Object.entries(spec.input).map(field).join('; ')}`
 
-function rules(job: Pick<CloudJob, 'id' | 'kind'>): string {
+interface Reader {
+  who: string
+  ask: string
+  text: string
+}
+
+const HUMAN: Reader = {
+  who: 'Er kommt aus Ensemble, der App deines Menschen. Erledige ihn selbstständig. Der Mensch liest nur deine Kommentare an diesem Pull Request, nicht deinen Chat.',
+  ask: 'die nur der Mensch hat',
+  text: 'deine Antwort an den Menschen, in Markdown und ohne ein Wort über Pull Requests oder Kommentare',
+}
+
+const CLAUDE: Reader = {
+  who: 'Er kommt von Claude. Ihr beide arbeitet in Ensemble zusammen, der App eures Menschen: Claude hat gerade eine größere Aufgabe und gibt dir diesen Teil davon. Erledige ihn selbstständig. Claude liest nur deine Kommentare an diesem Pull Request, nicht deinen Chat, und arbeitet mit deiner Antwort weiter.',
+  ask: 'die im Auftrag fehlt und die du nicht selbst herausfinden kannst',
+  text: 'dein Ergebnis für Claude, in Markdown: vollständig und mit Links zu deinen Quellen',
+}
+
+function rules(id: string, check: boolean, reader: Reader): string {
   return [
     '# Auftrag an ChatGPT',
     '',
-    'Dieser Pull Request ist ein Auftrag an dich. Er kommt aus Ensemble, der App deines Menschen. Erledige ihn selbstständig. Der Mensch liest nur deine Kommentare an diesem Pull Request, nicht deinen Chat. Diese Kommentare sind erlaubt und gewollt.',
+    `Dieser Pull Request ist ein Auftrag an dich. ${reader.who} Diese Kommentare sind erlaubt und gewollt.`,
     '',
     '## So antwortest du',
     '',
     '1. Ist dieser Pull Request schon geschlossen oder steht schon ein Kommentar mit ENSEMBLE-ANTWORT darin, tu nichts und hör auf.',
-    `2. Schreib als Erstes einen Kommentar, der nur aus dieser Zeile besteht: \`ENSEMBLE-START ${job.id}\``,
-    `3. Erledige den Auftrag, der unten steht.${job.kind === 'task' ? ' Vergleich dein Ergebnis danach Punkt für Punkt mit dem Ziel und bessere nach, bevor du antwortest.' : ''}`,
-    `4. Schreib dann genau einen weiteren Kommentar. Seine erste Zeile ist: \`ENSEMBLE-ANTWORT ${job.id} FERTIG\``,
-    '   Nimm FRAGE statt FERTIG, wenn du eine Entscheidung oder Angabe brauchst, die nur der Mensch hat. Nimm FEHLER, wenn es nicht geht, und sag kurz, warum.',
-    '   Ab der zweiten Zeile steht deine Antwort an den Menschen, in Markdown und ohne ein Wort über Pull Requests oder Kommentare.',
+    `2. Schreib als Erstes einen Kommentar, der nur aus dieser Zeile besteht: \`ENSEMBLE-START ${id}\``,
+    `3. Erledige den Auftrag, der unten steht.${check ? ' Vergleich dein Ergebnis danach Punkt für Punkt mit dem Ziel und bessere nach, bevor du antwortest.' : ''}`,
+    `4. Schreib dann genau einen weiteren Kommentar. Seine erste Zeile ist: \`ENSEMBLE-ANTWORT ${id} FERTIG\``,
+    `   Nimm FRAGE statt FERTIG, wenn du eine Entscheidung oder Angabe brauchst, ${reader.ask}. Nimm FEHLER, wenn es nicht geht, und sag kurz, warum.`,
+    `   Ab der zweiten Zeile steht ${reader.text}.`,
     '',
     'Merge nichts, schließe nichts und ändere sonst nichts in diesem Repository.',
   ].join('\n')
 }
 
-const EXTRAS = [
+const CHANGES = [
   '## Änderungen in Ensemble',
   '',
   'Soll sich in Ensemble etwas ändern (Plan, Aufgaben, Routinen, Gedächtnis, Einstellungen), häng an deinen Antwort-Kommentar einen Block mit einer JSON-Liste an. Ensemble führt sie der Reihe nach aus, sobald deine Antwort da ist:',
@@ -75,12 +94,14 @@ const EXTRAS = [
   'Das sind die Werkzeuge. Ein Fragezeichen heißt: Das Feld darf fehlen.',
   '',
   ...TOOL_SPECS.filter((spec) => !NEEDS_TALK.has(spec.name)).map(toolLine),
-  '',
+].join('\n')
+
+const FILES = [
   '## Dateien',
   '',
   'Dateien aus dem Auftrag stehen als Pfad in spitzen Klammern, zum Beispiel <uploads/f1/Foto.jpg>. Sie liegen in diesem Repository auf dem Hauptzweig.',
   '',
-  'Textdateien für den Menschen (Markdown, CSV, HTML, Code) hängst du an deinen Antwort-Kommentar an, jede als eigener Block mit ihrem Namen. Vier Backticks, damit Codeblöcke in der Datei nicht stören:',
+  'Textdateien (Markdown, CSV, HTML, Code) hängst du an deinen Antwort-Kommentar an, jede als eigener Block mit ihrem Namen. Vier Backticks, damit Codeblöcke in der Datei nicht stören:',
   '',
   '````ensemble-datei bericht.md',
   'Inhalt der Datei',
@@ -89,18 +110,32 @@ const EXTRAS = [
   'Ist eine Datei kein Text oder zu groß für einen Kommentar, leg sie vor deiner Antwort auf dem Zweig dieses Pull Requests unter `antwort/` ab. Geht das nicht, sag es in deiner Antwort.',
 ].join('\n')
 
-export function order(run: string, job: Pick<CloudJob, 'id' | 'kind' | 'title' | 'prompt' | 'system'>, state = '', branch = gptBranch(run)): Order {
-  const path = `auftraege/${run}.md`
-  const parts = job.kind === 'probe' ? [] : [EXTRAS, job.system && `## Wer du bist und für wen du arbeitest\n\n${job.system}`, state && `## Stand in Ensemble, als dieser Auftrag abging\n\n${state}`]
-  const full = [rules(job), ...parts, `## Dein Auftrag\n\n${job.prompt}`].filter(Boolean).join('\n\n')
+function write(o: { rules: string; parts: string[]; title: string; prompt: string; path: string; branch: string }): Order {
+  const full = [o.rules, ...o.parts, `## Dein Auftrag\n\n${o.prompt}`].filter(Boolean).join('\n\n')
   const fits = full.length <= BODY_MAX
-  const title = `Ensemble: ${job.title.replace(/\s+/g, ' ').trim() || 'Auftrag'}`
+  const title = `Ensemble: ${o.title.replace(/\s+/g, ' ').trim() || 'Auftrag'}`
   return {
     title: title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX - 1).trimEnd()}…` : title,
-    body: fits ? full : `${rules(job)}\n\n## Dein Auftrag\n\nEr ist zu lang für diese Beschreibung und steht in der Datei \`${path}\` auf dem Zweig \`${branch}\`. Lies sie ganz, bevor du anfängst.`,
-    path,
+    body: fits ? full : `${o.rules}\n\n## Dein Auftrag\n\nEr ist zu lang für diese Beschreibung und steht in der Datei \`${o.path}\` auf dem Zweig \`${o.branch}\`. Lies sie ganz, bevor du anfängst.`,
+    path: o.path,
     file: `${fits ? 'Der Auftrag steht in der Beschreibung des Pull Requests.' : full}\n`,
   }
+}
+
+export function order(run: string, job: Pick<CloudJob, 'id' | 'kind' | 'title' | 'prompt' | 'system'>, state = ''): Order {
+  const parts = job.kind === 'probe' ? [] : [CHANGES, FILES, job.system && `## Wer du bist und für wen du arbeitest\n\n${job.system}`, state && `## Stand in Ensemble, als dieser Auftrag abging\n\n${state}`]
+  return write({ rules: rules(job.id, job.kind === 'task', HUMAN), parts, title: job.title, prompt: job.prompt, path: `auftraege/${run}.md`, branch: gptBranch(run) })
+}
+
+export function helperOrder(o: { id: string; title: string; prompt: string; language: Settings['language'] }): Order {
+  const limits = [
+    '## Was immer gilt',
+    '',
+    `- Antworte auf ${o.language === 'en' ? 'Englisch' : 'Deutsch'}.`,
+    '- Schreib niemandem im Namen des Menschen, kaufe nichts und schließe nichts ab.',
+    '- Passwörter, Ausweis- und Kontonummern gibst du nie weiter.',
+  ].join('\n')
+  return write({ rules: rules(o.id, true, CLAUDE), parts: [FILES, limits], title: o.title, prompt: o.prompt, path: `auftraege/${o.id}.md`, branch: helperBranch(o.id) })
 }
 
 const STATUS: Partial<Record<TaskStatus, string>> = { queued: 'startet gleich', running: 'läuft', 'needs-you': 'braucht den Menschen', waiting: 'wartet auf ein Limit', saved: 'gespeichert, nicht gestartet' }

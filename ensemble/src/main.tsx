@@ -34,6 +34,7 @@ const TEXT = {
   cloudLostChat: 'note.cloudLostChat',
   gptWorking: 'note.gptWorking',
   gptSilent: 'note.gptSilent',
+  gptHelper: 'note.gptHelper',
   gptLost: 'note.gptLost',
   gptLostChat: 'note.gptLostChat',
   gptUnread: 'note.gptUnread',

@@ -117,7 +117,7 @@ export function headroom(a: Account, u: AccountUsage | undefined, now: number): 
   return 100 - a.weeklyReservePct - used
 }
 
-const chatgpts = (accounts: Account[]) => accounts.filter((a) => a.kind === 'chatgpt' && !a.deletedAt).sort((a, b) => a.order - b.order)
+export const chatgpts = (accounts: Account[]) => accounts.filter((a) => a.kind === 'chatgpt' && !a.deletedAt).sort((a, b) => a.order - b.order)
 
 function rank(accounts: Account[], o: PickOptions): Account[] {
   return [...rankClaude(accounts, o), ...(o.engine === 'cloud' && o.standIn ? chatgpts(accounts) : [])]
