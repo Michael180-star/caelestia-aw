@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import type { Account, AccountUsage, Connector, DayResult, Device, Feed, FeedId, FeedProblem, Job, MemoryDoc, Message, Output, PlanItem, PlanSeries, Routine, Settings, Task, Thread } from './types'
 import type { ClaudeLogin, LocalStatus } from '../platform/types'
 import { defaultSettings } from './defaults'
+import type { Review } from './learn/recall'
+import type { StudySet, StudySubject } from './learn/types'
 
 export interface PersistedState {
   settings: Settings
@@ -16,6 +18,9 @@ export interface PersistedState {
   series: Record<string, PlanSeries>
   feeds: Record<string, Feed>
   streak: Record<string, DayResult>
+  subjects: Record<string, StudySubject>
+  sets: Record<string, StudySet>
+  reviews: Record<string, Record<string, Review>>
   memory: Record<string, MemoryDoc>
   connectors: Connector[]
   jobs: Record<string, Job>
@@ -79,6 +84,9 @@ export const PERSISTED_KEYS: (keyof PersistedState)[] = [
   'series',
   'feeds',
   'streak',
+  'subjects',
+  'sets',
+  'reviews',
   'memory',
   'connectors',
   'jobs',
@@ -106,6 +114,9 @@ export function initialState(): State {
     series: {},
     feeds: {},
     streak: {},
+    subjects: {},
+    sets: {},
+    reviews: {},
     memory: {},
     connectors: [],
     jobs: {},
