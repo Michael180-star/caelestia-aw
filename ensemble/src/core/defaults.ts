@@ -56,6 +56,7 @@ export function defaultSettings(language: Settings['language']): Settings {
     cloudKeepAliveMin: 10,
     executor: true,
     executorFallback: 'claude',
+    standIn: true,
     voiceHandsFree: true,
     voiceReadReplies: false,
     voiceRate: 1,

@@ -2,7 +2,7 @@ import cloudPlan from 'virtual:cloud-plan'
 import cloudGuide from '../cloud/assets/CLOUD.md?raw'
 import cloudScript from '../cloud/assets/cloud.mjs?raw'
 import { PROTOCOL_VERSION } from '../cloud/protocol'
-import { TOOL_SPECS } from '../tools'
+import { TOOL_SPECS } from '../toolSpecs'
 import { GitHubError, gitBlobSha, REPO_NAME, type GitHub, type RepoInfo } from './api'
 import type { RepoSync } from './sync'
 

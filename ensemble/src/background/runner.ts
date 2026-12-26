@@ -337,7 +337,7 @@ async function fire(env: RunnerEnv, c: BackgroundConfig, st: State, v: View, now
     if (!('account' in choice)) return null
     const a = choice.account
     const run = uid('r')
-    const res = await send(env, fireUrl(a.cloud!.routineId), {
+    const res = await send(env, fireUrl(a.cloud!.routineId!), {
       method: 'POST',
       headers: { authorization: `Bearer ${c.routines[a.id]}`, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'content-type': 'application/json' },
       body: JSON.stringify({ text: firePayload(run, c.branch) }),

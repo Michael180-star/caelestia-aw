@@ -2,7 +2,7 @@ import { SessionGone, type EngineAdapter, type EngineRun, type EngineStart } fro
 import type { Connector, RunEvent, Settings, ToolCall } from '../types'
 import type { LocalBridge } from '../../platform/types'
 import { loginRef } from '../accounts'
-import { TOOL_SPECS } from '../tools'
+import { TOOL_SPECS } from '../toolSpecs'
 import { uid } from '../ids'
 import { isFinal } from './sdkEvents'
 

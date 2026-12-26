@@ -1,6 +1,7 @@
 import type { Account, AccountUsage, Activity, Attachment, Device, Distribution, Effort, Engine, Job, JobState, Message, NotifyKind, PermissionLevel, RunEvent, Task, ToolCall, WorkWhere } from './types'
 import type { CloudJob, RunInfo, RunResult, RunStep, RunTool } from './cloud/protocol'
 import { fileKind } from './cloud/protocol'
+import { isGpt } from './cloud/chatgpt'
 import { HAND_OVER } from './activity'
 import { cloudReady, executorFor, pcOnline, pickAccount, sooner, usableFor, usableHere, type Wait } from './accounts'
 import { accepted, addSpend, applyRateLimit, applyUsageSnapshot, emptyUsage, refused } from './limits'
@@ -70,7 +71,7 @@ export class SessionGone extends Error {
 
 export class Requeue extends Error {}
 
-export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou' | 'checking' | 'checked' | 'cloudLost' | 'cloudLostChat'
+export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou' | 'checking' | 'checked' | 'cloudLost' | 'cloudLostChat' | 'gptWorking' | 'gptLost' | 'gptLostChat'
 
 export interface CloudView {
   warm(accountId: string): boolean
@@ -104,6 +105,7 @@ export interface PlanContext {
   now: number
   usable: (engine: Engine, a: Account) => boolean
   warm: (a: Account) => boolean
+  standIn: boolean
   recentRuns: Record<string, number>
   engines: Engine[]
   where: WorkWhere
@@ -133,6 +135,7 @@ export function planExecution(ctx: PlanContext): Plan {
       usable: (a) => ctx.usable(engine, a),
       recentRuns: ctx.recentRuns,
       warm: engine === 'cloud' ? ctx.warm : undefined,
+      standIn: ctx.standIn,
     })
     if ('account' in pick) return { engine, account: pick.account }
     wait = sooner(wait, pick)
@@ -297,7 +300,7 @@ export class Runner {
   async handOver(): Promise<number> {
     const s = store.get()
     const cloud = this.deps.engines.cloud
-    if (!cloud || cloud.available?.() === false || !s.accounts.some((a) => cloudReady(a, s.secrets))) return 0
+    if (!cloud || cloud.available?.() === false || !s.accounts.some((a) => cloudReady(a, s.secrets) && (a.kind !== 'chatgpt' || s.settings.standIn))) return 0
     const drives: Promise<void>[] = []
     for (const [jobId, entry] of [...this.running]) {
       const job = store.get().jobs[jobId]
@@ -464,6 +467,7 @@ export class Runner {
       now,
       usable: (engine, a) => usableFor(engine, a, s),
       warm: (a) => this.deps.cloud?.warm(a.id) ?? false,
+      standIn: s.settings.standIn,
       recentRuns,
       engines: (['local', 'cloud'] as Engine[]).filter((e) => {
         const adapter = this.deps.engines[e]
@@ -553,13 +557,18 @@ export class Runner {
     }
     if (job.engine === engine && job.sessionId) return { resume: job.sessionId, prompt: continuePrompt() + notes }
     if (job.kind === 'chat') {
-      const session = s.threads[job.threadId]?.sessions[engine]
+      const last = s.threads[job.threadId]?.sessions[engine]
+      const session = last && !isGpt(last.sessionId) ? last : undefined
       const missed = this.threadMessages(job.threadId).filter((m) => m.createdAt < job.createdAt && (!session || m.createdAt > session.seenAt))
-      const context = transcript(missed, !!session)
+      const context = transcript(missed, !!session, new Set(s.accounts.filter((a) => a.kind === 'chatgpt').map((a) => a.id)))
       return { resume: session?.sessionId, prompt: (context ? `${context}\n\n${job.prompt}` : job.prompt) + notes }
     }
-    if (task?.session?.engine === engine) return { resume: task.session.sessionId, prompt: (job.prompt || continuePrompt()) + notes }
-    return { prompt: (task ? taskPrompt(task, job.prompt) : job.prompt) + notes }
+    if (task?.session?.engine === engine && !isGpt(task.session.sessionId)) return { resume: task.session.sessionId, prompt: (job.prompt || continuePrompt()) + notes }
+    return { prompt: (task ? taskPrompt(task, job.prompt, this.question(task)) : job.prompt) + notes }
+  }
+
+  private question(task: Task): string | undefined {
+    return this.threadMessages(task.threadId).findLast((m) => m.kind === 'question' && m.taskRefs?.includes(task.id))?.text
   }
 
   private bubble(job: Job): Message | undefined {
@@ -620,7 +629,7 @@ export class Runner {
           attach,
           checkpoint: own ? job.checkpoint : undefined,
           budgetUsd: job.kind === 'routine' ? s.settings.routineBudgetUsd : s.settings.taskBudgetUsd,
-          system: systemPrompt({ settings: s.settings, memory: this.deps.memory(), now: this.now(), where: engine === 'local' ? 'pc' : 'cloud', dirs: engine === 'local' ? this.deps.dirs : undefined }),
+          system: systemPrompt({ settings: s.settings, memory: this.deps.memory(), now: this.now(), where: engine === 'local' ? 'pc' : account.kind === 'chatgpt' ? 'chatgpt' : 'cloud', dirs: engine === 'local' ? this.deps.dirs : undefined }),
           model: currentModel(job.kind === 'task' ? s.settings.model : s.settings.chatModel),
           effort: s.settings.effort,
           permission: s.settings.permission,
@@ -945,6 +954,10 @@ export class Runner {
     appendMessage({ threadId: job.threadId, role: 'event', kind: 'error', text: message, jobId, taskRefs: job.taskId ? [job.taskId] : undefined })
   }
 
+  cloudStarted(job: CloudJob, at: number): void {
+    this.cloudStep(job, { n: 1, at, text: this.deps.text('gptWorking') }, true)
+  }
+
   cloudStep(job: CloudJob, step: RunStep, running: boolean): void {
     const id = `cloud-${job.id}-${step.n}`
     const activity: Activity = { id, label: step.text, status: running ? 'running' : 'done', at: step.at }
@@ -982,9 +995,10 @@ export class Runner {
     const prefix = `cloud-${job.id}-`
     if (job.kind === 'probe') {
       const account = info ? s.accounts.find((a) => a.id === info.account) : undefined
-      if (account?.cloud && result.status !== 'failed') upsertAccount({ ...account, cloud: { ...account.cloud, testedAt: result.at } })
+      if (account && (account.cloud || account.kind === 'chatgpt') && result.status !== 'failed') upsertAccount({ ...account, cloud: { ...account.cloud, testedAt: result.at } })
       return
     }
+    const accountId = info?.account
     const task = job.taskId ? s.tasks[job.taskId] : undefined
     const open = !!task && !task.deletedAt && task.status !== 'cancelled'
     if (task) patchTask(task.id, (t) => ({ steps: settleSteps(t.steps, prefix) }))
@@ -999,17 +1013,17 @@ export class Runner {
       if (!open) return
       if (result.status === 'ask') {
         patchTask(task.id, { status: 'needs-you' })
-        appendMessage({ id: cloudBubbleId(job.id), threadId: job.threadId, role: 'assistant', kind: 'question', text: result.text, taskRefs: refs, jobId: job.id })
+        appendMessage({ id: cloudBubbleId(job.id), threadId: job.threadId, role: 'assistant', kind: 'question', text: result.text, taskRefs: refs, jobId: job.id, accountId })
         this.deps.notify('needs-you', this.deps.text('needsYou'), firstParagraph(result.text), `cloud-${job.id}`)
         return
       }
       patchTask(task.id, { status: 'done', summary: result.text, finishedAt: now })
-      appendMessage({ id: cloudBubbleId(job.id), threadId: job.threadId, role: 'assistant', kind: 'task-update', text: firstParagraph(result.text), taskRefs: refs, jobId: job.id })
+      appendMessage({ id: cloudBubbleId(job.id), threadId: job.threadId, role: 'assistant', kind: 'task-update', text: firstParagraph(result.text), taskRefs: refs, jobId: job.id, accountId })
       this.deps.notify('done', this.deps.text('taskDone', { title: task.title }), firstParagraph(result.text), `cloud-${job.id}`)
       return
     }
     if (job.kind === 'routine') return this.deliverRoutine({ routineId: job.routineId, threadId: job.threadId, seed: `cloud-${job.id}`, jobId: job.id }, result.text)
-    patchMessage(this.cloudBubble(job).id, (m) => ({ text: result.text, pending: false, activity: settleSteps(m.activity, prefix) }))
+    patchMessage(this.cloudBubble(job, accountId).id, (m) => ({ text: result.text, pending: false, accountId: accountId ?? m.accountId, activity: settleSteps(m.activity, prefix) }))
   }
 
   cloudSettled(jobId: string, run: string, status: RunResult['status'], late: string[] = []): void {
@@ -1033,7 +1047,7 @@ export class Runner {
       void this.drive(jobId)
       return true
     }
-    const message = this.deps.text('cloudLost', { url: job.cloud.url ?? '' })
+    const message = this.deps.text(isGpt(run) ? 'gptLost' : 'cloudLost', { url: job.cloud.url ?? '' })
     this.settle(job, 'failed', message)
     if (entry?.messageId) patchMessage(entry.messageId, { pending: false })
     if (job.taskId) patchTask(job.taskId, { status: 'failed', summary: message, finishedAt: this.now() })
@@ -1050,7 +1064,7 @@ export class Runner {
     else if (job.kind === 'routine' && routine && !routine.deletedAt && (routine.lastRunAt ?? 0) <= job.createdAt) this.runRoutine(routine.id)
     else if (job.kind === 'chat' && bubble?.pending) {
       patchMessage(bubble.id, { pending: false })
-      appendMessage({ threadId: job.threadId, role: 'event', kind: 'error', text: this.deps.text('cloudLostChat', { url: url ?? '' }), jobId: job.id })
+      appendMessage({ threadId: job.threadId, role: 'event', kind: 'error', text: this.deps.text(isGpt(job.run) ? 'gptLostChat' : 'cloudLostChat', { url: url ?? '' }), jobId: job.id })
     }
     return true
   }

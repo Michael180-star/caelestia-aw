@@ -25,6 +25,7 @@ export interface RunInfo {
   keepAliveMin: number
   sessionId?: string
   sessionUrl?: string
+  pr?: number
 }
 
 export interface RunAlive {

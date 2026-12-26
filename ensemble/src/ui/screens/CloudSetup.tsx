@@ -157,7 +157,7 @@ export function CloudSetup({ accountId }: { accountId: string }) {
         <span className="cloud-status__dot" />
         <span className="cloud-status__text">
           {status.text}
-          {account.cloud && <small>{t('cloud.starts', { n: cloudStartsToday(usage, now), max: account.cloud.startsPerDay })}</small>}
+          {account.cloud && <small>{t('cloud.starts', { n: cloudStartsToday(usage, now), max: account.cloud.startsPerDay ?? DEFAULT_CLOUD_STARTS })}</small>}
         </span>
         {test?.url && <WebLink href={test.url}>{t('cloud.viewSession')}</WebLink>}
         {account.cloud && !hasToken && (

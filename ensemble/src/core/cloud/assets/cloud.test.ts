@@ -9,7 +9,7 @@ import { addDays } from '../../plan/days'
 import { feed, item, lesson, planState, series } from '../../plan/testkit'
 import { planText } from '../../plan/text'
 import { dayKey } from '../../time'
-import { TOOL_SPECS } from '../../tools'
+import { TOOL_SPECS } from '../../toolSpecs'
 
 const script = readFileSync(new URL('./cloud.mjs', import.meta.url), 'utf8')
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@localhost', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@localhost' }

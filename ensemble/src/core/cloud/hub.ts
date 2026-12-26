@@ -1,4 +1,4 @@
-import type { Account } from '../types'
+import type { Account, AccountUsage } from '../types'
 import type { CloudSeen } from '../store'
 import { store } from '../store'
 import { setUsage } from '../actions'
@@ -6,9 +6,11 @@ import { DEFAULT_CLOUD_STARTS } from '../accounts'
 import { addCloudStart, cloudStartsToday, emptyUsage } from '../limits'
 import { nextUtcMidnight } from '../time'
 import { uid } from '../ids'
-import { gitBlobSha } from '../github/api'
+import { gitBlobSha, GitHubError, missingRight, type PullComment } from '../github/api'
 import type { RepoSync } from '../github/sync'
+import { GPT_PREFIX, HELPER_PREFIX, isGpt, order, readAnswer, RUN as GPT_RUN, stateText } from './chatgpt'
 import { FireError, fireRoutine } from './fire'
+import { closeOrder, openOrder, publishAnswer } from './pulls'
 import {
   cancelPath,
   filePath,
@@ -32,6 +34,7 @@ import {
 } from './protocol'
 
 export interface CloudApply {
+  started(job: CloudJob, at: number): void
   step(job: CloudJob, step: RunStep, running: boolean): void
   tool(job: CloudJob, tool: RunTool): Promise<void>
   output(job: CloudJob, file: { id: string; name: string; path: string }): void
@@ -83,6 +86,9 @@ interface RunView {
   aliveSha: string | null
   alive: RunAlive | null
   tree: Record<string, RunJobTree>
+  started: number | null
+  comments: PullComment[]
+  commentsEtag: string | null
 }
 
 const MINUTE = 60_000
@@ -94,6 +100,10 @@ const AWAY_MS = 10 * MINUTE
 const CLEAN_AFTER_MS = 60 * MINUTE
 const DEAD_MS = 24 * 60 * MINUTE
 const GIVE_UP_MS = 7 * DEAD_MS
+const GPT_START_MS = 30 * MINUTE
+const GPT_ANSWER_MS = 180 * MINUTE
+const GPT_PAUSE_MS = 300 * MINUTE
+const BORN = /gpt-r?([0-9a-z]{8})[0-9a-z]{10}(?:-\d+)?$/
 
 const emptySeen = (): CloudSeen => ({ steps: {}, tools: {}, files: [], results: [] })
 
@@ -136,7 +146,7 @@ export class CloudHub {
   private view(run: string): RunView {
     let v = this.runs.get(run)
     if (!v) {
-      v = { run, info: null, infoSha: null, committed: false, jobs: new Map(), jobShas: new Map(), marks: new Set(), head: null, pushedAt: null, aliveSha: null, alive: null, tree: {} }
+      v = { run, info: null, infoSha: null, committed: false, jobs: new Map(), jobShas: new Map(), marks: new Set(), head: null, pushedAt: null, aliveSha: null, alive: null, tree: {}, started: null, comments: [], commentsEtag: null }
       this.runs.set(run, v)
     }
     return v
@@ -170,7 +180,7 @@ export class CloudHub {
   }
 
   private queueable(accountId: string, now: number): RunView[] {
-    const mine = [...this.runs.values()].filter((v) => v.info?.account === accountId)
+    const mine = [...this.runs.values()].filter((v) => v.info?.account === accountId && !v.info.pr)
     const rank = (v: RunView) => (this.idle(v, now) ? 0 : this.starting(v, now) ? 1 : this.busy(v, now) ? 2 : 3)
     return mine.filter((v) => rank(v) < 3).sort((a, b) => rank(a) - rank(b))
   }
@@ -179,6 +189,7 @@ export class CloudHub {
     const repo = this.deps.repo()
     if (!repo) throw new Error('no repository')
     const now = this.now()
+    if (req.account.kind === 'chatgpt') return this.order(repo, req, now)
     if (req.resume) {
       const v = this.runs.get(req.resume)
       if (!v || v.info?.account !== req.account.id || !this.idle(v, now)) throw new ResumeGone()
@@ -233,6 +244,37 @@ export class CloudHub {
     return { run, url: fired.url, fired: true }
   }
 
+  private async order(repo: RepoSync, req: DispatchRequest, now: number): Promise<Dispatched> {
+    if (req.resume) throw new ResumeGone()
+    const { id } = req.account
+    const pausedUntil = store.get().usage[id]?.cloudBlockedUntil ?? 0
+    if (pausedUntil > now && !req.fresh) throw new FireError(429, 'cloud blocked', pausedUntil)
+    const run = uid(GPT_RUN)
+    let pull
+    try {
+      pull = await openOrder(repo.gh, repo.branch, run, order(run, req.job, stateText(store.get(), now)))
+    } catch (e) {
+      if (!missingRight(e)) throw e
+      this.cloudState(id, now, { cloudError: 'rights' })
+      throw new FireError(403, 'no right to open pull requests')
+    }
+    const v = this.view(run)
+    v.info = { run, account: id, device: store.get().deviceId, firedAt: now, keepAliveMin: 0, sessionUrl: pull.url, pr: pull.number }
+    try {
+      await this.enqueue(repo, v, req)
+    } catch (e) {
+      this.runs.delete(run)
+      await closeOrder(repo.gh, run, pull.number)
+      throw e
+    }
+    if (store.get().usage[id]?.cloudError) this.cloudState(id, now, { cloudError: null })
+    return { run, url: pull.url, fired: true }
+  }
+
+  private cloudState(accountId: string, now: number, patch: Pick<AccountUsage, 'cloudError' | 'cloudBlockedUntil'>): void {
+    setUsage(accountId, (u) => ({ ...u, ...patch, cloudCheckedAt: now }), emptyUsage())
+  }
+
   private async enqueue(repo: RepoSync, v: RunView, req: DispatchRequest): Promise<void> {
     const job: CloudJob = { ...req.job, run: v.run }
     const changes = [{ path: jobPath(v.run, job.id), content: JSON.stringify(job, null, 2) }]
@@ -262,7 +304,9 @@ export class CloudHub {
     const repo = this.deps.repo()
     if (!repo) return
     await repo.commit([{ path, content: '{}' }], 'ensemble: cloud')
-    this.runs.get(run)?.marks.add(`${jobId}.${kind}`)
+    const v = this.runs.get(run)
+    v?.marks.add(`${jobId}.${kind}`)
+    if (isGpt(run)) await closeOrder(repo.gh, run, v?.info?.pr)
   }
 
   collect(): Promise<void> {
@@ -292,6 +336,7 @@ export class CloudHub {
     let failure: unknown = null
     for (const v of [...this.runs.values()]) {
       try {
+        await this.readPull(repo, v, now)
         await this.readRun(repo, v)
         await this.applyRun(repo, v)
       } catch (e) {
@@ -364,6 +409,32 @@ export class CloudHub {
       }
       for (const mark of marks.get(v.run) ?? []) v.marks.add(mark)
       if (!present.has(v.run) && !this.heads.has(v.run) && !fresh) this.runs.delete(v.run)
+    }
+  }
+
+  private async readPull(repo: RepoSync, v: RunView, now: number): Promise<void> {
+    const [id] = this.openJobs(v)
+    if (!v.info?.pr || !id || this.heads.has(v.run)) return
+    const { account, pr } = v.info
+    try {
+      const got = await repo.gh.comments(pr, v.commentsEtag)
+      if (got !== 'unchanged') [v.comments, v.commentsEtag] = [got.comments, got.etag]
+    } catch (e) {
+      if (missingRight(e)) return void (store.get().usage[account]?.cloudError === 'rights' || this.cloudState(account, now, { cloudError: 'rights' }))
+      if (e instanceof GitHubError && (e.status === 404 || e.status === 410)) return
+      throw e
+    }
+    const { started, answer } = readAnswer(v.comments, id, now)
+    v.started = started
+    if (answer) {
+      const head = await publishAnswer(repo.gh, v.run, id, answer, now)
+      if (head) this.heads.set(v.run, head)
+      await closeOrder(repo.gh, v.run, pr)
+      const usage = store.get().usage[account]
+      if (usage?.cloudError || usage?.cloudBlockedUntil) this.cloudState(account, now, { cloudError: null, cloudBlockedUntil: null })
+    } else if (started !== null && !this.seen(v.run).steps[id]) {
+      this.deps.apply.started(v.jobs.get(id)!, started)
+      this.markSeen(v.run, (x) => ({ ...x, steps: { ...x.steps, [id]: 1 } }))
     }
   }
 
@@ -453,11 +524,14 @@ export class CloudHub {
         const key = `${v.run}/${id}`
         const mine = job.origin === device
         if (this.reported.has(key) || (!mine && !this.away(job.origin, now))) continue
-        const neverStarted = !v.head && now - (v.info?.firedAt ?? job.createdAt) > START_GRACE_MS
+        const sent = v.info?.firedAt ?? job.createdAt
+        const pr = v.info?.pr
+        const neverStarted = !v.head && now - (pr ? (v.started ?? sent) : sent) > (!pr ? START_GRACE_MS : v.started ? GPT_ANSWER_MS : GPT_START_MS)
         if (!neverStarted && !silent && !(expired && a?.current !== id)) continue
         this.reported.add(key)
         try {
           if (!(await repo.claim(`cloud-lost-${id}`, job.createdAt, device))) continue
+          if (pr) this.cloudState(v.info!.account, now, { cloudBlockedUntil: now + GPT_PAUSE_MS })
           if (!(mine ? this.deps.apply.lost(id, v.run) : this.deps.apply.takeOver(job, v.run))) {
             this.reported.delete(key)
             continue
@@ -479,8 +553,22 @@ export class CloudHub {
       if (!over || !(handled || now - last > GIVE_UP_MS) || now - last < CLEAN_AFTER_MS || (!v.committed && !v.head)) continue
       await repo.removeWhere('cloud', (p) => p === runInfoPath(v.run) || p.startsWith(`${inboxDir(v.run)}/`), 'ensemble: cleanup')
       if (v.head) await repo.gh.deleteRef(runBranch(v.run))
+      if (isGpt(v.run)) await closeOrder(repo.gh, v.run, v.info?.pr)
       this.runs.delete(v.run)
       this.heads.delete(v.run)
+    }
+  }
+
+  async tidy(now: number): Promise<void> {
+    const repo = this.deps.repo()
+    if (!repo) return
+    for (const prefix of [GPT_PREFIX, HELPER_PREFIX]) {
+      const got = await repo.gh.matchingRefs(prefix)
+      for (const { branch } of got === 'unchanged' ? [] : got.refs) {
+        const born = BORN.exec(branch)
+        if (!born || this.runs.has(branch.slice(GPT_PREFIX.length)) || now - parseInt(born[1], 36) < DEAD_MS) continue
+        await repo.gh.deleteRef(branch)
+      }
     }
   }
 

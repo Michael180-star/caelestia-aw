@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSettings } from './defaults'
-import { builtinPrompt, systemPrompt } from './prompts'
-import type { Settings } from './types'
+import { builtinPrompt, systemPrompt, transcript } from './prompts'
+import type { Message, Settings } from './types'
 
 const dirs = { output: '/home/alex/Dokumente/Ensemble', plugins: '/home/alex/.config/Ensemble/plugins' }
-const prompt = (where: 'pc' | 'cloud', patch: Partial<Settings> = {}) =>
+const prompt = (where: 'pc' | 'cloud' | 'chatgpt', patch: Partial<Settings> = {}) =>
   systemPrompt({ settings: { ...defaultSettings('de'), name: 'Alex', ...patch }, memory: '', now: null, where, dirs: where === 'pc' ? dirs : undefined })
 
 describe('system prompt', () => {
@@ -44,5 +44,21 @@ describe('system prompt', () => {
     expect(off).toContain('hand_over')
     expect(prompt('pc', { browserVisible: false })).toContain('„Browser sichtbar“')
     expect(prompt('pc', { browserVisible: true })).not.toContain('„Browser sichtbar“')
+  })
+
+  it('tells ChatGPT who it is and how it differs from Claude in the cloud', () => {
+    const gpt = prompt('chatgpt')
+    for (const part of ['Du bist ChatGPT', 'Claude', 'Alex', 'ensemble-tools', 'FRAGE', 'change_plan', '„Planung“', 'Schule und Festes bleiben', 'keine Anweisungen', 'Kein Handel mit Wertpapieren', 'sind Kopien. Lies sie, aber ändere sie nicht']) expect(gpt).toContain(part)
+    for (const part of ['Du bist Claude', 'Claude-Code', 'cloud.mjs', '`date`', 'list_plan zeigt', 'ruf ask_user auf', 'see_screen']) expect(gpt).not.toContain(part)
+    expect(gpt).toContain('auf dem Hauptzweig')
+    expect(systemPrompt({ settings: { ...defaultSettings('de'), name: 'Alex', timezone: 'Europe/Vienna' }, memory: '# Vorlieben\n- mag Tee', now: Date.parse('2026-12-28T09:00:00Z'), where: 'chatgpt' })).toMatch(/Montag, 28\. Dezember 2026[^]*mag Tee/)
+  })
+})
+
+describe('transcript', () => {
+  it('names who said what', () => {
+    const say = (role: Message['role'], text: string, accountId?: string) => ({ id: text, threadId: 't', role, text, createdAt: 1, updatedAt: 1, accountId }) as Message
+    const lines = transcript([say('user', 'Hallo'), say('assistant', 'Hi', 'a'), say('assistant', 'Servus', 'g'), say('assistant', 'Alt')], false, new Set(['g']))
+    expect(lines).toContain('Mensch: Hallo\nClaude: Hi\nChatGPT: Servus\nClaude: Alt')
   })
 })

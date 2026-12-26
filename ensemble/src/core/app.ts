@@ -140,6 +140,7 @@ export class Ensemble {
       fetch: this.platform.fetch,
       token: (id) => this.platform.secrets.get(routineSecret(id)),
       apply: {
+        started: (job, at) => this.runner.cloudStarted(job, at),
         step: (job, step, running) => this.runner.cloudStep(job, step, running),
         tool: (job, tool) => this.runner.cloudTool(job, tool),
         output: (job, file) => this.runner.cloudOutput(job, file),
@@ -408,6 +409,8 @@ export class Ensemble {
         await attempt(async () => {
           await repo.expireClaims(now)
           await this.files.tidy(fileUse(store.get(), now), now)
+          await this.hub.tidy(now)
+          if (this.lackRights().length) await this.mayOpenPulls()
           this.expiredDay = utcDay(now)
         })
     }
@@ -680,12 +683,24 @@ export class Ensemble {
 
   async testCloud(accountId: string): Promise<string | null> {
     const account = store.get().accounts.find((a) => a.id === accountId)
-    if (!account?.cloud || !this.repo) throw new Error(this.text('noCloud'))
+    if (!account || !this.repo || (account.kind !== 'chatgpt' && !account.cloud)) throw new Error(this.text('noCloud'))
     const now = Date.now()
     const job = { id: uid('probe'), kind: 'probe' as const, title: 'Test', prompt: probePrompt(), system: '', threadId: MAIN_THREAD, origin: store.get().deviceId, createdAt: now }
     const { url } = await this.hub.dispatch({ job, account, keepAliveMin: 0, fresh: true })
     void this.sync()
     return url
+  }
+
+  private lackRights(): string[] {
+    const { accounts, usage } = store.get()
+    return accounts.map((a) => a.id).filter((id) => usage[id]?.cloudError === 'rights')
+  }
+
+  async mayOpenPulls(): Promise<boolean> {
+    if (!this.repo) throw new Error(this.text('noCloud'))
+    const ok = await this.repo.gh.mayOpenPulls(this.repo.branch)
+    if (ok) for (const id of this.lackRights()) setUsage(id, (u) => ({ ...u, cloudError: null, cloudCheckedAt: Date.now() }), emptyUsage())
+    return ok
   }
 
   private async dedupeAccounts() {

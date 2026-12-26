@@ -245,6 +245,53 @@ describe('app', () => {
     expect(JSON.parse(fake.files()[jobs[0]])).toMatchObject({ kind: 'probe', run })
   })
 
+  it('tests ChatGPT with a pull request, and its answer makes the account ready', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    store.set({ accounts: [account({ id: 'gpt', kind: 'chatgpt' })], usage: { gpt: usage({ cloudBlockedUntil: now + HOUR }) } })
+    app = new Ensemble(platform({ fake, secrets: linked(fake) }), text)
+    await app.start()
+    await app.sync()
+    expect(await app.testCloud('gpt')).toBe('https://github.com/alex/ensemble-daten/pull/1')
+    expect(fake.pulls[0]).toMatchObject({ state: 'open', title: 'Ensemble: Test' })
+    fake.answer(1, 'ENSEMBLE-ANTWORT FERTIG\nBereit')
+    vi.setSystemTime(now + 60_000)
+    await app.sync()
+    expect(store.get().accounts[0].cloud).toEqual({ testedAt: now })
+    expect(store.get().usage.gpt.cloudBlockedUntil).toBeNull()
+    expect(fake.pulls[0].state).toBe('closed')
+  })
+
+  it('notices that the GitHub token may open pull requests by now, on its own once a day and when asked', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    fake.pullRights = false
+    store.set({ accounts: [account({ id: 'gpt', kind: 'chatgpt', cloud: { testedAt: 1 } })] })
+    app = new Ensemble(platform({ fake, secrets: linked(fake) }), text)
+    await app.start()
+    await app.sync()
+    await expect(app.testCloud('gpt')).rejects.toThrow()
+    expect(store.get().usage.gpt.cloudError).toBe('rights')
+    expect(await app.mayOpenPulls()).toBe(false)
+    expect(store.get().usage.gpt.cloudError).toBe('rights')
+    fake.pullRights = true
+    expect(await app.mayOpenPulls()).toBe(true)
+    expect(store.get().usage.gpt.cloudError).toBeNull()
+    store.set({ usage: { gpt: usage({ cloudError: 'rights' }) } })
+    vi.setSystemTime(now + 24 * HOUR)
+    await app.sync()
+    expect(store.get().usage.gpt.cloudError).toBeNull()
+    expect(fake.pulls).toHaveLength(0)
+  })
+
+  it('once a day it clears away orders nobody waits for any more', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const old = `ensemble/chatgpt-gpt-${(now - 48 * HOUR).toString(36)}0123456789`
+    fake.write({ 'auftraege/alt.md': 'alt' }, old)
+    app = new Ensemble(platform({ fake, secrets: linked(fake) }), text)
+    await app.start()
+    await app.sync()
+    expect([...fake.refs.keys()]).toEqual(['main'])
+  })
+
   it('opens a file the cloud left in the repo', async () => {
     const fake = new FakeGitHub({ 'README.md': 'Daten', 'files/j1/bericht.md': '# Bericht' })
     const saved: [string, string][] = []

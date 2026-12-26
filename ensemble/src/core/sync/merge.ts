@@ -123,7 +123,7 @@ export function mergeUsage(local: AccountUsage | undefined, incoming: AccountUsa
     ...merged,
     cloudError: (cloudNewer || local.cloudError === 'token' ? local.cloudError : remote.cloudError) ?? null,
     cloudCheckedAt: Math.max(local.cloudCheckedAt ?? 0, remote.cloudCheckedAt ?? 0),
-    cloudBlockedUntil: Math.max(local.cloudBlockedUntil ?? 0, remote.cloudBlockedUntil ?? 0) || null,
+    cloudBlockedUntil: (cloudNewer ? local.cloudBlockedUntil : remote.cloudBlockedUntil) ?? null,
     cloudStarts: mergeStarts(local.cloudStarts, remote.cloudStarts),
   }
 }

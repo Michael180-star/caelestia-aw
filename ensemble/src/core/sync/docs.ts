@@ -45,6 +45,7 @@ const SHARED_SETTINGS = [
   'cloudKeepAliveMin',
   'executor',
   'executorFallback',
+  'standIn',
   'taskBudgetUsd',
   'routineBudgetUsd',
   'notify',

@@ -71,20 +71,21 @@ export function renewals(accounts: Account[], s: Access, now: number): { account
 }
 
 export function cloudReady(a: Account, secrets: Record<string, boolean>): boolean {
-  return a.kind === 'subscription' && !a.deletedAt && !!a.cloud?.routineId && secrets[routineSecret(a.id)] === true
+  if (a.deletedAt || a.kind === 'api') return false
+  return a.kind === 'chatgpt' ? !!a.cloud?.testedAt : !!a.cloud?.routineId && secrets[routineSecret(a.id)] === true
 }
 
 export const usableFor = (engine: Engine, a: Account, s: Access) => (engine === 'cloud' ? cloudReady(a, s.secrets) : usableHere(a, s))
 
 export function availability(a: Account, u: AccountUsage | undefined, engine: Engine, now: number, usable: boolean, warm = false): Availability {
   if (!a.enabled) return blocked('disabled')
-  if (engine === 'cloud' && a.kind !== 'subscription') return blocked('engine')
+  if (engine === 'cloud' && a.kind === 'api') return blocked('engine')
   if (!usable) return blocked(engine === 'cloud' ? 'no-cloud' : a.kind === 'api' ? 'no-secret' : 'login')
   if (!u) return OK
   if (engine === 'cloud') {
     if (u.cloudError) return blocked('no-cloud')
     if (!warm && u.cloudBlockedUntil && u.cloudBlockedUntil > now) return blocked('limit', u.cloudBlockedUntil)
-    if (!warm && cloudStartsToday(u, now) >= (a.cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS)) return blocked('cloud-starts', nextUtcMidnight(now))
+    if (!warm && a.kind === 'subscription' && cloudStartsToday(u, now) >= (a.cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS)) return blocked('cloud-starts', nextUtcMidnight(now))
   } else if (u.error && u.errorUntil && u.errorUntil > now) return blocked('account', u.errorUntil)
 
   if (a.kind !== 'api') {
@@ -107,6 +108,7 @@ export interface PickOptions {
   recentRuns: Record<string, number>
   usage?: Record<string, AccountUsage>
   warm?: (a: Account) => boolean
+  standIn?: boolean
 }
 
 export function headroom(a: Account, u: AccountUsage | undefined, now: number): number {
@@ -115,7 +117,13 @@ export function headroom(a: Account, u: AccountUsage | undefined, now: number): 
   return 100 - a.weeklyReservePct - used
 }
 
+const chatgpts = (accounts: Account[]) => accounts.filter((a) => a.kind === 'chatgpt' && !a.deletedAt).sort((a, b) => a.order - b.order)
+
 function rank(accounts: Account[], o: PickOptions): Account[] {
+  return [...rankClaude(accounts, o), ...(o.engine === 'cloud' && o.standIn ? chatgpts(accounts) : [])]
+}
+
+function rankClaude(accounts: Account[], o: PickOptions): Account[] {
   const pool = accounts.filter((a) => a.kind !== 'chatgpt').sort((a, b) => a.order - b.order)
   if (o.distribution === 'ordered') return pool
   if (o.distribution === 'subscriptions-first') {
@@ -150,9 +158,8 @@ export interface ExecutorOptions {
 export function executorFor(o: ExecutorOptions): Choice | null {
   const { executor, executorFallback, permission, terminal } = o.settings
   if (!executor || !terminal || permission === 'ask-always') return null
-  const pool = o.accounts.filter((a) => a.kind === 'chatgpt' && !a.deletedAt).sort((a, b) => a.order - b.order)
   let wait: Wait = { waitUntil: null }
-  for (const account of pool) {
+  for (const account of chatgpts(o.accounts)) {
     const av = availability(account, o.usage[account.id], 'local', o.now, o.usable(account))
     if (av.ok) return { account }
     wait = sooner(wait, waitFor(av))

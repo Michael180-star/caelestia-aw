@@ -858,6 +858,7 @@ describe('where work runs', () => {
     now: clock,
     usable: () => true,
     warm: () => false,
+    standIn: true,
     recentRuns: {},
     engines: ['local', 'cloud'],
     where: 'auto',
@@ -888,6 +889,15 @@ describe('where work runs', () => {
   it('a subscription at its limit on the PC is at its limit in the cloud too', () => {
     const blocked = { pro: usage({ blockedUntil: clock + HOUR }) }
     expect(planExecution(ctx({ usage: blocked }))).toEqual({ waitUntil: clock + HOUR, reason: 'limits' })
+  })
+
+  it('ChatGPT takes over in the cloud when Claude is at its limit, unless it shall not', () => {
+    const accounts = [cloudPro(), account({ id: 'gpt', kind: 'chatgpt', order: 1, cloud: { testedAt: 1 } })]
+    const blocked = { pro: usage({ blockedUntil: clock + HOUR }) }
+    expect(planExecution(ctx({ accounts }))).toMatchObject({ engine: 'local', account: { id: 'pro' } })
+    expect(planExecution(ctx({ accounts, usage: blocked }))).toMatchObject({ engine: 'cloud', account: { id: 'gpt' } })
+    expect(planExecution(ctx({ accounts, usage: blocked, standIn: false }))).toEqual({ waitUntil: clock + HOUR, reason: 'limits' })
+    expect(planExecution(ctx({ accounts, usage: blocked, where: 'pc' }))).toEqual({ waitUntil: clock + HOUR, reason: 'limits' })
   })
 })
 
@@ -1120,5 +1130,114 @@ describe('cloud work', () => {
     runner.recover()
     expect(store.get().jobs.jh.pin).toBeUndefined()
     expect(cloud.starts).toHaveLength(0)
+  })
+
+  describe('by ChatGPT', () => {
+    const gpt = () => account({ id: 'gpt', name: 'ChatGPT', kind: 'chatgpt', order: 1, cloud: { testedAt: 1 } })
+
+    function limited(over: Partial<RunnerDeps> = {}) {
+      const world = phone({ text: (key, vars) => (vars?.url ? `${key} ${vars.url}` : key), ...over })
+      store.set({ accounts: [cloudPro(), gpt()], usage: { pro: usage({ blockedUntil: clock + HOUR }) } })
+      return world
+    }
+
+    it('gets its own instructions and the whole conversation each time', async () => {
+      const { runner, cloud } = limited()
+      runner.send('main', 'Wie hoch ist der Großglockner?')
+      await flush()
+      expect(cloud.starts[0].account.id).toBe('gpt')
+      expect(cloud.starts[0].system).toContain('Du bist ChatGPT')
+      at(clock + 1000)
+      cloudAnswer(runner, cloud, 'gpt-1', '3798 Meter.')
+      expect(store.get().messages[cloudBubbleId(cloud.starts[0].jobId)]).toMatchObject({ text: '3798 Meter.', pending: false, accountId: 'gpt' })
+      at(clock + 1000)
+      runner.send('main', 'Und der Ortler?')
+      await flush()
+      expect(cloud.starts[1].resume).toBeUndefined()
+      expect(cloud.starts[1].prompt).toContain('Mensch: Wie hoch ist der Großglockner?\nChatGPT: 3798 Meter.')
+      at(clock + 1000)
+      cloudAnswer(runner, cloud, 'gpt-2', '3905 Meter.')
+      store.set({ usage: {} })
+      at(clock + 1000)
+      runner.send('main', 'Danke')
+      await flush()
+      expect(cloud.starts[2]).toMatchObject({ account: { id: 'pro' }, resume: undefined })
+      expect(cloud.starts[2].system).toContain('Du bist Claude')
+      expect(cloud.starts[2].prompt).toContain('ChatGPT: 3905 Meter.')
+    })
+
+    it('says who answered on a device that only collects the answer', () => {
+      const { runner } = limited()
+      const job = { id: 'j-pc', run: 'gpt-9', kind: 'chat' as const, title: '', prompt: 'x', system: '', threadId: 'main', origin: 'pc', createdAt: clock }
+      runner.cloudResult(job, { status: 'done', text: 'Hallo', at: clock }, { run: 'gpt-9', account: 'gpt', device: 'pc', firedAt: clock, keepAliveMin: 0, pr: 1 })
+      expect(store.get().messages[cloudBubbleId('j-pc')]).toMatchObject({ text: 'Hallo', accountId: 'gpt' })
+    })
+
+    it('shows that it has begun', async () => {
+      const { runner, cloud } = limited()
+      const task = createTask({ title: 'Recherche', goal: 'Flüge' })
+      runner.startTask(task.id)
+      await flush()
+      cloud.emit({ type: 'session', sessionId: 'gpt-1', url: 'https://github.com/alex/ensemble-daten/pull/1' })
+      runner.cloudStarted(cloudJob(cloud.starts[0], 'gpt-1'), clock)
+      expect(store.get().tasks[task.id].steps.at(-1)).toMatchObject({ label: 'gptWorking', status: 'running' })
+      expect(store.get().tasks[task.id].session?.url).toBe('https://github.com/alex/ensemble-daten/pull/1')
+    })
+
+    it('hands a question back and gives the answer along with it', async () => {
+      const { runner, cloud } = limited()
+      const task = createTask({ title: 'Referat', goal: 'Vulkane' })
+      runner.startTask(task.id)
+      await flush()
+      at(clock + 1000)
+      cloudAnswer(runner, cloud, 'gpt-1', 'Für welche Klasse?', 0, 'ask')
+      expect(store.get().tasks[task.id].status).toBe('needs-you')
+      at(clock + 1000)
+      runner.startTask(task.id, 'Für die vierte')
+      await flush()
+      expect(cloud.starts[1].resume).toBeUndefined()
+      expect(cloud.starts[1].prompt).toMatch(/Vulkane[^]*Für welche Klasse\?[^]*Für die vierte/)
+    })
+
+    it('a silent ChatGPT is named as the reason, not a cloud session', async () => {
+      const { runner, cloud } = limited()
+      const task = createTask({ title: 'Recherche', goal: 'Flüge' })
+      runner.startTask(task.id)
+      await flush()
+      const jobId = cloud.starts[0].jobId
+      for (const run of ['gpt-1', 'gpt-2']) {
+        cloud.emit({ type: 'session', sessionId: run, url: `https://github.com/${run}` })
+        runner.cloudLost(jobId, run)
+        await flush()
+      }
+      expect(store.get().tasks[task.id]).toMatchObject({ status: 'failed', summary: 'gptLost https://github.com/gpt-2' })
+      appendMessage({ id: cloudBubbleId('j-chat'), threadId: 'main', role: 'assistant', text: '', pending: true, jobId: 'j-chat' })
+      runner.cloudTakeOver({ id: 'j-chat', run: 'gpt-3', kind: 'chat', title: '', prompt: '', system: '', threadId: 'main', origin: 'pc', createdAt: clock }, 'https://github.com/gpt-3')
+      expect(Object.values(store.get().messages).filter((m) => m.kind === 'error').map((m) => m.text)).toContain('gptLostChat https://github.com/gpt-3')
+    })
+
+    it('a passed test makes the account ready, a failed one does not', () => {
+      const { runner } = limited()
+      store.set({ accounts: [{ ...gpt(), cloud: undefined }] })
+      const probe = { id: 'probe', run: 'gpt-1', kind: 'probe' as const, title: 'Test', prompt: '', system: '', threadId: 'main', origin: 'phone', createdAt: clock }
+      const info = { run: 'gpt-1', account: 'gpt', device: 'phone', firedAt: clock, keepAliveMin: 0, pr: 1 }
+      runner.cloudResult(probe, { status: 'failed', text: 'kaputt', at: clock }, info)
+      expect(store.get().accounts[0].cloud).toBeUndefined()
+      runner.cloudResult(probe, { status: 'done', text: 'Bereit', at: clock + 5 }, info)
+      expect(store.get().accounts[0].cloud).toEqual({ testedAt: clock + 5 })
+    })
+
+    it('quitting the PC hands work to ChatGPT only if it may stand in', async () => {
+      for (const standIn of [false, true]) {
+        const { runner, local, cloud } = pc()
+        store.set({ accounts: [account({ id: 'pro' }), gpt()], secrets: { pro: true }, jobs: {} })
+        patchSettings({ standIn })
+        runner.startTask(createTask({ title: 'Recherche', goal: 'Flüge' }).id)
+        await flush()
+        expect(local.starts).toHaveLength(1)
+        expect(await runner.handOver()).toBe(standIn ? 1 : 0)
+        expect(cloud.starts.map((s) => s.account.id)).toEqual(standIn ? ['gpt'] : [])
+      }
+    })
   })
 })

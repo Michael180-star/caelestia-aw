@@ -70,6 +70,14 @@ describe('merge', () => {
     expect(mergeUsage(gone, { ...fine, cloudCheckedAt: at + 9 }).cloudError).toBeNull()
   })
 
+  it('a cloud pause that ended is not brought back by an older copy', () => {
+    const paused = usage({ cloudCheckedAt: at, cloudBlockedUntil: at + 60_000 })
+    const free = usage({ cloudCheckedAt: at + 5, cloudBlockedUntil: null })
+    expect(mergeUsage(free, paused).cloudBlockedUntil).toBeNull()
+    expect(mergeUsage(paused, free).cloudBlockedUntil).toBeNull()
+    expect(mergeUsage(free, { ...paused, cloudCheckedAt: at + 9 }).cloudBlockedUntil).toBe(at + 60_000)
+  })
+
   it('memory lines from both sides survive', () => {
     expect(mergeLines('- a\n- c\n', '- a\n- b\n')).toBe('- a\n- b\n- c\n')
     expect(mergeLines('- a\n', '- a\n- b\n')).toBe('- a\n- b\n')

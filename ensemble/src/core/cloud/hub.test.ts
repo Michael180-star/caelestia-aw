@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { initialState, store } from '../store'
-import { account } from '../testkit'
+import { account, usage } from '../testkit'
 import { createGitHub } from '../github/api'
 import { FakeGitHub } from '../github/fake'
 import { RepoSync } from '../github/sync'
@@ -12,14 +12,16 @@ import type { CloudJob, RunResult, RunStep, RunTool } from './protocol'
 const T0 = Date.parse('2026-12-19T10:00:00Z')
 const MIN = 60_000
 const acc = account({ id: 'pro', cloud: { routineId: 'trig_pro', startsPerDay: 5 } })
+const gpt = account({ id: 'gpt', kind: 'chatgpt', cloud: { testedAt: 1 } })
 
 function recorder() {
-  const log = { steps: [] as [string, RunStep, boolean][], tools: [] as [string, RunTool][], outputs: [] as string[][], results: [] as [string, RunResult][], settled: [] as string[], late: [] as string[][], lost: [] as string[], takeOver: [] as string[], gone: [] as string[] }
+  const log = { steps: [] as [string, RunStep, boolean][], tools: [] as [string, RunTool][], outputs: [] as string[][], results: [] as [string, RunResult][], accounts: [] as (string | undefined)[], started: [] as [string, number][], settled: [] as string[], late: [] as string[][], lost: [] as string[], takeOver: [] as string[], gone: [] as string[] }
   const apply: CloudApply = {
+    started: (job, at) => void log.started.push([job.id, at]),
     step: (job, step, running) => void log.steps.push([job.id, step, running]),
     tool: async (job, tool) => void log.tools.push([job.id, tool]),
     output: (_job, file) => void log.outputs.push([file.id, file.name, file.path]),
-    result: (job, result) => void log.results.push([job.id, result]),
+    result: (job, result, info) => void (log.results.push([job.id, result]), log.accounts.push(info?.account)),
     settled: (id, _run, status, late) => void (log.settled.push(`${id}:${status}`), log.late.push(late)),
     lost: (id) => (log.lost.push(id), true),
     takeOver: (job) => (log.takeOver.push(job.id), true),
@@ -55,7 +57,7 @@ function cloudPush(fake: FakeGitHub, run: string, files: Record<string, unknown>
 
 beforeEach(() => {
   clock = T0
-  store.set({ ...initialState(), deviceId: 'pc', accounts: [acc], secrets: { 'routine:pro': true } })
+  store.set({ ...initialState(), deviceId: 'pc', accounts: [acc, gpt], secrets: { 'routine:pro': true } })
 })
 
 describe('cloud hub', () => {
@@ -309,5 +311,230 @@ describe('cloud hub', () => {
     await hub.collect()
     expect(fake.head(`claude/ensemble-${d.run}`)).toBeNull()
     expect(log.takeOver).toEqual([])
+  })
+})
+
+describe('cloud hub with ChatGPT', () => {
+  const ask = async (o: Partial<Parameters<CloudHub['dispatch']>[0]> = {}) => {
+    const world = setup()
+    await world.repo.pull()
+    const d = await world.hub.dispatch({ job: job('j1'), account: gpt, keepAliveMin: 10, ...o })
+    return { ...world, d }
+  }
+  const usageOf = () => store.get().usage.gpt
+
+  it('opens a pull request with the order and writes run info and job', async () => {
+    const { fake, fires, hub, d } = await ask()
+    expect(d).toMatchObject({ fired: true, url: 'https://github.com/alex/ensemble-daten/pull/1' })
+    expect(d.run).toMatch(/^gpt-/)
+    expect(fires).toEqual([])
+    expect(fake.pulls).toMatchObject([{ title: 'Ensemble: Recherche', head: `ensemble/chatgpt-${d.run}`, base: 'main', state: 'open' }])
+    for (const part of ['ENSEMBLE-ANTWORT j1 FERTIG', 'System', 'Jetzt ist Sa 19.12.2026', 'Mach es']) expect(fake.pulls[0].body).toContain(part)
+    expect(fake.files(`ensemble/chatgpt-${d.run}`)[`auftraege/${d.run}.md`]).toContain('Beschreibung des Pull Requests')
+    const files = fake.files()
+    expect(JSON.parse(files[`cloud/runs/${d.run}.json`])).toMatchObject({ run: d.run, account: 'gpt', device: 'pc', firedAt: T0, pr: 1, sessionUrl: d.url })
+    expect(JSON.parse(files[`cloud/inbox/${d.run}/j1.json`])).toMatchObject({ id: 'j1', run: d.run, prompt: 'Mach es' })
+    expect(Object.keys(files).filter((p) => p.startsWith('auftraege'))).toEqual([])
+    expect(hub.warm('gpt')).toBe(false)
+    const second = await hub.dispatch({ job: job('j2'), account: gpt, keepAliveMin: 10 })
+    expect([second.run === d.run, fake.pulls.length]).toEqual([false, 2])
+    await expect(hub.dispatch({ job: job('j3'), account: gpt, keepAliveMin: 10, resume: d.run })).rejects.toBeInstanceOf(ResumeGone)
+  })
+
+  it('tells a probe nothing about the person', async () => {
+    const { fake } = await ask({ job: { ...job('j1', 'probe'), title: 'Test', prompt: 'Sag Bereit' }, fresh: true })
+    expect(fake.pulls[0].title).toBe('Ensemble: Test')
+    expect(fake.pulls[0].body).toContain('Sag Bereit')
+    for (const part of ['System', 'Jetzt ist']) expect(fake.pulls[0].body).not.toContain(part)
+  })
+
+  it('sends nothing while the account is blocked, except for a test', async () => {
+    const { fake, hub, repo } = setup()
+    await repo.pull()
+    store.set({ usage: { gpt: usage({ cloudBlockedUntil: T0 + MIN }) } })
+    await expect(hub.dispatch({ job: job('j1'), account: gpt, keepAliveMin: 10 })).rejects.toMatchObject({ status: 429, retryAt: T0 + MIN })
+    expect(fake.pulls).toEqual([])
+    await hub.dispatch({ job: job('j2', 'probe'), account: gpt, keepAliveMin: 0, fresh: true })
+    expect(fake.pulls).toHaveLength(1)
+  })
+
+  it('notices a missing right and leaves nothing behind', async () => {
+    const { fake, hub, repo } = setup()
+    fake.pullRights = false
+    await repo.pull()
+    await expect(hub.dispatch({ job: job('j1'), account: gpt, keepAliveMin: 10 })).rejects.toMatchObject({ reason: 'token' })
+    expect(usageOf().cloudError).toBe('rights')
+    expect([...fake.refs.keys()]).toEqual(['main'])
+    expect(Object.keys(fake.files())).toEqual(['README.md'])
+    fake.pullRights = true
+    await hub.dispatch({ job: job('j2'), account: gpt, keepAliveMin: 10 })
+    expect(usageOf().cloudError).toBeNull()
+  })
+
+  it('takes the order back when it cannot be written down', async () => {
+    const { fake, hub, repo } = setup()
+    await repo.pull()
+    fake.failures.push({ method: 'PATCH', path: /^\/git\/refs\/heads\/main$/, status: 500 })
+    await expect(hub.dispatch({ job: job('j1'), account: gpt, keepAliveMin: 10 })).rejects.toMatchObject({ status: 500 })
+    expect(fake.pulls.map((p) => p.state)).toEqual(['closed'])
+    expect([...fake.refs.keys()]).toEqual(['main'])
+    await hub.collect()
+    expect(fake.calls.filter((c) => c.path.startsWith('/issues'))).toEqual([])
+  })
+
+  it('shows that ChatGPT works on it, once', async () => {
+    const { fake, hub, log } = await ask()
+    clock += MIN
+    await hub.collect()
+    expect(log.started).toEqual([])
+    fake.answer(1, 'ENSEMBLE-START j1')
+    await hub.collect()
+    await hub.collect()
+    expect(log.started).toEqual([['j1', clock]])
+    expect(log.results).toEqual([])
+    expect(fake.calls.filter((c) => c.path === '/issues/1/comments').map((c) => c.status)).toEqual([200, 200, 304])
+  })
+
+  it('turns the answer into a finished run, applies it once and closes the pull request', async () => {
+    const { fake, hub, log, d } = await ask()
+    clock += 5 * MIN
+    fake.answer(1, 'ENSEMBLE-START j1')
+    fake.answer(1, 'ENSEMBLE-ANTWORT j1 FERTIG\nDer Bericht liegt bei.\n```ensemble-tools\n[{"name":"remember","input":{"fact":"mag Tee"}}]\n```\n````ensemble-datei bericht.md\n# Bericht\n````')
+    await hub.collect()
+    expect(log.started).toEqual([])
+    expect(log.tools).toEqual([['j1', { n: 1, at: clock, name: 'remember', input: { fact: 'mag Tee' } }]])
+    expect(log.outputs).toEqual([[expect.stringMatching(/^out-j1-/), 'bericht.md', 'files/j1/bericht.md']])
+    expect(fake.files()['files/j1/bericht.md']).toBe('# Bericht\n')
+    expect(log.results).toEqual([['j1', { status: 'done', text: 'Der Bericht liegt bei.', at: clock }]])
+    expect(log.accounts).toEqual(['gpt'])
+    expect(log.settled).toEqual(['j1:done'])
+    expect(fake.pulls[0].state).toBe('closed')
+    expect([...fake.refs.keys()]).toEqual(['main', `claude/ensemble-${d.run}`])
+    const calls = fake.calls.length
+    await hub.collect()
+    expect(log.results).toHaveLength(1)
+    expect(fake.calls.slice(calls).filter((c) => c.path.startsWith('/issues'))).toEqual([])
+  })
+
+  it('takes over files from the branch of the pull request', async () => {
+    const { fake, hub, log, d } = await ask()
+    fake.write({ 'antwort/bild.png': 'PNG', 'antwort/daten/werte.csv': 'a;b', 'README.md': 'geändert' }, `ensemble/chatgpt-${d.run}`)
+    fake.answer(1, 'ENSEMBLE-ANTWORT j1 FERTIG\nZwei Dateien.')
+    await hub.collect()
+    expect(log.outputs.map(([, name]) => name).sort()).toEqual(['bild.png', 'daten-werte.csv'])
+    expect(fake.files()['files/j1/bild.png']).toBe('PNG')
+    expect(fake.files()['README.md']).toBe('Ensemble')
+  })
+
+  it('accepts an answer without a marker after three quiet minutes', async () => {
+    const { fake, hub, log } = await ask()
+    fake.answer(1, 'Die Hauptstadt ist Wien.')
+    await hub.collect()
+    clock += 2 * MIN
+    await hub.collect()
+    expect(log.results).toEqual([])
+    clock += MIN
+    await hub.collect()
+    expect(log.results.map(([, r]) => r.text)).toEqual(['Die Hauptstadt ist Wien.'])
+  })
+
+  it('leaves the answer to the device that was faster', async () => {
+    const { fake, hub, log, d } = await ask()
+    fake.answer(1, 'ENSEMBLE-ANTWORT j1 FERTIG\nBereit')
+    fake.beforeWrite = (method, path) => {
+      if (method !== 'POST' || path !== '/git/refs') return
+      fake.beforeWrite = null
+      cloudPush(fake, d.run, { 'out/j1/result.json': { status: 'done', text: 'vom Handy', at: clock } }, { done: ['j1'], ended: true })
+    }
+    await hub.collect()
+    await hub.collect()
+    expect(log.results.map(([, r]) => r.text)).toEqual(['vom Handy'])
+  })
+
+  it('gives up after half an hour without a sign and pauses the account', async () => {
+    const { fake, hub, log, d } = await ask()
+    clock += 29 * MIN
+    await hub.collect()
+    expect(log.lost).toEqual([])
+    clock += 2 * MIN
+    await hub.collect()
+    await hub.collect()
+    expect(log.lost).toEqual(['j1'])
+    expect(usageOf().cloudBlockedUntil).toBe(clock + 5 * 60 * MIN)
+    expect(fake.files()[`cloud/inbox/${d.run}/j1.moved`]).toBe('{}')
+    expect(fake.pulls[0].state).toBe('closed')
+    expect(fake.head(`ensemble/chatgpt-${d.run}`)).toBeNull()
+  })
+
+  it('waits three hours once ChatGPT has started', async () => {
+    const { fake, hub, log } = await ask()
+    clock += 10 * MIN
+    fake.answer(1, 'ENSEMBLE-START j1')
+    clock += 170 * MIN
+    await hub.collect()
+    expect(log.lost).toEqual([])
+    clock += 11 * MIN
+    await hub.collect()
+    expect(log.lost).toEqual(['j1'])
+  })
+
+  it('an answer ends the pause of the account', async () => {
+    const { fake, hub } = await ask()
+    store.set({ usage: { gpt: usage({ cloudBlockedUntil: clock + 60 * MIN, cloudError: 'rights', cloudCheckedAt: 1 }) } })
+    fake.answer(1, 'ENSEMBLE-ANTWORT j1 FERTIG\nBereit')
+    await hub.collect()
+    expect(usageOf()).toMatchObject({ cloudBlockedUntil: null, cloudError: null, cloudCheckedAt: clock })
+  })
+
+  it('closes the pull request of a cancelled order and ignores what still comes', async () => {
+    const { fake, hub, log, d } = await ask()
+    await hub.cancel(d.run, 'j1')
+    expect(fake.pulls[0].state).toBe('closed')
+    expect(fake.head(`ensemble/chatgpt-${d.run}`)).toBeNull()
+    fake.answer(1, 'ENSEMBLE-ANTWORT j1 FERTIG\nzu spät')
+    clock += 40 * MIN
+    await hub.collect()
+    expect([log.results, log.lost]).toEqual([[], []])
+  })
+
+  it('cleans up an hour later, also what stayed open', async () => {
+    const { fake, hub, d } = await ask()
+    fake.answer(1, 'ENSEMBLE-ANTWORT j1 FERTIG\nBereit')
+    fake.failures.push({ method: 'PATCH', path: /^\/pulls\/1$/, status: 502 }, { method: 'DELETE', path: /chatgpt/, status: 502 })
+    await hub.collect()
+    expect(fake.pulls[0].state).toBe('open')
+    clock += 61 * MIN
+    await hub.collect()
+    expect(fake.pulls[0].state).toBe('closed')
+    expect([...fake.refs.keys()]).toEqual(['main'])
+    expect(Object.keys(fake.files()).filter((p) => p.startsWith('cloud/'))).toEqual([])
+    expect(hub.known(d.run)).toBe(false)
+  })
+
+  it('a missing right to read comments is a matter of the account, not of the repository', async () => {
+    const { fake, hub } = await ask()
+    fake.pullRights = false
+    await hub.collect()
+    const told = usageOf()
+    expect(told.cloudError).toBe('rights')
+    clock += MIN
+    await hub.collect()
+    expect(usageOf()).toBe(told)
+    fake.pullRights = true
+    fake.failures.push({ method: 'GET', path: /^\/issues\/1/, status: 500 })
+    await expect(hub.collect()).rejects.toMatchObject({ status: 500 })
+  })
+
+  it('tidies up orders nobody knows about, once they are a day old', async () => {
+    const { fake, hub, repo, d } = await ask()
+    const born = (at: number) => at.toString(36) + 'abcdefghij'
+    const branches = { old: `ensemble/chatgpt-gpt-${born(T0 - 25 * 60 * MIN)}`, young: `ensemble/chatgpt-gpt-${born(T0 - 60 * MIN)}`, helper: `claude/gpt-r${born(T0 - 25 * 60 * MIN)}-1`, own: 'claude/gpt-notizen' }
+    for (const branch of Object.values(branches)) fake.write({ 'a.md': branch }, branch)
+    await createGitHub({ repo: fake.repo, token: fake.token, fetch: fake.fetch }).openPull({ title: 'Ensemble: alt', body: '', head: branches.old, base: 'main' })
+    await repo.pull()
+    await hub.collect()
+    await hub.tidy(clock)
+    expect([...fake.refs.keys()].sort()).toEqual([branches.own, `ensemble/chatgpt-${d.run}`, branches.young, 'main'].sort())
+    expect(fake.pulls.map((p) => p.state)).toEqual(['open', 'closed'])
   })
 })

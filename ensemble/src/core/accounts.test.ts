@@ -134,6 +134,7 @@ describe('cloud availability', () => {
     expect(cloudReady(pro, { [routineSecret('pro')]: true })).toBe(true)
     expect(cloudReady(pro, {})).toBe(false)
     expect(cloudReady(account({ id: 'pro' }), { [routineSecret('pro')]: true })).toBe(false)
+    expect(cloudReady({ ...pro, cloud: { testedAt: now } }, { [routineSecret('pro')]: true })).toBe(false)
     expect(availability(account({ id: 'key', kind: 'api' }), undefined, 'cloud', now, true).reason).toBe('engine')
     expect(availability(pro, undefined, 'cloud', now, false).reason).toBe('no-cloud')
   })
@@ -155,11 +156,24 @@ describe('cloud availability', () => {
 })
 
 describe('pickAccount', () => {
-  it('the cloud picks a subscription, never an api key or chatgpt', () => {
+  it('the cloud picks a subscription, never an api key', () => {
     const accounts = [account({ id: 'key', kind: 'api' }), account({ id: 'gpt', kind: 'chatgpt', order: 1 }), account({ id: 'pro', order: 2 })]
     expect(pickAccount(accounts, {}, opts({ engine: 'cloud' }))).toEqual({ account: accounts[2] })
     expect(pickAccount(accounts.slice(0, 2), {}, opts({ engine: 'cloud' }))).toEqual({ waitUntil: null })
     expect(pickAccount(accounts.slice(1), {}, opts())).toEqual({ account: accounts[2] })
+  })
+
+  it('ChatGPT stands in for Claude in the cloud, after every Claude account and never on the PC', () => {
+    const accounts = [account({ id: 'gpt', kind: 'chatgpt' }), account({ id: 'pro', order: 1 }), account({ id: 'max', order: 2 })]
+    const full = usage({ blockedUntil: now + hour })
+    const pick = (blocked: string[], over: Partial<PickOptions> = {}) => pickAccount(accounts, Object.fromEntries(blocked.map((id) => [id, full])), opts({ engine: 'cloud', standIn: true, ...over }))
+    for (const distribution of ['subscriptions-first', 'ordered', 'balanced'] as const) {
+      expect(pick(['pro'], { distribution })).toMatchObject({ account: { id: 'max' } })
+      expect(pick(['pro', 'max'], { distribution })).toMatchObject({ account: { id: 'gpt' } })
+    }
+    expect(pick(['pro', 'max'], { standIn: false })).toEqual({ waitUntil: now + hour })
+    expect(pick(['pro', 'max'], { engine: 'local' })).toEqual({ waitUntil: now + hour })
+    expect(pick(['pro', 'max', 'gpt'])).toEqual({ waitUntil: now + hour })
   })
 
   it('prefers a subscription whose cloud run is already awake', () => {
@@ -253,10 +267,19 @@ describe('executorFor', () => {
 })
 
 describe('chatgpt availability', () => {
-  it('works on the PC with the subscription limits and never in the cloud', () => {
+  it('works in the cloud once a test went through, on every device', () => {
+    const a = account({ id: 'gpt', kind: 'chatgpt', cloud: { testedAt: now } })
+    expect(cloudReady(a, {})).toBe(true)
+    expect(cloudReady({ ...a, cloud: undefined }, {})).toBe(false)
+    expect(cloudReady({ ...a, deletedAt: now }, {})).toBe(false)
+    expect(availability(a, usage({ cloudStarts: { pc: { day: '2026-12-11', count: 99 } } }), 'cloud', now, true).ok).toBe(true)
+    expect(availability(a, usage({ cloudError: 'rights' }), 'cloud', now, true).reason).toBe('no-cloud')
+    expect(availability(a, usage({ cloudBlockedUntil: now + hour }), 'cloud', now, true)).toMatchObject({ reason: 'limit', until: now + hour })
+  })
+
+  it('has the same limits on the PC and in the cloud', () => {
     const a = account({ id: 'gpt', kind: 'chatgpt', existingLogin: true, device: 'pc-1' })
     expect(availability(a, undefined, 'local', now, true).ok).toBe(true)
-    expect(availability(a, usage({ weekly: { utilization: 91, resetsAt: now + hour } }), 'local', now, true).reason).toBe('weekly-reserve')
-    expect(availability(a, undefined, 'cloud', now, true).reason).toBe('engine')
+    for (const engine of ['local', 'cloud'] as const) expect(availability(a, usage({ weekly: { utilization: 91, resetsAt: now + hour } }), engine, now, true).reason).toBe('weekly-reserve')
   })
 })

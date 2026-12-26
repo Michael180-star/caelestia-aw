@@ -6,8 +6,8 @@ export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type PermissionLevel = 'auto' | 'ask-risky' | 'ask-always' | 'full'
 
 export interface AccountCloud {
-  routineId: string
-  startsPerDay: number
+  routineId?: string
+  startsPerDay?: number
   testedAt?: number
 }
 
@@ -394,6 +394,7 @@ export interface Settings {
   cloudKeepAliveMin: number
   executor: boolean
   executorFallback: 'claude' | 'wait'
+  standIn: boolean
   voiceHandsFree: boolean
   voiceReadReplies: boolean
   voiceRate: number

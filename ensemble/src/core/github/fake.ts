@@ -310,7 +310,9 @@ export class FakeGitHub {
       return reply(201, { ref: body!.ref, object: { sha: body!.sha } })
     }
     if (method === 'DELETE' && (m = /^\/git\/refs\/heads\/(.+)$/.exec(path))) {
-      if (!this.refs.delete(decodeURIComponent(m[1]))) return reply(422, { message: 'Reference does not exist' })
+      const branch = decodeURIComponent(m[1])
+      if (!this.refs.delete(branch)) return reply(422, { message: 'Reference does not exist' })
+      for (const pull of this.pulls) if (pull.head === branch) pull.state = 'closed'
       return reply(204, null)
     }
     if (method === 'PUT' && (m = /^\/contents\/(.+)$/.exec(path))) {
