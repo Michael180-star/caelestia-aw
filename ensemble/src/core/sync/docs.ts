@@ -1,8 +1,10 @@
 import type { State } from '../store'
 import type { Account, AccountUsage, DayResult, Device, Feed, Job, Message, Output, PlanItem, PlanSeries, Routine, Settings, Task, Thread } from '../types'
+import type { Review } from '../learn/recall'
+import type { StudySet, StudySubject } from '../learn/types'
 import { shared } from '../limits'
 import { dayKey, utcDay } from '../time'
-import { mergeById, mergeLines, mergeMessage, mergePlan, mergeRecords, mergeStreak, mergeTask, mergeUsage, newer, theirs } from './merge'
+import { mergeById, mergeLines, mergeMessage, mergePlan, mergeRecords, mergeReviews, mergeStreak, mergeTask, mergeUsage, newer, theirs } from './merge'
 
 export const MEMORY_PREFIX = 'memory:'
 
@@ -14,8 +16,11 @@ export const paths = {
   settings: '/settings.json',
   series: '/series.json',
   streak: '/streak.json',
+  subjects: '/learn/subjects.json',
   plan: (at: number) => `/plan/${utcDay(at).slice(0, 7)}.json`,
   feed: (id: string) => `/feeds/${id}.json`,
+  set: (id: string) => `/learn/sets/${id}.json`,
+  progress: (id: string) => `/learn/progress/${id}.json`,
   messages: (threadId: string, at: number) => `/messages/${threadId}/${dayKey(at)}.json`,
   task: (id: string) => `/tasks/${id}.json`,
   device: (id: string) => `/devices/${id}.json`,
@@ -69,6 +74,8 @@ interface AccountsDoc {
 
 const values = <T>(r: Record<string, T>) => Object.values(r)
 
+export const isProgress = (path: string): boolean => path.startsWith(paths.progress('').slice(0, -5))
+
 export function buildDoc(path: string, s: State): string | null {
   if (isMemoryPath(path)) return s.memory[path.slice(MEMORY_PREFIX.length)]?.content ?? null
   const json = (v: unknown) => JSON.stringify(v)
@@ -79,11 +86,17 @@ export function buildDoc(path: string, s: State): string | null {
   if (path === paths.settings) return json(Object.fromEntries(SHARED_SETTINGS.map((k) => [k, s.settings[k]])))
   if (path === paths.series) return json(values(s.series))
   if (path === paths.streak) return json(s.streak)
+  if (path === paths.subjects) return json(values(s.subjects))
   const parts = path.split('/')
   if (parts[1] === 'plan') return json(values(s.plan).filter((i) => paths.plan(i.createdAt) === path))
   if (parts[1] === 'feeds') {
     const feed = s.feeds[parts[2].replace('.json', '')]
     return feed ? json(feed) : null
+  }
+  if (parts[1] === 'learn') {
+    const id = parts[3].replace('.json', '')
+    const doc = parts[2] === 'sets' ? s.sets[id] : s.reviews[id]
+    return doc ? json(doc) : null
   }
   if (parts[1] === 'messages') {
     const [threadId, day] = [parts[2], parts[3].replace('.json', '')]
@@ -130,7 +143,13 @@ export function applyDoc(path: string, content: string, s: State): Partial<State
   }
   if (path === paths.series) return { series: mergeById(s.series, data as PlanSeries[]) }
   if (path === paths.streak) return { streak: mergeStreak(s.streak, data as Record<string, DayResult>) }
+  if (path === paths.subjects) return { subjects: mergeById(s.subjects, data as StudySubject[]) }
+  if (isProgress(path)) {
+    const id = path.split('/')[3].replace('.json', '')
+    return { reviews: { ...s.reviews, [id]: mergeReviews(s.reviews[id], data as Record<string, Review>) } }
+  }
   const kind = path.split('/')[1]
+  if (kind === 'learn') return { sets: mergeById(s.sets, [data as StudySet]) }
   if (kind === 'plan') return { plan: mergeById(s.plan, data as PlanItem[], mergePlan) }
   if (kind === 'feeds') {
     const feed = data as Feed
@@ -157,6 +176,9 @@ export function allDocKeys(s: State): string[] {
   for (const id of Object.keys(s.feeds)) keys.add(paths.feed(id))
   if (Object.keys(s.series).length) keys.add(paths.series)
   if (Object.keys(s.streak).length) keys.add(paths.streak)
+  if (Object.keys(s.subjects).length) keys.add(paths.subjects)
+  for (const id of Object.keys(s.sets)) keys.add(paths.set(id))
+  for (const id of Object.keys(s.reviews)) keys.add(paths.progress(id))
   for (const j of values(s.jobs)) if (j.target === 'pc') keys.add(paths.relay(j.id))
   for (const path of Object.keys(s.memory)) keys.add(paths.memory(path))
   if (s.devices[s.deviceId]) keys.add(paths.device(s.deviceId))

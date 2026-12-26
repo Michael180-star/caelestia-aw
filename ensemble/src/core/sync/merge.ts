@@ -1,4 +1,5 @@
 import type { AccountUsage, DayResult, LimitWindow, Message, PlanItem, Spend, Task, TaskStatus } from '../types'
+import type { Review } from '../learn/recall'
 import { shared } from '../limits'
 
 interface Versioned {
@@ -52,6 +53,12 @@ export function mergePlan(a: PlanItem, b: PlanItem): PlanItem {
 export function mergeStreak(a: Record<string, DayResult>, b: Record<string, DayResult>): Record<string, DayResult> {
   const out = { ...a }
   for (const [day, result] of Object.entries(b)) if (out[day] !== 'kept') out[day] = result
+  return out
+}
+
+export function mergeReviews(a: Record<string, Review> = {}, b: Record<string, Review>): Record<string, Review> {
+  const out = { ...a }
+  for (const [id, r] of Object.entries(b)) if (!out[id] || r.last > out[id].last || (r.last === out[id].last && r.reps > out[id].reps)) out[id] = r
   return out
 }
 

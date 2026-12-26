@@ -20,7 +20,7 @@ import { dayKey, inQuietHours, utcDay } from './time'
 import { createGitHub, GitHubError } from './github/api'
 import { checkRepo, installCloudFiles } from './github/setup'
 import { RepoSync } from './github/sync'
-import { allDocKeys } from './sync/docs'
+import { allDocKeys, isProgress } from './sync/docs'
 import { storeHost } from './sync/host'
 import { CloudEngine } from './cloud/engine'
 import { ROUTINE_ID } from './cloud/fire'
@@ -36,6 +36,7 @@ const PULL_MS = 20_000
 const BUSY_PULL_MS = 5_000
 const PUSH_MS = 30_000
 const URGENT_MS = 1_500
+const LEARNING_MS = 90_000
 const BEAT_MS = 2 * 60_000
 const BACKOFF_MAX_MS = 5 * 60_000
 const PROBE_MS = 10 * 60_000
@@ -94,6 +95,7 @@ export class Ensemble {
   private pulledAt = 0
   private pushedAt = 0
   private pushSoon = false
+  private answeredAt = 0
   private soonTimer: ReturnType<typeof setTimeout> | null = null
   private backgroundTimer: ReturnType<typeof setTimeout> | null = null
   private backgroundKey: string | null = null
@@ -182,6 +184,7 @@ export class Ensemble {
     if (local) this.every(PROBE_MS, () => void this.checkLogins())
     this.stopWatch = store.subscribe((next, prev) => {
       if (next.dirty !== prev.dirty && next.dirty.some(urgent)) this.soon()
+      if (next.reviews !== prev.reviews) this.answeredAt = Date.now()
       if (next.plan !== prev.plan || next.feeds !== prev.feeds || next.settings.planStudy !== prev.settings.planStudy) this.planSoon()
       const inputs = next.repo !== prev.repo || next.secrets !== prev.secrets || next.accounts !== prev.accounts || next.settings !== prev.settings || next.memory !== prev.memory
       if (inputs || next.deviceId !== prev.deviceId || seenCount(next) !== seenCount(prev)) this.backgroundSoon()
@@ -345,7 +348,13 @@ export class Ensemble {
     if (!this.repo || now < this.backoffUntil) return false
     const busy = Object.values(store.get().jobs).some((j) => openJob(j) && (j.engine === 'cloud' || j.target === 'pc'))
     if (now - this.pulledAt >= (busy ? BUSY_PULL_MS : PULL_MS)) return true
-    return store.get().dirty.length > 0 && (this.pushSoon || now - this.pushedAt >= PUSH_MS)
+    return this.pushDue(now)
+  }
+
+  private pushDue(now: number): boolean {
+    const { dirty } = store.get()
+    if (!dirty.length || this.pushSoon) return dirty.length > 0
+    return now - this.pushedAt >= PUSH_MS && (now - this.answeredAt >= LEARNING_MS || !dirty.every(isProgress))
   }
 
   hurry(): void {
@@ -397,7 +406,7 @@ export class Ensemble {
       this.adoptLogin()
       await attempt(() => this.dedupeAccounts())
       if (!this.installed) await attempt(async () => (this.installed = (await installCloudFiles(repo.gh, repo), true)))
-      if (store.get().dirty.length && (this.pushSoon || now - this.pushedAt >= PUSH_MS)) {
+      if (this.pushDue(now)) {
         this.pushSoon = false
         await attempt(async () => {
           await this.push(repo)

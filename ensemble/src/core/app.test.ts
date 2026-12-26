@@ -14,6 +14,8 @@ import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, Loca
 import type { Account, Device, PlanItem, Routine, Task, UsageSnapshot } from './types'
 import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
+import { saveReview, saveSet } from './learn/actions'
+import { readSet } from './learn/format'
 import { putPlan } from './plan/actions'
 import { item, lesson, feed } from './plan/testkit'
 import { entry, FakeUntis } from './school/fake'
@@ -1021,6 +1023,31 @@ describe('leaving the app', () => {
     doc.visibilityState = 'hidden'
     doc.dispatchEvent(new Event('visibilitychange'))
     await vi.waitFor(() => expect(planned()).toBe(true))
+  })
+
+  it('holds answers back while you are learning, so a round is one change', async () => {
+    const doc = page('visible')
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    const a = await run([], platform({ fake, secrets: linked(fake) }))
+    const { set } = saveSet(readSet('# T\nFach: AC\n\n## A\n\n### Karte\nEins?\n= 1\n\n### Karte\nZwei?\n= 2').set)
+    vi.setSystemTime(Date.now() + 60_000)
+    await a.sync()
+    const saved = () => Object.keys(fake.files()).some((path) => path.startsWith('state/learn/progress/'))
+    saveReview(set.id, set.tasks[0].id, 3)
+    vi.setSystemTime(Date.now() + 40_000)
+    await a.sync()
+    expect(saved()).toBe(false)
+    saveReview(set.id, set.tasks[1].id, 3)
+    vi.setSystemTime(Date.now() + 80_000)
+    await a.sync()
+    expect(saved()).toBe(false)
+    vi.setSystemTime(Date.now() + 20_000)
+    await a.sync()
+    expect(saved()).toBe(true)
+    saveReview(set.id, set.tasks[0].id, 3)
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(store.get().dirty).toEqual([]))
   })
 
   it('lets the PC remind of what is open once in the evening, also when the app starts again', async () => {
