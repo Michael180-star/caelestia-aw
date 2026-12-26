@@ -140,6 +140,7 @@ export interface BackgroundConfig {
   device: string
   routines: Record<string, string>
   system: string
+  chatgpt?: string
   prompts: Record<Builtin, string>
   texts: { taskDone: string; needsYou: string; reply: string; plan: ReminderText }
   seen: string[]

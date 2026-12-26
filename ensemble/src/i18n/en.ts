@@ -961,7 +961,7 @@ export const en: Record<Key, string> = {
   'note.gptLostChat': 'ChatGPT did not answer. Look in ChatGPT under “Scheduled” whether a permission is waiting for you there, then send your message again. {url}',
   'note.gptUnread': 'ChatGPT wanted to change something in Ensemble, but Ensemble could not read it. Just say again what should change.',
   'note.gptRefused': 'ChatGPT wanted to make this change, but it did not work: {what}.',
-  'note.reply': 'Claude replied',
+  'note.reply': 'New reply',
   'note.planOpen': '{left} left to tick off for {n} days in a row',
   'note.planStart': '{left} left to tick off, then your streak begins',
   'note.loginSoon': 'Claude sign-in ends soon',

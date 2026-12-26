@@ -1066,7 +1066,7 @@ describe('background check on the phone', () => {
     const fake = new FakeGitHub({ 'README.md': 'Daten' })
     store.set({
       settings: { ...settings, name: 'Alex' },
-      accounts: [account({ id: 'pro', cloud: { routineId: 'trig_01ABC', startsPerDay: 5 } }), account({ id: 'api', kind: 'api' })],
+      accounts: [account({ id: 'pro', cloud: { routineId: 'trig_01ABC', startsPerDay: 5 } }), account({ id: 'gpt', kind: 'chatgpt', cloud: { testedAt: now } }), account({ id: 'api', kind: 'api' })],
       cloudSeen: { r1: { steps: {}, tools: {}, files: [], results: ['job-1'] } },
     })
     const secrets = linked(fake, { 'routine:pro': 'sk-ant-oat01-routine', api: 'sk-ant-api03-x' })
@@ -1085,6 +1085,7 @@ describe('background check on the phone', () => {
       seen: ['job-1'],
     })
     expect(configs[0]!.system).toContain('Die aktuelle Zeit liefert dir `date`')
+    expect(configs[0]!.chatgpt).toContain('Du bist ChatGPT')
     expect(store.get().usage.gone).toBeUndefined()
   })
 

@@ -505,6 +505,7 @@ export class Ensemble {
       device: s.deviceId,
       routines: await this.routineTokens(),
       system: systemPrompt({ settings: s.settings, memory: renderForPrompt(s.memory), now: null, where: 'cloud' }),
+      chatgpt: s.accounts.some((a) => a.kind === 'chatgpt' && cloudReady(a, {})) ? systemPrompt({ settings: s.settings, memory: renderForPrompt(s.memory), now: null, where: 'chatgpt' }) : undefined,
       prompts: { brief: builtinPrompt('brief', s.settings.name), checkin: builtinPrompt('checkin', s.settings.name), week: builtinPrompt('week', s.settings.name) },
       texts: { taskDone: this.text('taskDone', { title: '{title}' }), needsYou: this.text('needsYou'), reply: this.text('reply'), plan: this.planTexts() },
       seen: Object.values(s.cloudSeen).flatMap((x) => x.results),

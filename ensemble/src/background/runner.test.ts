@@ -8,8 +8,8 @@ import { RepoSync } from '../core/github/sync'
 import type { SyncHost } from '../core/sync/host'
 import { notificationId } from '../core/ids'
 import { QUIET } from '../core/prompts'
-import { item, series } from '../core/plan/testkit'
-import { account } from '../core/testkit'
+import { feed, item, lesson, series } from '../core/plan/testkit'
+import { account, usage } from '../core/testkit'
 import { utcDay } from '../core/time'
 import type { Account, AccountUsage, Device, PlanItem, Routine } from '../core/types'
 import type { BackgroundConfig } from '../platform/types'
@@ -63,8 +63,9 @@ function config(gh: FakeGitHub, over: Partial<BackgroundConfig> = {}): Backgroun
     device: DEVICE,
     routines: { pro: 'tok-pro', max: 'tok-max' },
     system: 'SYSTEM',
+    chatgpt: 'GPT-SYSTEM',
     prompts: { brief: 'BRIEF', checkin: 'CHECKIN', week: 'WEEK' },
-    texts: { taskDone: 'Fertig: {title}', needsYou: 'Braucht dich', reply: 'Claude hat geantwortet', plan: { open: 'Noch {left}, dann {n} Tage', start: 'Noch {left}, dann geht es los' } },
+    texts: { taskDone: 'Fertig: {title}', needsYou: 'Braucht dich', reply: 'Neue Antwort', plan: { open: 'Noch {left}, dann {n} Tage', start: 'Noch {left}, dann geht es los' } },
     seen: [],
     ...over,
   }
@@ -265,7 +266,7 @@ describe('background runner', () => {
     await p.check()
     expect(p.shown.map((n) => [n.id, n.title, n.body])).toEqual([
       [notificationId('cloud-job-ask'), 'Braucht dich', 'Welches Datum?'],
-      [notificationId('cloud-job-chat'), 'Claude hat geantwortet', 'Hier ist die Antwort.'],
+      [notificationId('cloud-job-chat'), 'Neue Antwort', 'Hier ist die Antwort.'],
       [notificationId('cloud-job-task'), 'Fertig: Steuer', 'Erledigt.'],
     ])
   })
@@ -311,6 +312,114 @@ describe('background runner', () => {
     await q.configure(config(off))
     await q.check()
     expect(q.shown).toEqual([])
+  })
+
+  describe('ChatGPT', () => {
+    const gpt = (over: Partial<Account> = {}) => account({ id: 'gpt', kind: 'chatgpt', order: 2, cloud: { testedAt: 1 }, ...over })
+    const spent = { pro: usage({ blockedUntil: now + HOUR }) }
+    const orders = (gh: FakeGitHub) => gh.pulls.map((p) => p.title)
+    const runs = (gh: FakeGitHub) => Object.keys(gh.files()).filter((f) => f.startsWith('cloud/runs/'))
+    const start = async (gh: FakeGitHub, over: Partial<BackgroundConfig> = {}) => {
+      const p = phone(gh)
+      await p.configure(config(gh, over))
+      await p.check()
+      return p
+    }
+
+    it('gets a due routine when no Claude has anything left', async () => {
+      const gh = repo({ accounts: [pro(), gpt()], usage: spent })
+      gh.write({
+        'state/plan/2026-12.json': JSON.stringify([item({ title: 'Zahnarzt', day: '2026-12-21', time: '15:00' })]),
+        'state/feeds/untis.json': JSON.stringify(feed([lesson('2026-12-22', '08:00', '08:50', 'Mathematik')], { fetchedAt: now })),
+      })
+      const p = await start(gh)
+      expect(p.fired).toEqual([])
+      expect(gh.pulls).toMatchObject([{ number: 1, title: 'Ensemble: Morgen-Brief', base: 'main', state: 'open' }])
+      const [pull] = gh.pulls
+      const id = jobId('brief', due)
+      for (const part of ['GPT-SYSTEM', 'BRIEF', `ENSEMBLE-ANTWORT ${id} FERTIG`, 'Zahnarzt', 'Mathematik', '[brief] Morgen-Brief', 'state/tasks']) expect(pull.body).toContain(part)
+      const run = pull.head.replace('ensemble/chatgpt-', '')
+      const files = gh.files()
+      expect(JSON.parse(files[`cloud/runs/${run}.json`])).toEqual({ run, account: 'gpt', device: DEVICE, firedAt: now, keepAliveMin: 0, pr: 1, sessionUrl: expect.stringContaining('/pull/1') })
+      expect(JSON.parse(files[`cloud/inbox/${run}/${id}.json`])).toMatchObject({ id, run, kind: 'routine', prompt: 'BRIEF', system: 'GPT-SYSTEM', routineId: 'brief', origin: DEVICE })
+      expect(gh.files(pull.head)[`auftraege/${run}.md`]).toBeTruthy()
+      vi.setSystemTime(now + 15 * MIN)
+      await p.check()
+      expect(orders(gh)).toHaveLength(1)
+      expect(await p.configure(config(gh))).toEqual({ starts: [] })
+    })
+
+    it('gets one pull request for each routine, and only after every Claude', async () => {
+      const checkin = routine({ id: 'check', title: 'Check-in', builtin: 'checkin', schedule: { type: 'daily', time: '07:02', days: [1] } })
+      const gh = repo({ routines: [routine(), checkin], accounts: [gpt(), pro({ order: 3 })] })
+      const p = phone(gh, () => 429)
+      await p.configure(config(gh))
+      await p.check()
+      expect(p.fired).toHaveLength(1)
+      expect(orders(gh)).toEqual(['Ensemble: Morgen-Brief', 'Ensemble: Check-in'])
+      expect(runs(gh)).toHaveLength(2)
+    })
+
+    it('is left alone when it is not ready, not wanted or silent, and by an app that was not opened since the update', async () => {
+      const worlds: [Parameters<typeof repo>[0], Partial<BackgroundConfig>?][] = [
+        [{ accounts: [pro(), gpt({ cloud: undefined })], usage: spent }],
+        [{ accounts: [pro(), gpt()], usage: spent, settings: { standIn: false } }],
+        [{ accounts: [pro(), gpt()], usage: { ...spent, gpt: usage({ cloudBlockedUntil: now + HOUR }) } }],
+        [{ accounts: [pro(), gpt()], usage: spent }, { chatgpt: undefined }],
+      ]
+      for (const [world, over] of worlds) {
+        const gh = repo(world)
+        await start(gh, over)
+        expect(gh.pulls).toEqual([])
+        expect(runs(gh)).toEqual([])
+      }
+    })
+
+    it('waits half an hour when GitHub refuses, and takes back what could not be written down', async () => {
+      const gh = repo({ accounts: [pro(), gpt()], usage: spent })
+      gh.pullRights = false
+      const p = await start(gh)
+      expect(runs(gh)).toEqual([])
+      gh.pullRights = true
+      vi.setSystemTime(now + 15 * MIN)
+      await p.check()
+      expect(gh.pulls).toEqual([])
+      vi.setSystemTime(now + 31 * MIN)
+      gh.failures.push({ method: 'PUT', path: /contents\/cloud\/inbox/, status: 500, times: 3 })
+      await p.check()
+      expect(gh.pulls.map((x) => x.state)).toEqual(['closed'])
+      gh.failures.length = 0
+      vi.setSystemTime(now + 46 * MIN)
+      await p.check()
+      expect(gh.pulls.map((x) => x.state)).toEqual(['closed', 'open'])
+    })
+
+    it('tells about its answer once, before any device has fetched it', async () => {
+      const gh = repo({ accounts: [pro(), gpt()], usage: spent })
+      const p = await start(gh)
+      const id = jobId('brief', due)
+      gh.answer(1, `ENSEMBLE-START ${id}`)
+      vi.setSystemTime(now + 15 * MIN)
+      await p.check()
+      expect(p.shown).toEqual([])
+      gh.answer(1, `ENSEMBLE-ANTWORT ${id} FERTIG\n## Guten Morgen\n\nHeute drei Dinge.`)
+      vi.setSystemTime(now + 30 * MIN)
+      await p.check()
+      await p.check()
+      finish(gh, gh.pulls[0].head.replace('ensemble/chatgpt-', ''), id, { text: '## Guten Morgen' })
+      await p.check()
+      expect(p.shown).toEqual([{ id: notificationId(`cloud-${id}`), title: 'Morgen-Brief', body: 'Guten Morgen', autoCancel: true }])
+    })
+
+    it('does not keep the phone from anything else when its answers cannot be read', async () => {
+      const gh = repo({ accounts: [pro(), gpt()], usage: spent, settings: { planRemindAt: '07:15' } })
+      gh.write({ 'state/plan/2026-12.json': JSON.stringify([item({ title: 'Zahnarzt', day: '2026-12-21' })]) })
+      const p = await start(gh)
+      gh.failures.push({ method: 'GET', path: /issues/, status: 403 })
+      vi.setSystemTime(now + 15 * MIN)
+      await p.check()
+      expect(p.shown).toMatchObject([{ body: 'Zahnarzt' }])
+    })
   })
 
   describe('the evening reminder', () => {

@@ -959,7 +959,7 @@ export const de = {
   'note.gptLostChat': 'ChatGPT hat nicht geantwortet. Schau in ChatGPT unter „Geplant“ nach, ob dort eine Freigabe auf dich wartet, und schick die Nachricht dann noch einmal. {url}',
   'note.gptUnread': 'ChatGPT wollte in Ensemble noch etwas ändern, aber Ensemble konnte es nicht lesen. Sag einfach noch einmal, was sich ändern soll.',
   'note.gptRefused': 'Diese Änderung wollte ChatGPT machen, sie ging nicht: {what}.',
-  'note.reply': 'Claude hat geantwortet',
+  'note.reply': 'Neue Antwort',
   'note.planOpen': 'Noch {left} abhaken, dann sind es {n} Tage in Folge',
   'note.planStart': 'Noch {left} abhaken, dann startet deine Streak',
   'note.loginSoon': 'Claude-Anmeldung endet bald',

@@ -1,17 +1,18 @@
-import { pcOnline, pickAccount } from '../core/accounts'
+import { cloudReady, pcOnline, pickAccount } from '../core/accounts'
 import { toBase64, utf8 } from '../core/base64'
 import { firstParagraph, parseReply } from '../core/brief'
+import { gptBranch, isGpt, order, readAnswer, RUN, stateText } from '../core/cloud/chatgpt'
 import { fireUrl } from '../core/cloud/fire'
 import { NOTIFY, REMIND_AT } from '../core/defaults'
 import { reminder, reminderDue } from '../core/plan/remind'
 import type { PlanState } from '../core/plan/view'
 import { firePayload, jobPath, parseRunTree, RUN_PREFIX, runInfoPath, runOf, type CloudJob, type RunInfo, type RunResult } from '../core/cloud/protocol'
-import type { TreeEntry } from '../core/github/api'
+import { pullComment, type RawComment, type TreeEntry } from '../core/github/api'
 import { notificationId, uid } from '../core/ids'
 import { emptyUsage } from '../core/limits'
 import { previousRun } from '../core/schedule'
 import { dayKey, inQuietHours, utcDay } from '../core/time'
-import type { Account, AccountUsage, DayResult, Device, NotifyKind, PlanItem, PlanSeries, Routine, Settings } from '../core/types'
+import type { Account, AccountUsage, DayResult, Device, Feed, NotifyKind, PlanItem, PlanSeries, Routine, Settings } from '../core/types'
 import type { BackgroundConfig, BackgroundReport } from '../platform/types'
 
 export interface RunnerResponse {
@@ -37,7 +38,10 @@ interface Fired {
   at: number
   sessionId?: string
   sessionUrl?: string
+  pr?: number
 }
+
+type Draft = Pick<CloudJob, 'id' | 'kind' | 'title' | 'prompt' | 'threadId' | 'routineId' | 'origin'>
 
 interface Pending {
   key: string
@@ -66,10 +70,11 @@ interface State {
   runs: Record<string, string>
   notified: string[]
   jobs: Record<string, JobMeta>
+  orders?: Record<string, { pr: number; at: number }>
   reminded?: string
 }
 
-type Shared = Pick<Settings, 'quietFrom' | 'quietTo' | 'notify' | 'planRemindAt'> & Partial<Pick<Settings, 'onboarded' | 'pauseAll' | 'workWhere' | 'distribution' | 'cloudKeepAliveMin'>>
+type Shared = Pick<Settings, 'quietFrom' | 'quietTo' | 'notify' | 'planRemindAt'> & Partial<Pick<Settings, 'onboarded' | 'pauseAll' | 'workWhere' | 'distribution' | 'cloudKeepAliveMin' | 'standIn'>>
 
 interface View {
   routines: Routine[]
@@ -87,7 +92,8 @@ interface Gh {
   get<T>(path: string): Promise<T>
   blob(sha: string): Promise<string>
   file(path: string): Promise<string | null>
-  put(path: string, text: string, message: string): Promise<boolean>
+  put(path: string, text: string, message: string, branch?: string): Promise<boolean>
+  send<T>(method: 'POST' | 'PATCH', path: string, body: object): Promise<T | null>
 }
 
 const CONFIG = 'config'
@@ -99,6 +105,7 @@ const BLOCK_MS = 30 * 60_000
 const KEEP = 200
 const TRIES = 3
 const DOCS = ['routines.json', 'accounts.json', 'settings.json']
+const TASKS_IN_REPO = 'Aufgaben, die Ensemble gerade erledigt, stehen in diesem Repository unter state/tasks, jede in einer eigenen Datei.'
 
 class Offline extends Error {}
 
@@ -155,6 +162,8 @@ export async function check(env: RunnerEnv): Promise<void> {
     if (!(e instanceof Offline)) throw e
   } finally {
     for (const id of Object.keys(st.jobs)) if (!st.inbox[id]) delete st.jobs[id]
+    const runs = new Set(Object.values(st.inbox).map((job) => job.run))
+    for (const run of Object.keys(st.orders ?? {})) if (!runs.has(run)) delete st.orders![run]
     for (const [id, until] of Object.entries(st.blocks)) if (until <= now) delete st.blocks[id]
     env.set(STATE, JSON.stringify(st))
   }
@@ -192,9 +201,13 @@ function github(env: RunnerEnv, c: BackgroundConfig): Gh {
       return text
     },
     file: (path) => raw(`/contents/${encodePath(path)}?ref=${encodeURIComponent(c.branch)}`),
-    async put(path, text, message) {
-      const body = JSON.stringify({ message, content: toBase64(utf8(text)), branch: c.branch })
+    async put(path, text, message, branch = c.branch) {
+      const body = JSON.stringify({ message, content: toBase64(utf8(text)), branch })
       return !!(await send(env, `${base}/contents/${encodePath(path)}`, { method: 'PUT', headers: { ...headers(), 'content-type': 'application/json' }, body }))
+    },
+    async send<T>(method: 'POST' | 'PATCH', path: string, body: object) {
+      const res = await send(env, base + path, { method, headers: { ...headers(), 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      return res ? ((await res.json()) as T) : null
     },
   }
 }
@@ -295,23 +308,25 @@ async function ensure(gh: Gh, path: string, text: string): Promise<boolean> {
 }
 
 async function dispatch(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State, v: View, now: number): Promise<void> {
-  let fired: Fired | null = null
-  let info = false
+  let warm: Fired | null = null
   for (const p of [...st.pending]) {
     const r = v.routines.find((x) => x.id === p.routine)
     if (!r || r.deletedAt || (!r.enabled && r.schedule.type !== 'once') || st.inbox[p.job]) {
       drop(st, p)
       continue
     }
-    fired ??= await fire(env, c, st, v, now)
+    const draft: Draft = { id: p.job, kind: 'routine', title: r.title, prompt: (r.builtin && c.prompts[r.builtin]) || r.prompt, threadId: r.threadId, routineId: r.id, origin: c.device }
+    const fired: Fired | null = warm ?? (await fire(env, gh, c, st, v, draft, now))
     if (!fired) return
-    const run: RunInfo = { run: fired.run, account: fired.account, device: c.device, firedAt: fired.at, keepAliveMin: v.settings?.cloudKeepAliveMin ?? 10, sessionId: fired.sessionId, sessionUrl: fired.sessionUrl }
-    info ||= await ensure(gh, runInfoPath(fired.run), json(run))
-    if (!info) return
-    const prompt = (r.builtin && c.prompts[r.builtin]) || r.prompt
-    const job: CloudJob = { id: p.job, run: fired.run, kind: 'routine', title: r.title, prompt, system: c.system, threadId: r.threadId, routineId: r.id, origin: c.device, createdAt: fired.at }
-    if (!(await ensure(gh, jobPath(fired.run, p.job), json(job)))) return
-    st.inbox[p.job] = { run: fired.run, sha: '' }
+    const { run, account, at, sessionId, sessionUrl, pr } = fired
+    const info: RunInfo = { run, account, device: c.device, firedAt: at, keepAliveMin: pr ? 0 : (v.settings?.cloudKeepAliveMin ?? 10), sessionId, sessionUrl, pr }
+    const job: CloudJob = { ...draft, run, system: pr ? c.chatgpt! : c.system, createdAt: at }
+    if ((fired !== warm && !(await ensure(gh, runInfoPath(run), json(info)))) || !(await ensure(gh, jobPath(run, p.job), json(job)))) {
+      if (pr) await gh.send('PATCH', `/pulls/${pr}`, { state: 'closed' })
+      return
+    }
+    if (!pr) warm = fired
+    st.inbox[p.job] = { run, sha: '' }
     st.jobs[p.job] = { kind: 'routine', title: r.title, routineId: r.id, origin: c.device }
     drop(st, p)
   }
@@ -330,27 +345,40 @@ function usageHere(env: RunnerEnv, st: State, v: View, c: BackgroundConfig, now:
   return out
 }
 
-async function fire(env: RunnerEnv, c: BackgroundConfig, st: State, v: View, now: number): Promise<Fired | null> {
-  const usable = (a: Account) => !a.deletedAt && !!a.cloud?.routineId && !!c.routines[a.id]
+async function fire(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State, v: View, draft: Draft, now: number): Promise<Fired | null> {
+  const usable = (a: Account) => (a.kind === 'chatgpt' ? !!c.chatgpt && cloudReady(a, {}) : !a.deletedAt && !!a.cloud?.routineId && !!c.routines[a.id])
   for (let i = 0; i < v.accounts.length; i++) {
-    const choice = pickAccount(v.accounts, usageHere(env, st, v, c, now), { engine: 'cloud', now, distribution: v.settings?.distribution ?? 'subscriptions-first', usable, recentRuns: {} })
+    const choice = pickAccount(v.accounts, usageHere(env, st, v, c, now), { engine: 'cloud', now, distribution: v.settings?.distribution ?? 'subscriptions-first', usable, recentRuns: {}, standIn: v.settings?.standIn ?? true })
     if (!('account' in choice)) return null
-    const a = choice.account
-    const run = uid('r')
-    const res = await send(env, fireUrl(a.cloud!.routineId!), {
-      method: 'POST',
-      headers: { authorization: `Bearer ${c.routines[a.id]}`, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ text: firePayload(run, c.branch) }),
-    })
-    if (!res) {
-      st.blocks[a.id] = now + BLOCK_MS
-      continue
-    }
-    env.set(STARTS, JSON.stringify([...startsOf(env), { account: a.id, at: now }]))
-    const data = ((await res.json().catch(() => null)) ?? {}) as { claude_code_session_id?: string; claude_code_session_url?: string }
-    return { run, account: a.id, at: now, sessionId: data.claude_code_session_id, sessionUrl: data.claude_code_session_url }
+    const fired = choice.account.kind === 'chatgpt' ? await ask(gh, c, st, v, draft, choice.account, now) : await start(env, c, choice.account, now)
+    if (fired) return fired
+    st.blocks[choice.account.id] = now + BLOCK_MS
   }
   return null
+}
+
+async function start(env: RunnerEnv, c: BackgroundConfig, a: Account, now: number): Promise<Fired | null> {
+  const run = uid('r')
+  const res = await send(env, fireUrl(a.cloud!.routineId!), {
+    method: 'POST',
+    headers: { authorization: `Bearer ${c.routines[a.id]}`, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ text: firePayload(run, c.branch) }),
+  })
+  if (!res) return null
+  env.set(STARTS, JSON.stringify([...startsOf(env), { account: a.id, at: now }]))
+  const data = ((await res.json().catch(() => null)) ?? {}) as { claude_code_session_id?: string; claude_code_session_url?: string }
+  return { run, account: a.id, at: now, sessionId: data.claude_code_session_id, sessionUrl: data.claude_code_session_url }
+}
+
+async function ask(gh: Gh, c: BackgroundConfig, st: State, v: View, draft: Draft, a: Account, now: number): Promise<Fired | null> {
+  const run = uid(RUN)
+  const head = gptBranch(run)
+  const plan = await readPlan(gh, st.trees.state!, true)
+  const state = `${stateText({ ...plan, tasks: {}, routines: Object.fromEntries(v.routines.map((r) => [r.id, r])) }, now)}\n\n${TASKS_IN_REPO}`
+  const { title, body, path, file } = order(run, { ...draft, system: c.chatgpt! }, state)
+  if (!(await gh.send('POST', '/git/refs', { ref: `refs/heads/${head}`, sha: st.head })) || !(await gh.put(path, file, 'ensemble: auftrag', head))) return null
+  const pull = await gh.send<{ number: number; html_url: string }>('POST', '/pulls', { title, body, head, base: c.branch })
+  return pull && { run, account: a.id, at: now, sessionUrl: pull.html_url, pr: pull.number }
 }
 
 async function notifyResults(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State, v: View, now: number): Promise<void> {
@@ -368,20 +396,36 @@ async function notifyResults(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: St
       for (const id of jobs) {
         const result = tree[id]?.result
         if (!result) continue
-        await notifyJob(env, gh, c, st, v, id, result, now)
+        await notifyJob(env, gh, c, st, v, id, async () => parse<RunResult>(await gh.blob(result)), now)
         remember(st.notified, id)
       }
     }
     st.runs[run] = head
   }
   for (const run of Object.keys(st.runs)) if (!heads.has(run)) delete st.runs[run]
+  for (const [id, { run }] of Object.entries(st.inbox)) {
+    if (!isGpt(run) || heads.has(run) || st.notified.includes(id) || c.seen.includes(id)) continue
+    const answer = await answerOf(gh, st, run, id, now)
+    if (!answer) continue
+    await notifyJob(env, gh, c, st, v, id, async () => answer, now)
+    remember(st.notified, id)
+  }
 }
 
-async function notifyJob(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State, v: View, id: string, resultSha: string, now: number): Promise<void> {
+async function answerOf(gh: Gh, st: State, run: string, id: string, now: number): Promise<RunResult | null> {
+  const orders = (st.orders ??= {})
+  const info = orders[run] ? null : parse<RunInfo>(await gh.file(runInfoPath(run)))
+  if (info?.pr) orders[run] = { pr: info.pr, at: info.firedAt }
+  if (!orders[run] || now - orders[run].at > CATCH_UP_MS) return null
+  const comments = await gh.get<RawComment[]>(`/issues/${orders[run].pr}/comments?per_page=100`).catch(() => [])
+  return readAnswer(comments.map(pullComment), id, now).answer
+}
+
+async function notifyJob(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State, v: View, id: string, read: () => Promise<RunResult | null>, now: number): Promise<void> {
   const meta = await jobMeta(gh, st, id)
   if (!meta || meta.kind === 'probe' || (meta.origin !== c.device && meta.kind !== 'routine')) return
   if (st.marks.includes(`${id}.cancel`) || st.marks.includes(`${id}.moved`)) return
-  const result = parse<RunResult>(await gh.blob(resultSha))
+  const result = await read()
   const s = v.settings
   if (!result || !s || now - result.at > CATCH_UP_MS) return
   const note = message(meta, result, v.routines.find((r) => r.id === meta.routineId), c)
@@ -417,7 +461,7 @@ async function remindPlan(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State
   if (note) env.notify({ id: notificationId(`plan-${day}`), ...note, actionTypeId: 'plan' })
 }
 
-async function readPlan(gh: Gh, state: string): Promise<PlanState> {
+async function readPlan(gh: Gh, state: string, withFeeds = false): Promise<PlanState> {
   const list = async (sha?: string) => (sha ? (await gh.get<TreeList>(`/git/trees/${sha}`)).tree : [])
   const read = async <T>(e?: TreeEntry) => (e ? parse<T>(await gh.blob(e.sha)) : null)
   const root = await list(state)
@@ -425,10 +469,12 @@ async function readPlan(gh: Gh, state: string): Promise<PlanState> {
   const items: PlanItem[] = []
   for (const month of await list(entry('plan')?.sha)) items.push(...((await read<PlanItem[]>(month)) ?? []))
   const series = (await read<PlanSeries[]>(entry('series.json'))) ?? []
+  const feeds: Feed[] = []
+  for (const e of withFeeds ? await list(entry('feeds')?.sha) : []) feeds.push(...[(await read<Feed>(e)) ?? []].flat())
   return {
     plan: Object.fromEntries(items.map((i) => [i.id, i])),
     series: Object.fromEntries(series.map((x) => [x.id, x])),
-    feeds: {},
+    feeds: Object.fromEntries(feeds.map((f) => [f.id, f])),
     streak: (await read<Record<string, DayResult>>(entry('streak.json'))) ?? {},
   }
 }
