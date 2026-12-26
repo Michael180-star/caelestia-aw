@@ -67,6 +67,12 @@ export interface Dispatched {
   fired: boolean
 }
 
+export interface CloudTest {
+  since: number
+  url: string | null
+  started: boolean
+}
+
 export class ResumeGone extends Error {
   constructor() {
     super('cloud run is gone')
@@ -137,6 +143,16 @@ export class CloudHub {
 
   url(run: string): string | null {
     return this.runs.get(run)?.info?.sessionUrl ?? null
+  }
+
+  private tests(accountId: string): { v: RunView; id: string }[] {
+    const mine = [...this.runs.values()].filter((v) => v.info?.account === accountId)
+    return mine.flatMap((v) => this.openJobs(v).flatMap((id) => (v.jobs.get(id)!.kind === 'probe' ? [{ v, id }] : [])))
+  }
+
+  testing(accountId: string): CloudTest | null {
+    const [last] = this.tests(accountId).sort((a, b) => b.v.info!.firedAt - a.v.info!.firedAt)
+    return last ? { since: last.v.info!.firedAt, url: last.v.info!.sessionUrl ?? null, started: last.v.started !== null } : null
   }
 
   warm(accountId: string): boolean {
@@ -249,6 +265,7 @@ export class CloudHub {
     const { id } = req.account
     const pausedUntil = store.get().usage[id]?.cloudBlockedUntil ?? 0
     if (pausedUntil > now && !req.fresh) throw new FireError(429, 'cloud blocked', pausedUntil)
+    if (req.job.kind === 'probe') for (const { v, id: probe } of this.tests(id)) await this.cancel(v.run, probe)
     const run = uid(GPT_RUN)
     let pull
     try {

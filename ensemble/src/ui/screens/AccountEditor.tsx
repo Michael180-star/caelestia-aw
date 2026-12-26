@@ -11,8 +11,10 @@ import { Sheet } from '../components/Sheet'
 import { useApp } from '../context'
 import { useNow } from '../hooks'
 import { ui } from '../state'
+import { ChatgptCloud } from './ChatgptCloud'
 import { ClaudeSignIn } from './ClaudeSignIn'
-import { CloudSetup, cloudHint } from './CloudSetup'
+import { CloudSetup } from './CloudSetup'
+import { cloudHint } from './cloudStatus'
 
 const CONSOLE_URL = 'https://console.anthropic.com/settings/keys'
 
@@ -20,7 +22,9 @@ const NAMES: Record<AccountKind, Key> = { subscription: 'accounts.defaultSubName
 
 const budget = (value: string) => (value.trim() === '' ? null : Math.max(0, Number(value.replace(',', '.')) || 0))
 
-export function AccountEditor({ account, onClose }: { account: Account | null; onClose: () => void }) {
+type View = 'form' | 'cloud'
+
+export function AccountEditor({ account, start = 'form', onClose }: { account: Account | null; start?: View; onClose: () => void }) {
   const t = useT()
   const app = useApp()
   const accounts = useEnsemble((s) => s.accounts)
@@ -40,7 +44,7 @@ export function AccountEditor({ account, onClose }: { account: Account | null; o
             <strong>{t('accounts.api')}</strong>
             <span>{t('accounts.apiHint')}</span>
           </button>
-          {app.platform.codex && (
+          {(app.platform.codex || !app.platform.local) && (
             <button onClick={() => pick('chatgpt')}>
               <Bot size={22} />
               <strong>{t('accounts.chatgpt')}</strong>
@@ -51,10 +55,10 @@ export function AccountEditor({ account, onClose }: { account: Account | null; o
       </Sheet>
     )
   }
-  return <EditForm draft={draft} isNew={!account} onChange={setDraft} onClose={onClose} />
+  return <EditForm draft={draft} isNew={!account} start={start} onChange={setDraft} onClose={onClose} />
 }
 
-function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: boolean; onChange: (a: Account) => void; onClose: () => void }) {
+function EditForm({ draft, isNew, start, onChange, onClose }: { draft: Account; isNew: boolean; start: View; onChange: (a: Account) => void; onClose: () => void }) {
   const t = useT()
   const app = useApp()
   const now = useNow()
@@ -67,7 +71,7 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
   const signedIn = useEnsemble((s) => !!stored && loginFor(stored, s.logins)?.ended === false)
   const [secret, setSecret] = useState('')
   const [byToken, setByToken] = useState(hasSecret)
-  const [view, setView] = useState<'form' | 'cloud'>('form')
+  const [view, setView] = useState<View>(start)
   const set = (patch: Partial<Account>) => onChange({ ...draft, ...patch })
   const latest = useRef(draft)
   latest.current = draft
@@ -119,7 +123,7 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
           </button>
         }
       >
-        <CloudSetup accountId={draft.id} />
+        {gpt ? <ChatgptCloud accountId={draft.id} /> : <CloudSetup accountId={draft.id} />}
       </Sheet>
     )
 
@@ -203,9 +207,9 @@ function EditForm({ draft, isNew, onChange, onClose }: { draft: Account; isNew: 
           <Slider value={draft.share} min={0} max={100} step={5} onChange={(share) => set({ share })} />
         </Field>
       )}
-      {sub && (
+      {(sub || gpt) && (
         <div className="card">
-          <Row label={t('cloud.title')} hint={cloudHint(t, stored ?? draft, usage, hasRoutineToken, now, lang)} onClick={() => void openCloud()} />
+          <Row label={t('cloud.title')} hint={cloudHint(t, stored ?? draft, usage, hasRoutineToken, gpt ? app.cloudTest(draft.id) : null, now, lang)} onClick={() => void openCloud()} />
         </div>
       )}
     </Sheet>

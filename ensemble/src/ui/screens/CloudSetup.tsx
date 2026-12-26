@@ -1,43 +1,21 @@
-import { useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { DEFAULT_CLOUD_STARTS, routineSecret } from '../../core/accounts'
 import { FireError, parseRoutineInput, ROUTINES_URL } from '../../core/cloud/fire'
 import { ROUTINE_PROMPT } from '../../core/cloud/protocol'
 import { DEFAULT_REPO } from '../../core/github/setup'
 import { cloudStartsToday } from '../../core/limits'
 import { useEnsemble } from '../../core/store'
-import type { Account, AccountUsage } from '../../core/types'
-import { useT, type Translate } from '../../i18n'
+import { useT } from '../../i18n'
 import { Field, Slider } from '../components/Form'
-import { Step, WebLink } from '../components/Steps'
+import { CopyBox, Step, WebLink } from '../components/Steps'
 import { useApp } from '../context'
-import { relative, stamp } from '../format'
 import { useNow } from '../hooks'
 import { ui } from '../state'
+import { claudeStatus, type CloudStatus } from './cloudStatus'
 
 const CODE_URL = 'https://claude.ai/code'
-const TEST_PATIENCE_MS = 6 * 60_000
-const CLOCK_SLACK_MS = 60_000
 
 type Test = { since: number; url: string | null }
-type Tone = 'ok' | 'wait' | 'bad' | 'off'
-
-function cloudStatus(t: Translate, account: Account, usage: AccountUsage | undefined, hasToken: boolean, test: Test | null, now: number, lang: 'de' | 'en'): { text: string; tone: Tone } {
-  const cloud = account.cloud
-  const tested = cloud?.testedAt
-  if (!cloud) return { text: t('cloud.statusOff'), tone: 'off' }
-  if (!hasToken) return { text: t('cloud.statusNoToken'), tone: 'off' }
-  if (usage?.cloudError === 'token') return { text: t('cloud.statusToken'), tone: 'bad' }
-  if (usage?.cloudError === 'routine') return { text: t('cloud.statusRoutine'), tone: 'bad' }
-  if (test && !(tested && tested > test.since - CLOCK_SLACK_MS)) return now - test.since > TEST_PATIENCE_MS ? { text: t('cloud.statusNoAnswer'), tone: 'bad' } : { text: t('cloud.statusTesting'), tone: 'wait' }
-  if (usage?.cloudBlockedUntil && usage.cloudBlockedUntil > now) return { text: t('cloud.statusLimit', { when: stamp(usage.cloudBlockedUntil, now, lang, { yesterday: t('time.yesterday') }) }), tone: 'wait' }
-  if (tested) return { text: t('cloud.statusTested', { when: relative(tested, now, lang) }), tone: 'ok' }
-  return { text: t('cloud.statusUntested'), tone: 'wait' }
-}
-
-export function cloudHint(t: Translate, account: Account, usage: AccountUsage | undefined, hasToken: boolean, now: number, lang: 'de' | 'en'): string {
-  return account.cloud ? cloudStatus(t, account, usage, hasToken, null, now, lang).text : t('cloud.offHint')
-}
 
 export function CloudSetup({ accountId }: { accountId: string }) {
   const t = useT()
@@ -57,7 +35,7 @@ export function CloudSetup({ accountId }: { accountId: string }) {
   const [guide, setGuide] = useState(!account?.cloud)
   if (!account) return null
 
-  const status = cloudStatus(t, account, usage, hasToken, test, now, lang)
+  const status = claudeStatus(t, account, usage, hasToken, test, now, lang)
   const testing = status.tone === 'wait' && test !== null
   const ready = !!account.cloud && hasToken
   const changed = !ready || routine.trim() !== account.cloud?.routineId || token.trim() !== '' || starts !== account.cloud?.startsPerDay
@@ -153,27 +131,15 @@ export function CloudSetup({ accountId }: { accountId: string }) {
   return (
     <div className="cloud-setup">
       <p className="cloud-setup__intro">{t('cloud.intro')}</p>
-      <div className={`cloud-status cloud-status--${status.tone}`}>
-        <span className="cloud-status__dot" />
-        <span className="cloud-status__text">
-          {status.text}
-          {account.cloud && <small>{t('cloud.starts', { n: cloudStartsToday(usage, now), max: account.cloud.startsPerDay ?? DEFAULT_CLOUD_STARTS })}</small>}
-        </span>
+      <StatusLine status={status} more={account.cloud && t('cloud.starts', { n: cloudStartsToday(usage, now), max: account.cloud.startsPerDay ?? DEFAULT_CLOUD_STARTS })}>
         {test?.url && <WebLink href={test.url}>{t('cloud.viewSession')}</WebLink>}
         {account.cloud && !hasToken && (
           <button className="link-btn" onClick={() => ui.set({ screen: 'sync' })}>
             {t('cloud.fetchToken')}
           </button>
         )}
-      </div>
-      {!repo && (
-        <div className="cloud-needs">
-          <p>{t('cloud.needsRepo')}</p>
-          <button className="btn btn--ghost btn--small" onClick={() => ui.set({ screen: 'sync' })}>
-            {t('cloud.openSync')}
-          </button>
-        </div>
-      )}
+      </StatusLine>
+      {!repo && <NeedsRepo />}
       {guide ? (
         <ol className="guide">
           <Step n={1} title={t('cloud.step1')}>
@@ -209,23 +175,26 @@ export function CloudSetup({ accountId }: { accountId: string }) {
   )
 }
 
-function CopyBox({ text }: { text: string }) {
-  const t = useT()
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch {
-      ui.toast(t('common.copyFailed'))
-    }
-  }
+export function StatusLine({ status, more, children }: { status: CloudStatus; more?: string; children?: ReactNode }) {
   return (
-    <div className="copy-box">
-      <p>{text}</p>
-      <button className="btn btn--ghost btn--small" onClick={() => void copy()}>
-        {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t('cloud.copied') : t('cloud.copy')}
+    <div className={`cloud-status cloud-status--${status.tone}`} role="status">
+      <span className="cloud-status__dot" />
+      <span className="cloud-status__text">
+        {status.text}
+        {more && <small>{more}</small>}
+        {children}
+      </span>
+    </div>
+  )
+}
+
+export function NeedsRepo() {
+  const t = useT()
+  return (
+    <div className="cloud-needs">
+      <p>{t('cloud.needsRepo')}</p>
+      <button className="btn btn--ghost btn--small" onClick={() => ui.set({ screen: 'sync' })}>
+        {t('cloud.openSync')}
       </button>
     </div>
   )

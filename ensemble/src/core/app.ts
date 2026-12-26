@@ -24,7 +24,7 @@ import { allDocKeys } from './sync/docs'
 import { storeHost } from './sync/host'
 import { CloudEngine } from './cloud/engine'
 import { ROUTINE_ID } from './cloud/fire'
-import { CloudHub } from './cloud/hub'
+import { CloudHub, type CloudTest } from './cloud/hub'
 import { LocalEngine } from './local/adapter'
 import { pairingCode, type Pairing } from './pairing'
 import { EVERY_MS, FEED_IDS, Feeds, type Access } from './school/feeds'
@@ -454,6 +454,7 @@ export class Ensemble {
     const info = await checkRepo(createGitHub({ repo, token: secret, fetch: this.platform.fetch }))
     await this.platform.secrets.set(GITHUB_SECRET, secret)
     this.dropRepo()
+    this.expiredDay = ''
     store.set((s) => ({
       repo: { name: repo, branch: info.defaultBranch },
       secrets: { ...s.secrets, [GITHUB_SECRET]: true },
@@ -690,6 +691,10 @@ export class Ensemble {
     const { url } = await this.hub.dispatch({ job, account, keepAliveMin: 0, fresh: true })
     void this.sync()
     return url
+  }
+
+  cloudTest(accountId: string): CloudTest | null {
+    return this.hub.testing(accountId)
   }
 
   private lackRights(): string[] {

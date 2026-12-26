@@ -25,10 +25,11 @@ Ein Tag `ensemble-v*` hängt alle Pakete zusätzlich an ein Release.
 
 1. **PC:** Mit der E-Mail deines Claude-Abos anmelden. Ensemble lädt dafür Claude Code (etwa 300 MB) und öffnet den
    Browser. Weitere Abos meldest du genauso an.
-2. **Abgleich & Cloud:** ein privates Repo `ensemble-daten` anlegen, ein Token nur für dieses Repo erstellen und beides
-   einfügen. Ensemble führt mit vorbefüllten Links durch.
+2. **Abgleich & Cloud:** ein privates Repo `ensemble-daten` anlegen, ein Token nur für dieses Repo erstellen (Rechte:
+   „Contents“ und „Pull requests“) und beides einfügen. Ensemble führt mit vorbefüllten Links durch.
 3. **Pro Abo „In der Cloud arbeiten“:** in claude.ai eine Routine anlegen, ID und Token einfügen und testen. Dann
-   arbeitet Ensemble weiter, wenn der PC aus ist.
+   arbeitet Ensemble weiter, wenn der PC aus ist. Mit ChatGPT geht das auch, siehe
+   [ChatGPT in der Cloud](#chatgpt-in-der-cloud).
 4. **Handy:** Am PC *Einstellungen → Handy* öffnen und den ersten Code mit der Handy-Kamera scannen. Er lädt die App.
    Danach in der App „Mit PC verbinden“ antippen und den zweiten Code scannen.
 
@@ -120,14 +121,32 @@ Streak bekommen die kleinen Figuren neue Outfits. Ist abends noch etwas offen, e
 
 ## ChatGPT als Ausführer
 
-Mit einem ChatGPT-Abo übernimmt ChatGPT am PC die Handarbeit: Claude plant und prüft, ChatGPT führt Befehle aus,
-bearbeitet Dateien und bedient den Browser. Das spart Claude-Limit.
+Mit einem ChatGPT-Abo übernimmt ChatGPT die Handarbeit: Claude plant und prüft, ChatGPT führt aus. Am PC sind das
+Befehle, Dateien und der Browser, in der Cloud ganze Teilaufgaben. Das spart Claude-Limit.
 
-- **Einrichten:** Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Beim ersten Mal lädt Ensemble
-  das offizielle Codex von OpenAI (etwa 160 MB) und öffnet die Anmeldung im Browser.
+- **Am PC einrichten:** Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Beim ersten Mal lädt
+  Ensemble das offizielle Codex von OpenAI (etwa 160 MB) und öffnet die Anmeldung im Browser.
 - **Limits:** 5 Stunden und Woche wie bei den Claude-Abos, mit eigener Wochenreserve.
 - **Am Limit:** Claude macht allein weiter, oder Ensemble wartet. Das stellst du unter Konten & Limits bei ChatGPT ein.
-- **Nur am PC** und nicht bei „Immer fragen“. In der Cloud arbeitet Claude allein.
+- **„Immer fragen“:** Dann macht Claude am PC alles selbst.
+
+### ChatGPT in der Cloud
+
+Mit ChatGPT Plus oder höher arbeitet ChatGPT auch, wenn der PC aus ist. Claude und ChatGPT reden dabei über dein privates
+Repo: Für jeden Auftrag öffnet Ensemble einen Pull Request, ChatGPT antwortet mit einem Kommentar, Ensemble übernimmt die
+Antwort und schließt den Pull Request.
+
+- **Teilaufgaben:** Claude gibt in der Cloud passende Teile einer Aufgabe an ChatGPT ab und prüft das Ergebnis.
+- **Einspringen:** Ist bei allen Claude-Abos nichts mehr frei, beantwortet ChatGPT den Chat und übernimmt Aufgaben und
+  Routinen. Abschalten kannst du das unter Konten & Limits.
+- **Einrichten:** Konten & Limits → ChatGPT → „In der Cloud arbeiten“, am PC oder am Handy. Vier Schritte, einmal für alle
+  Geräte: dem GitHub-Token „Pull requests“ erlauben, GitHub in ChatGPT verbinden, dort eine Aufgabe mit dem fertigen Text
+  anlegen, testen.
+- **Was ChatGPT sieht:** alles, was im Repo `ensemble-daten` liegt, also Chats, Plan und Gedächtnis.
+- **Limits:** ChatGPT rechnet die Arbeit in der Cloud auf dasselbe Limit an wie Codex am PC. Ensemble hält deine Reserve
+  ein, solange es den Stand kennt. Den liest nur der PC aus.
+- **Keine Antwort:** Fängt ChatGPT 30 Minuten lang nicht an, geht der Auftrag an ein anderes Konto und ChatGPT macht
+  fünf Stunden Pause. Meistens wartet dann in ChatGPT unter „Geplant“ eine Freigabe.
 
 ## Gedächtnis
 

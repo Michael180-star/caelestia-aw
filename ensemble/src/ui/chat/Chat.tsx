@@ -150,6 +150,7 @@ function AssistantMessage({ message }: { message: Message }) {
   const t = useT()
   const tasks = useEnsemble((s) => s.tasks)
   const live = useEnsemble((s) => (message.pending && message.jobId ? s.live[message.jobId] : undefined))
+  const gpt = useEnsemble((s) => s.accounts.some((a) => a.id === message.accountId && a.kind === 'chatgpt'))
   const refs = message.taskRefs ?? NO_REFS
   const raw = live?.text ? (message.text ? `${message.text}\n\n${live.text}` : live.text) : message.text
   const { text, linked } = useMemo(() => linkTasks(raw, refs, tasks), [raw, refs, tasks])
@@ -166,6 +167,7 @@ function AssistantMessage({ message }: { message: Message }) {
           {label}
         </div>
       )}
+      {gpt && <div className="msg__author">{t('accounts.chatgpt')}</div>}
       {(message.activity?.length || live?.activity) && <ActivityLine steps={message.activity ?? []} live={message.pending ? live?.activity : null} />}
       {(text || message.pending) && (
         <div className={`bubble${message.kind === 'task-update' ? ' bubble--update' : ''}`}>

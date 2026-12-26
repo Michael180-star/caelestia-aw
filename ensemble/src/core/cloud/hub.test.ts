@@ -359,6 +359,23 @@ describe('cloud hub with ChatGPT', () => {
     for (const part of ['System', 'Jetzt ist']) expect(fake.pulls[0].body).not.toContain(part)
   })
 
+  it('knows a running test until its answer is there, and a new test takes its place', async () => {
+    const { fake, hub, log, d } = await ask({ job: job('p1', 'probe'), fresh: true })
+    expect(hub.testing('pro')).toBeNull()
+    expect(hub.testing('gpt')).toEqual({ since: T0, url: d.url, started: false })
+    clock += MIN
+    fake.answer(1, 'ENSEMBLE-START p1')
+    await hub.collect()
+    expect(hub.testing('gpt')).toEqual({ since: T0, url: d.url, started: true })
+    const next = await hub.dispatch({ job: job('p2', 'probe'), account: gpt, keepAliveMin: 0, fresh: true })
+    expect(fake.pulls.map((p) => p.state)).toEqual(['closed', 'open'])
+    expect(hub.testing('gpt')).toEqual({ since: clock, url: next.url, started: false })
+    fake.answer(2, 'ENSEMBLE-ANTWORT p2 FERTIG\nBereit')
+    await hub.collect()
+    expect(hub.testing('gpt')).toBeNull()
+    expect(log.results.map(([id]) => id)).toEqual(['p2'])
+  })
+
   it('sends nothing while the account is blocked, except for a test', async () => {
     const { fake, hub, repo } = setup()
     await repo.pull()

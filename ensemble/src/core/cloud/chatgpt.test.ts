@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PullComment, TreeEntry } from '../github/api'
 import { item, planState } from '../plan/testkit'
 import type { Routine, Task } from '../types'
-import { gptBranch, helperOrder, isGpt, order, readAnswer, runFiles, stateText, UNREADABLE } from './chatgpt'
+import { gptBranch, helperOrder, isGpt, order, readAnswer, runFiles, setupMessage, stateText, UNREADABLE } from './chatgpt'
 import { parseRunTree } from './protocol'
 
 const T0 = Date.parse('2026-12-28T10:00:00')
@@ -226,5 +226,15 @@ describe('run files', () => {
     expect(content['out/j1/result.json']).toEqual({ status: 'done', text: 'Fertig', at: T0 })
     expect(content['out/j1/tools/2.json']).toEqual({ n: 2, at: T0, name: 'remember', input: { fact: 'a' } })
     expect(content['out/j1/files/a.md']).toBe('A')
+  })
+})
+
+describe('setting up ChatGPT', () => {
+  it('asks for a task that starts on exactly the pull requests Ensemble and Claude open', () => {
+    const text = setupMessage('alex/ensemble-daten')
+    expect(text).toContain('Repository alex/ensemble-daten')
+    const prefix = /Titel mit „(.+?)“ beginnt/.exec(text)![1]
+    expect(order('gpt-1', { id: 'j1', kind: 'chat', title: 'Hallo', prompt: 'Hallo', system: '' }).title.startsWith(prefix)).toBe(true)
+    expect(helperOrder({ id: 'h1', title: 'Teil', prompt: 'Mach es', language: 'de' }).title.startsWith(prefix)).toBe(true)
   })
 })

@@ -4,7 +4,8 @@ Diese Anleitung ist für Claude Code auf dem PC, auf dem Ensemble laufen soll. D
 geht. Anmeldungen und Klicks im Browser macht der Mensch: Sag ihm dann genau, was er tun soll, und warte auf ihn.
 
 Ensemble nutzt die Claude-Abos des Menschen gemeinsam, am PC und auf dem Handy. Ein privates GitHub-Repo verbindet die
-Geräte. Pro Claude-Abo arbeitet eine Claude-Code-Routine in der Cloud weiter, wenn der PC aus ist.
+Geräte. Pro Claude-Abo arbeitet eine Claude-Code-Routine in der Cloud weiter, wenn der PC aus ist. Mit ChatGPT Plus oder
+höher kann auch ChatGPT in der Cloud mitarbeiten, über dasselbe Repo.
 
 ## Regeln
 
@@ -45,10 +46,15 @@ Merk dir den vollen Namen, zum Beispiel `DEIN-NAME/ensemble-daten`.
 
 Öffne für den Menschen diesen Link (`xdg-open "…"`):
 
-<https://github.com/settings/personal-access-tokens/new?name=Ensemble&description=Ensemble&expires_in=366&contents=write>
+<https://github.com/settings/personal-access-tokens/new?name=Ensemble&description=Ensemble&expires_in=366&contents=write&pull_requests=write>
 
-Bei „Repository access“ wählt er „Only select repositories“ und nur `ensemble-daten`. „Contents: Read and write“ ist
-schon eingetragen. Nach „Generate token“ gibt er dir den Token (`github_pat_…`).
+Bei „Repository access“ wählt er „Only select repositories“ und nur `ensemble-daten`. „Contents“ und „Pull requests“
+stehen schon auf „Read and write“. Über Pull Requests bekommt ChatGPT seine Aufträge. Nach „Generate token“ gibt er dir
+den Token (`github_pat_…`).
+
+Gibt es schon ein Token für Ensemble, dem „Pull requests“ fehlt: auf
+<https://github.com/settings/personal-access-tokens> öffnen, „Edit“, „Pull requests“ auf „Read and write“ stellen und
+mit „Update“ speichern. Das Token bleibt dasselbe, auf den Geräten ändert sich nichts.
 
 ## 5. Cloud-Routine pro Abo (Mensch, etwa drei Minuten je Abo)
 
@@ -135,6 +141,10 @@ Beim allerersten Start fragt Ensemble danach noch nach Name und Morgen-Brief. Da
    dem Code vom ersten PC: dort Einstellungen → Handy → „Verbindungscode zeigen“ → „Code kopieren“, hier Einstellungen →
    Abgleich & Cloud → „Code vom anderen PC einfügen“.
 6. Nur mit ChatGPT-Abo: Konten & Limits → Konto hinzufügen → ChatGPT → „Bei ChatGPT anmelden“. Ensemble lädt dafür
-   einmal Codex von OpenAI und öffnet die Anmeldung im Browser. Danach führt ChatGPT aus, was Claude plant.
+   einmal Codex von OpenAI und öffnet die Anmeldung im Browser. Danach führt ChatGPT am PC aus, was Claude plant.
+   Damit ChatGPT auch bei ausgeschaltetem PC arbeitet (ab ChatGPT Plus): Konten & Limits → ChatGPT → „In der Cloud
+   arbeiten“. Ensemble führt durch vier Schritte: Token prüfen, GitHub in ChatGPT verbinden und nur `ensemble-daten`
+   freigeben, die Aufgabe in ChatGPT anlegen (der Text steht dort zum Kopieren) und testen. Fragt ChatGPT, ob es
+   kommentieren darf, wählt der Mensch „Immer erlauben“. ChatGPT kann danach alles lesen, was im Repo liegt.
 7. Schule und Termine, wenn gewünscht: Tagesplan → „Plan einstellen“ (oben rechts) → WebUntis oder Kalender. Die
    Zugangsdaten gibt der Mensch dort selbst ein, nie im Chat.

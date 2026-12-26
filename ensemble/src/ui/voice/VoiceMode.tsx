@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer } from 'react'
 import { motion } from 'motion/react'
 import { Mic, MicOff, X } from 'lucide-react'
+import { openJob } from '../../core/actions'
+import { isGpt } from '../../core/cloud/chatgpt'
 import { store, useEnsemble } from '../../core/store'
 import { initVoice, problemOf, voiceReducer, type VoicePhase } from '../../core/voice/reducer'
 import { translate, useT } from '../../i18n'
@@ -78,7 +80,8 @@ export function VoiceMode({ voice }: { voice: VoiceBridge }) {
   }
 
   const phase = state.phase === 'closed' ? 'idle' : state.phase
-  const label = state.problem ? t(`voice.${state.problem}`) : phase === 'idle' && state.muted ? t('voice.muted') : t(`voice.${phase}`)
+  const gpt = useEnsemble((s) => Object.values(s.jobs).some((j) => j.threadId === threadId && openJob(j) && !!j.cloud && isGpt(j.cloud.run)))
+  const label = state.problem ? t(`voice.${state.problem}`) : phase === 'idle' && state.muted ? t('voice.muted') : t(phase === 'cloud' && gpt ? 'voice.gpt' : `voice.${phase}`)
   const setup = status?.download && status.download.state !== 'ready' ? status.download : null
 
   return (

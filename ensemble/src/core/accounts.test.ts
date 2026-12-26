@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availability, cloudReady, executorFor, loginFor, onlyOn, pickAccount, renewals, routineSecret, usableHere, type Access, type ExecutorOptions, type PickOptions } from './accounts'
+import { availability, cloudCount, cloudReady, executorFor, loginFor, onlyOn, pickAccount, renewals, routineSecret, usableHere, type Access, type ExecutorOptions, type PickOptions } from './accounts'
 import { account, login, spend, usage } from './testkit'
 
 const now = new Date('2026-12-11T10:00:00').getTime()
@@ -137,6 +137,15 @@ describe('cloud availability', () => {
     expect(cloudReady({ ...pro, cloud: { testedAt: now } }, { [routineSecret('pro')]: true })).toBe(false)
     expect(availability(account({ id: 'key', kind: 'api' }), undefined, 'cloud', now, true).reason).toBe('engine')
     expect(availability(pro, undefined, 'cloud', now, false).reason).toBe('no-cloud')
+  })
+
+  it('counts which subscriptions are ready, ChatGPT included, and leaves out what is switched off', () => {
+    const accounts = [pro, account({ id: 'max' }), account({ id: 'gpt', kind: 'chatgpt', cloud: { testedAt: now } }), account({ id: 'key', kind: 'api' }), account({ id: 'old', deletedAt: now }), account({ id: 'off', enabled: false })]
+    const s = { accounts, usage: {}, secrets: { [routineSecret('pro')]: true } }
+    expect(cloudCount(s)).toEqual({ ready: 2, total: 3 })
+    expect(cloudCount(s, 'subscription')).toEqual({ ready: 1, total: 2 })
+    expect(cloudCount(s, 'chatgpt')).toEqual({ ready: 1, total: 1 })
+    expect(cloudCount({ ...s, usage: { gpt: usage({ cloudError: 'rights' }) } })).toEqual({ ready: 1, total: 3 })
   })
 
   it('runs out of starts for the UTC day, counted on every device, unless a run is already awake', () => {

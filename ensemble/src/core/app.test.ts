@@ -252,12 +252,14 @@ describe('app', () => {
     await app.start()
     await app.sync()
     expect(await app.testCloud('gpt')).toBe('https://github.com/alex/ensemble-daten/pull/1')
+    expect(app.cloudTest('gpt')).toEqual({ since: now, url: 'https://github.com/alex/ensemble-daten/pull/1', started: false })
     expect(fake.pulls[0]).toMatchObject({ state: 'open', title: 'Ensemble: Test' })
     fake.answer(1, 'ENSEMBLE-ANTWORT FERTIG\nBereit')
     vi.setSystemTime(now + 60_000)
     await app.sync()
     expect(store.get().accounts[0].cloud).toEqual({ testedAt: now })
     expect(store.get().usage.gpt.cloudBlockedUntil).toBeNull()
+    expect(app.cloudTest('gpt')).toBeNull()
     expect(fake.pulls[0].state).toBe('closed')
   })
 
@@ -280,6 +282,19 @@ describe('app', () => {
     await app.sync()
     expect(store.get().usage.gpt.cloudError).toBeNull()
     expect(fake.pulls).toHaveLength(0)
+  })
+
+  it('a new token with the missing right frees ChatGPT at once', async () => {
+    const fake = new FakeGitHub({ 'README.md': 'Daten' })
+    fake.pullRights = false
+    store.set({ accounts: [account({ id: 'gpt', kind: 'chatgpt', cloud: { testedAt: 1 } })], usage: { gpt: usage({ cloudError: 'rights' }) } })
+    app = new Ensemble(platform({ fake, secrets: linked(fake) }), text)
+    await app.start()
+    await app.sync()
+    expect(store.get().usage.gpt.cloudError).toBe('rights')
+    fake.pullRights = true
+    await app.connectRepo(fake.repo, fake.token)
+    expect(store.get().usage.gpt.cloudError).toBeNull()
   })
 
   it('once a day it clears away orders nobody waits for any more', async () => {

@@ -208,7 +208,7 @@ function Connect({ has, old, open, setOpen }: { has: string | null; old: boolean
   const t = useT()
   const app = useApp()
   const devices = useEnsemble((s) => s.devices)
-  const { ready, total } = useCloudCount()
+  const { ready, total } = useCloudCount('subscription')
   const [shown, setShown] = useState<{ code: string; known: string[] } | null>(null)
   const phones = Object.values(devices).filter((d) => d.kind === 'android').map((d) => d.id)
   const joined = !!shown && phones.some((id) => !shown.known.includes(id))

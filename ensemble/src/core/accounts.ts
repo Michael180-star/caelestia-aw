@@ -75,6 +75,11 @@ export function cloudReady(a: Account, secrets: Record<string, boolean>): boolea
   return a.kind === 'chatgpt' ? !!a.cloud?.testedAt : !!a.cloud?.routineId && secrets[routineSecret(a.id)] === true
 }
 
+export function cloudCount(s: { accounts: Account[]; usage: Record<string, AccountUsage>; secrets: Record<string, boolean> }, kind?: AccountKind): { ready: number; total: number } {
+  const counted = s.accounts.filter((a) => a.enabled && !a.deletedAt && a.kind !== 'api' && (!kind || a.kind === kind))
+  return { ready: counted.filter((a) => cloudReady(a, s.secrets) && !s.usage[a.id]?.cloudError).length, total: counted.length }
+}
+
 export const usableFor = (engine: Engine, a: Account, s: Access) => (engine === 'cloud' ? cloudReady(a, s.secrets) : usableHere(a, s))
 
 export function availability(a: Account, u: AccountUsage | undefined, engine: Engine, now: number, usable: boolean, warm = false): Availability {

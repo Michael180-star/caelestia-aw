@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { ChevronRight, ChevronUp, Cloud, Plus, RefreshCw } from 'lucide-react'
-import { availability, cloudReady, loginFor, onlyOn, usableFor } from '../../core/accounts'
+import { availability, chatgpts, cloudCount, cloudReady, loginFor, onlyOn, usableFor } from '../../core/accounts'
 import { spentThisMonth, spentToday } from '../../core/limits'
 import { patchSettings, upsertAccount } from '../../core/actions'
 import { useEnsemble } from '../../core/store'
@@ -28,11 +28,12 @@ export function Accounts() {
   const accounts = useEnsemble((s) => s.accounts)
   const distribution = useEnsemble((s) => s.settings.distribution)
   const executor = useEnsemble((s) => s.settings.executor && s.accounts.some((a) => a.kind === 'chatgpt' && a.enabled && !a.deletedAt))
-  const [editing, setEditing] = useState<{ account: Account | null } | null>(null)
+  const standsIn = useEnsemble((s) => s.settings.standIn && cloudCount(s, 'chatgpt').ready > 0)
+  const [editing, setEditing] = useState<{ account: Account | null; cloud?: true } | null>(null)
   const live = accounts.filter((a) => !a.deletedAt).sort((a, b) => a.order - b.order)
   const role: Record<AccountKind, string> = {
     subscription: executor ? t('accounts.roleThinks') : t('accounts.roleAll'),
-    chatgpt: t('accounts.roleExecutes'),
+    chatgpt: t(standsIn ? (executor ? 'accounts.roleBoth' : 'accounts.roleStandsIn') : 'accounts.roleExecutes'),
     api: t('accounts.roleApi'),
   }
 
@@ -68,7 +69,7 @@ export function Accounts() {
               <h2>{t(title)}</h2>
               <span>{role[kind]}</span>
             </header>
-            {kind === 'subscription' && <CloudLine />}
+            {kind !== 'api' && <CloudLine kind={kind} onSetup={kind === 'chatgpt' ? () => setEditing({ account: list.find((a) => a.enabled) ?? list[0], cloud: true }) : undefined} />}
             <div className="account-list">
               {list.map((a, i) => (
                 <AccountCard key={a.id} account={a} onOpen={() => setEditing({ account: a })} onUp={i > 0 ? () => swap(a, list[i - 1]) : undefined} />
@@ -94,7 +95,7 @@ export function Accounts() {
           />
         </div>
       </Section>
-      <AnimatePresence>{editing && <AccountEditor key={editing.account?.id ?? 'new'} account={editing.account} onClose={() => setEditing(null)} />}</AnimatePresence>
+      <AnimatePresence>{editing && <AccountEditor key={editing.account?.id ?? 'new'} account={editing.account} start={editing.cloud && 'cloud'} onClose={() => setEditing(null)} />}</AnimatePresence>
     </Page>
   )
 }
@@ -103,6 +104,8 @@ function ExecutorSettings() {
   const t = useT()
   const on = useEnsemble((s) => s.settings.executor)
   const fallback = useEnsemble((s) => s.settings.executorFallback)
+  const standIn = useEnsemble((s) => s.settings.standIn)
+  const cloud = useEnsemble((s) => chatgpts(s.accounts).some((a) => cloudReady(a, s.secrets)))
   return (
     <div className="card account-group__settings">
       <Row label={t('accounts.executor')} hint={t('accounts.executorHint')}>
@@ -120,20 +123,27 @@ function ExecutorSettings() {
           />
         </Row>
       )}
+      {cloud && (
+        <Row label={t('accounts.standIn')} hint={t('accounts.standInHint')}>
+          <Toggle on={standIn} onChange={(standIn) => patchSettings({ standIn })} />
+        </Row>
+      )}
     </div>
   )
 }
 
-function CloudLine() {
+function CloudLine({ kind, onSetup }: { kind: 'subscription' | 'chatgpt'; onSetup?: () => void }) {
   const t = useT()
   const synced = useEnsemble((s) => s.repo !== null)
-  const { ready, total } = useCloudCount()
+  const { ready, total } = useCloudCount(kind)
   const gap = useCloudGap()
-  if (!synced || (!ready && gap))
+  const link = !synced ? 'accounts.cloudLineNoRepo' : ready ? null : onSetup ? 'accounts.cloudLineGpt' : gap ? 'accounts.cloudLineNoToken' : null
+  if (!total) return null
+  if (link)
     return (
-      <button className="cloud-line" onClick={() => ui.set({ screen: 'sync' })}>
+      <button className="cloud-line" onClick={synced && onSetup ? onSetup : () => ui.set({ screen: 'sync' })}>
         <Cloud size={15} />
-        <span>{t(synced ? 'accounts.cloudLineNoToken' : 'accounts.cloudLineNoRepo')}</span>
+        <span>{t(link)}</span>
         <ChevronRight size={15} />
       </button>
     )
@@ -145,7 +155,7 @@ function CloudLine() {
   )
 }
 
-function statusText(t: Translate, av: Availability, ended: boolean, device: string | undefined, now: number, lang: 'de' | 'en'): string {
+function statusText(t: Translate, av: Availability, ended: boolean, device: string | undefined, gpt: AccountUsage | undefined, now: number, lang: 'de' | 'en'): string {
   const when = av.until ? stamp(av.until, now, lang, { yesterday: t('time.yesterday') }) : ''
   switch (av.reason) {
     case null:
@@ -161,6 +171,7 @@ function statusText(t: Translate, av: Availability, ended: boolean, device: stri
     case 'engine':
       return t('accounts.pcOnly')
     case 'limit':
+      if (gpt && av.until && av.until === gpt.cloudBlockedUntil) return t('accounts.gptSilent', { when })
       return when ? t('accounts.limitUntil', { when }) : t('accounts.limit')
     case 'weekly-reserve':
       return when ? t('accounts.reserveUntil', { when }) : t('accounts.reserve')
@@ -169,7 +180,7 @@ function statusText(t: Translate, av: Availability, ended: boolean, device: stri
     case 'monthly-budget':
       return t('accounts.monthlyBudget')
     case 'no-cloud':
-      return t('accounts.noCloud')
+      return t(gpt?.cloudError === 'rights' ? 'accounts.noRights' : 'accounts.noCloud')
     case 'cloud-starts':
       return t('accounts.cloudStarts')
   }
@@ -199,7 +210,7 @@ function AccountCard({ account, onOpen, onUp }: { account: Account; onOpen: () =
           )}
         </span>
         {account.email && <span className="account__email">{account.email}</span>}
-        <span className={`account__status${av.ok ? ' is-ok' : ''}`}>{statusText(t, av, ended, device, now, lang)}</span>
+        <span className={`account__status${av.ok ? ' is-ok' : ''}`}>{statusText(t, av, ended, device, account.kind === 'chatgpt' ? usage : undefined, now, lang)}</span>
         {account.kind === 'api' ? <ApiMeters account={account} usage={usage} /> : <SubscriptionMeters account={account} usage={usage} now={now} />}
         {account.kind !== 'api' && usage?.checkedAt && <span className="account__asof">{t('accounts.asOf', { when: relative(usage.checkedAt, now, lang) })}</span>}
       </button>

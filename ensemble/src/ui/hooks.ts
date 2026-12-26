@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { cloudReady } from '../core/accounts'
+import { cloudCount } from '../core/accounts'
 import { streakOf, type Streak } from '../core/plan/streak'
 import type { PlanState } from '../core/plan/view'
 import { useEnsemble, type State } from '../core/store'
+import type { AccountKind } from '../core/types'
 import { outfitOf } from './mascot/outfits'
 
 export function useNow(intervalMs = 30_000): number {
@@ -50,8 +51,8 @@ export function useOutfit(): number {
   return outfitOf(reached, picked)
 }
 
-export function useCloudCount(): { ready: number; total: number } {
-  const ready = useEnsemble((s) => s.accounts.filter((a) => cloudReady(a, s.secrets) && !s.usage[a.id]?.cloudError).length)
-  const total = useEnsemble((s) => s.accounts.filter((a) => a.kind === 'subscription' && !a.deletedAt).length)
+export function useCloudCount(kind?: AccountKind): { ready: number; total: number } {
+  const ready = useEnsemble((s) => cloudCount(s, kind).ready)
+  const total = useEnsemble((s) => cloudCount(s, kind).total)
   return { ready, total }
 }

@@ -33,6 +33,7 @@ export const HELPER_PREFIX = 'claude/gpt-'
 export const UNREADABLE = 'unreadable'
 const BODY_MAX = 60_000
 const TITLE_MAX = 120
+const TITLE = 'Ensemble:'
 const PLAN_DAYS = 14
 const LIST_MAX = 20
 const PLAIN_MS = 3 * 60_000
@@ -113,7 +114,7 @@ const FILES = [
 function write(o: { rules: string; parts: string[]; title: string; prompt: string; path: string; branch: string }): Order {
   const full = [o.rules, ...o.parts, `## Dein Auftrag\n\n${o.prompt}`].filter(Boolean).join('\n\n')
   const fits = full.length <= BODY_MAX
-  const title = `Ensemble: ${o.title.replace(/\s+/g, ' ').trim() || 'Auftrag'}`
+  const title = `${TITLE} ${o.title.replace(/\s+/g, ' ').trim() || 'Auftrag'}`
   return {
     title: title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX - 1).trimEnd()}…` : title,
     body: fits ? full : `${o.rules}\n\n## Dein Auftrag\n\nEr ist zu lang für diese Beschreibung und steht in der Datei \`${o.path}\` auf dem Zweig \`${o.branch}\`. Lies sie ganz, bevor du anfängst.`,
@@ -137,6 +138,13 @@ export function helperOrder(o: { id: string; title: string; prompt: string; lang
   ].join('\n')
   return write({ rules: rules(o.id, true, CLAUDE), parts: [FILES, limits], title: o.title, prompt: o.prompt, path: `auftraege/${o.id}.md`, branch: helperBranch(o.id) })
 }
+
+export const setupMessage = (repo: string) =>
+  [
+    `Erstelle eine Aufgabe, die durch ein GitHub-Ereignis startet: jedes Mal, wenn in meinem Repository ${repo} ein Pull Request geöffnet wird, dessen Titel mit „${TITLE}“ beginnt. Kein Zeitplan. Reagiere nur auf das Öffnen, nicht auf Kommentare, Commits oder geschlossene Pull Requests.`,
+    'Name der Aufgabe: Ensemble',
+    'Anweisung für jeden Lauf: „Du bist der Cloud-Arbeiter von Ensemble. Lies die Beschreibung des neuen Pull Requests: Sie enthält den ganzen Auftrag und sagt, wie du antwortest. Erledige ihn selbstständig, ohne Rückfragen im Chat, und schreib dein Ergebnis als Kommentar an diesen Pull Request. Wurden mehrere Pull Requests geöffnet, erledige jeden einzeln. Merge nichts, schließe nichts und ändere sonst nichts im Repository.“',
+  ].join('\n\n')
 
 const STATUS: Partial<Record<TaskStatus, string>> = { queued: 'startet gleich', running: 'läuft', 'needs-you': 'braucht den Menschen', waiting: 'wartet auf ein Limit', saved: 'gespeichert, nicht gestartet' }
 
