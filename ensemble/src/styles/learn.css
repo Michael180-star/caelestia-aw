@@ -1226,6 +1226,7 @@
 }
 
 .study__rates {
+  align-items: stretch;
   gap: 9px;
 }
 
