@@ -143,7 +143,11 @@ Quelle: 04 pH-Wert.pptx, Folie 12
 - Ablauf: Aufgabe, „Prüfen“, Rückmeldung mit Erklärung, „Weiter“. Falsches kommt in derselben Runde wieder, bis es sitzt.
 - Drei Arten: **Lernen**, **Schwächen** (was zuletzt falsch oder unsicher war), **Probetest** (ohne Rückmeldung bis zum
   Schluss, mit Zeit und Punkten, danach die Fehler mit Erklärung).
-- In der Rückmeldung: „Genauer erklären“ fragt Claude, „Stimmt nicht“ merkt die Aufgabe zum Ausbessern vor.
+- In der Rückmeldung: „Genauer erklären“ fragt Claude, „Frage stimmt nicht“ merkt die Aufgabe zum Ausbessern vor.
+- Die Antwort erscheint in der Runde, Nachfragen gehen gleich darunter. Man kann weitermachen, am Schluss steht alles noch
+  einmal da. Der Verlauf liegt in einem eigenen Kanal pro Fach.
+- „Claude prüfen lassen“ hakt bei einer Erklärung ab, welche Stichpunkte vorkamen, im Probetest für alle auf einmal. Das
+  letzte Wort hat der Mensch, er kann jeden Haken ändern.
 - Am Schluss: was gelungen ist, wie sich „Bereit“ verändert hat, was morgen dran ist. Die Figur feiert mit.
 - Tastatur am PC: Ziffern wählen, Enter prüft und geht weiter, Esc schließt.
 
