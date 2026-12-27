@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createTask, setMemoryDoc } from './actions'
 import { defaultSettings } from './defaults'
-import { handleTool, parseSchedule, settingsPatch, type ToolDeps } from './tools'
+import { handleTool, parseSchedule, refusals, settingsPatch, type ToolDeps } from './tools'
 import { initialState, store } from './store'
 import type { ToolCall } from './types'
 
@@ -100,6 +100,50 @@ describe('plan tools', () => {
     expect(settingsPatch({ plan_reminder: 'off' }, s).patch).toEqual({ notify: { ...s.notify, plan: false } })
     expect(settingsPatch({ plan_reminder: '19:00' }, { ...s, notify: { ...s.notify, plan: false } }).patch).toEqual({ notify: { ...s.notify, plan: true } })
     expect(settingsPatch({ plan_reminder: 'abends' }, s).errors).toEqual(['plan_reminder muss eine Uhrzeit HH:MM oder off sein'])
+  })
+})
+
+describe('learning tools', () => {
+  const SET = '# Säuren\nFach: AC\n\n## Grundlagen\n\n### Karte\nWas gibt eine Säure ab?\n= Ein Proton\n\n### Rechnen\nWie viel ist <a> mal 2?\na = 1..5\n= a * 2\nProbe: a = 2 -> 5'
+  const tool = (name: string, input: Record<string, unknown> = {}) => handleTool({ name, input, threadId: 'main' }, deps)
+
+  it('hands out the guide with the wishes from memory', async () => {
+    setMemoryDoc('/lernen.md', '# Lernen\n- Mehr Rechnungen (2026-01-02)\n')
+    const text = await tool('learn_guide')
+    expect(text).toContain('# LERNEN.md')
+    expect(text).toContain('- Mehr Rechnungen (2026-01-02)')
+  })
+
+  it('saves what is right and names what has to be fixed', async () => {
+    const text = await tool('save_study_set', { text: SET })
+    expect(text).toContain('1 neu')
+    expect(text).toContain('Nicht übernommen:\n- Aufgabe 2 (Rechnen, Zeile 10): Die Probe stimmt nicht')
+    expect(refusals(text)).toEqual([expect.stringContaining('Aufgabe 2 (Rechnen, Zeile 10): Die Probe stimmt nicht')])
+    const [set] = Object.values(store.get().sets)
+    expect(set).toMatchObject({ title: 'Säuren', tasks: [{ kind: 'card' }] })
+    const again = await tool('save_study_set', { text: SET.replace('-> 5', '-> 4') })
+    expect(again).toContain('1 neu, jetzt 2 Aufgaben')
+    expect(Object.keys(store.get().sets)).toEqual([set.id])
+    expect(await tool('list_learning')).toContain(`[${set.id}] Säuren: 2 Aufgaben`)
+    expect(await tool('list_learning', { set: set.id })).toContain('### Rechnen')
+  })
+
+  it('changes a named set even under a new title, and takes tasks out only when asked', async () => {
+    await tool('save_study_set', { text: SET.replace('-> 5', '-> 4') })
+    const [{ id }] = Object.values(store.get().sets)
+    const one = '# Säuren und Basen\nFach: AC\n\n## Grundlagen\n\n### Karte\nWas nimmt eine Base auf?\n= Ein Proton'
+    expect(await tool('save_study_set', { text: one, set: id })).toContain('1 neu, jetzt 3 Aufgaben')
+    expect(store.get().sets[id].title).toBe('Säuren und Basen')
+    expect(await tool('save_study_set', { text: one, set: id, replace: true })).toContain('2 entfernt, jetzt 1 Aufgabe.')
+  })
+
+  it('saves nothing without a title, a subject, a task or a file', async () => {
+    const refused = await tool('save_study_set', { text: '### Karte\nWas?\n= Das' })
+    expect(refused).toMatch(/^Nichts gespeichert\. .*\nNicht übernommen:\n- Die erste Zeile muss der Titel sein/)
+    expect(await tool('save_study_set', { file: 'lernset.md' })).toMatch(/^Fehler: Die Datei lernset\.md/)
+    expect(await tool('save_study_set', {})).toMatch(/^Fehler: Gib mit file oder text an/)
+    expect(store.get().sets).toEqual({})
+    expect(store.get().subjects).toEqual({})
   })
 })
 

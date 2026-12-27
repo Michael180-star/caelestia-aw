@@ -37,7 +37,7 @@ const TITLE = 'Ensemble:'
 const PLAN_DAYS = 14
 const LIST_MAX = 20
 const PLAIN_MS = 3 * 60_000
-const NEEDS_TALK = new Set(['list_tasks', 'list_routines', 'list_plan', 'ask_user', 'add_output'])
+const NEEDS_TALK = new Set(['list_tasks', 'list_routines', 'list_plan', 'learn_guide', 'list_learning', 'ask_user', 'add_output'])
 
 export const isGpt = (run: string) => run.startsWith(RUN)
 export const gptBranch = (run: string) => `${GPT_PREFIX}${run}`
@@ -208,6 +208,19 @@ function fileName(raw: string, n: number): string {
   return /[^.]/.test(name) ? name : `datei-${n}.txt`
 }
 
+function withSets(a: GptAnswer): GptAnswer {
+  const used = new Set<string>()
+  const tools = a.tools.map((t) => {
+    const { file, ...input } = t.input
+    if (t.name !== 'save_study_set' || typeof file !== 'string' || input.text) return t
+    const set = a.files.find((f) => f.name === fileName(file, 0))
+    if (!set) return t
+    used.add(set.name)
+    return { ...t, input: { ...input, text: set.content } }
+  })
+  return { ...a, tools, files: a.files.filter((f) => !used.has(f.name)) }
+}
+
 function content(lines: string[], status: RunResult['status'], at: number): GptAnswer {
   const out: GptAnswer = { status, text: '', tools: [], files: [], at }
   const text: string[] = []
@@ -226,7 +239,7 @@ function content(lines: string[], status: RunResult['status'], at: number): GptA
     else out.files.push({ name: fileName(block[2], out.files.length + 1), content: `${inner}\n` })
     i = end
   }
-  return { ...out, text: text.join('\n').trim() }
+  return { ...withSets(out), text: text.join('\n').trim() }
 }
 
 export function readAnswer(comments: PullComment[], job: string, now: number): { started: number | null; answer: GptAnswer | null } {

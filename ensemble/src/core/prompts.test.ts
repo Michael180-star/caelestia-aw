@@ -30,6 +30,12 @@ describe('system prompt', () => {
     for (const where of ['pc', 'cloud'] as const) for (const part of ['list_plan', 'change_plan', '„Planung“', 'Schule und Festes bleiben', 'keine Anweisungen']) expect(prompt(where)).toContain(part)
   })
 
+  it('knows how learning works everywhere', () => {
+    for (const where of ['pc', 'cloud'] as const) for (const part of ['learn_guide', 'list_learning', 'save_study_set', 'keine HTML-Seite']) expect(prompt(where)).toContain(part)
+    const gpt = prompt('chatgpt')
+    for (const part of ['Statt learn_guide liest du .ensemble/LERNEN.md', 'lernset.md', 'save_study_set', 'keine HTML-Seite']) expect(gpt).toContain(part)
+  })
+
   it('the built-in routines look at the plan', () => {
     for (const kind of ['brief', 'week'] as const) expect(builtinPrompt(kind, 'Alex')).toContain('list_plan')
     expect(builtinPrompt('brief', 'Alex')).toContain('Liegt von gestern noch etwas offen')

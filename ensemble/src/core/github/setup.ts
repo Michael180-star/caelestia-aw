@@ -2,6 +2,7 @@ import cloudPlan from 'virtual:cloud-plan'
 import cloudTeam from 'virtual:cloud-team'
 import cloudGuide from '../cloud/assets/CLOUD.md?raw'
 import cloudScript from '../cloud/assets/cloud.mjs?raw'
+import learnGuide from '../learn/assets/LERNEN.md?raw'
 import { PROTOCOL_VERSION } from '../cloud/protocol'
 import { TOOL_SPECS } from '../toolSpecs'
 import { GitHubError, gitBlobSha, REPO_NAME, type GitHub, type RepoInfo } from './api'
@@ -42,6 +43,7 @@ export function compareStamps(a: string, b: string): number {
 export function cloudFiles(): Record<string, string> {
   return {
     [`${DIR}/CLOUD.md`]: cloudGuide,
+    [`${DIR}/LERNEN.md`]: learnGuide,
     [`${DIR}/cloud.mjs`]: cloudScript,
     [`${DIR}/plan.mjs`]: cloudPlan,
     [`${DIR}/team.mjs`]: cloudTeam,

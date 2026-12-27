@@ -12,6 +12,7 @@ import { planText } from '../../plan/text'
 import { account } from '../../testkit'
 import { dayKey } from '../../time'
 import { TOOL_SPECS } from '../../toolSpecs'
+import guide from '../../learn/assets/LERNEN.md?raw'
 
 const script = readFileSync(new URL('./cloud.mjs', import.meta.url), 'utf8')
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@localhost', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@localhost' }
@@ -107,6 +108,11 @@ beforeAll(() => {
     'state/settings.json': JSON.stringify({ timezone: 'Europe/Vienna' }),
     'state/plan/2026-12.json': JSON.stringify([plan.plan.p1, plan.plan.p2]),
     'state/plan/2026-11.json': JSON.stringify([plan.plan.p3]),
+    '.ensemble/LERNEN.md': guide,
+    'memory/lernen.md': '# Lernen\n- Mehr Rechnungen (2026-01-02)\n',
+    'state/learn/subjects.json': JSON.stringify([{ id: 'f1', name: 'AC', createdAt: 1, updatedAt: 1 }]),
+    'state/learn/sets/l1.json': JSON.stringify({ id: 'l1', subject: 'f1', title: 'Säuren', sources: [], sheet: '', tasks: [{ id: 'aaaa', topic: 'Grundlagen', kind: 'card', ask: 'Was gibt eine Säure ab?', answer: 'Ein Proton' }], createdAt: 1, updatedAt: 1 }),
+    'state/learn/progress/l1.json': JSON.stringify({ aaaa: { s: 10, d: 5, last: Date.now(), reps: 3, lapses: 0, hits: 3 } }),
     'state/series.json': JSON.stringify(Object.values(plan.series)),
     'state/feeds/untis.json': JSON.stringify(plan.feeds.untis),
     'state/streak.json': JSON.stringify(plan.streak),
@@ -178,6 +184,32 @@ describe('cloud helper', () => {
     expect(refused).toContain('Nicht geändert')
     expect(refused).not.toContain('Vorgemerkt')
     expect(() => branchFile('out/j1/tools/3.json')).toThrow()
+  })
+
+  it('hands out the learning guide and the level, without bothering a device', () => {
+    const text = cloud('tool', 'j1', 'learn_guide').out
+    expect(text).toContain('# LERNEN.md')
+    expect(text).toContain('- Mehr Rechnungen (2026-01-02)')
+    expect(text).toContain('Fächer in Ensemble: AC')
+    expect(cloud('tool', 'j1', 'list_learning').out).toContain('- [l1] Säuren: 1 Aufgabe, 1 schon geübt')
+    expect(cloud('tool', 'j1', 'list_learning', '{"set": "l1"}').out).toContain('### Karte #aaaa')
+    expect(() => branchFile('out/j1/tools/3.json')).toThrow()
+  })
+
+  it('checks a study set at once and queues its text for a device', () => {
+    writeFileSync(join(session, 'lernset.md'), '# Säuren\nFach: AC\n\n## Grundlagen\n\n### Karte\nWas nimmt eine Base auf?\n= Ein Proton\n\n### Karte\nOhne Antwort')
+    const { out } = cloud('tool', 'j1', 'save_study_set', '{"file": "lernset.md"}')
+    expect(out).toContain('1 Aufgabe ist in Ordnung')
+    expect(out).toContain('- Aufgabe 2 (Karte, Zeile 10): Die Antwort fehlt.')
+    expect(out).toContain('Vorgemerkt')
+    expect(JSON.parse(branchFile('out/j1/tools/3.json'))).toMatchObject({ name: 'save_study_set', input: { text: expect.stringContaining('Was nimmt eine Base auf?') } })
+    expect(JSON.parse(branchFile('out/j1/tools/3.json')).input).not.toHaveProperty('file')
+    for (const [input, answer] of [['{"file": "weg.md"}', 'weg.md'], ['{"text": "nur Text"}', 'Nichts gespeichert'], ['{"file": "lernset.md", "set": "l9"}', 'Das Lernset l9 gibt es nicht']]) {
+      const refused = cloud('tool', 'j1', 'save_study_set', input).out
+      expect(refused).toContain(answer)
+      expect(refused).not.toContain('Vorgemerkt')
+    }
+    rmSync(join(session, 'lernset.md'))
   })
 
   it('beats while a job runs, silently, from any folder and only when a beat is due', () => {

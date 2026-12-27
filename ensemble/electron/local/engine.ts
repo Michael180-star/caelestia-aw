@@ -14,6 +14,7 @@ import { recordSpend, spentIn } from './costs'
 import type { Logins } from './logins'
 import { nativeTools } from './native'
 import { captureScreen } from './screen'
+import { withStudyFile } from './studyFile'
 import { ensembleServer } from './tools'
 
 class Inbox implements AsyncIterable<SDKUserMessage> {
@@ -189,7 +190,7 @@ export class LocalRuns {
       disallowedTools: [...(exec ? LOCKED_TOOLS : req.terminal ? [] : ['Bash']), 'mcp__browser__browser_run_code_unsafe'],
       mcpServers: {
         ...connectors,
-        ensemble: ensembleServer(req.tools, (name, input) => this.callTool(req.runId, { name, input }), native),
+        ensemble: ensembleServer(req.tools, (name, input) => this.ensembleTool(req.runId, cwd, name, input), native),
         ...(browser ? { browser } : {}),
       },
       plugins: [...run.plugins].map((path) => ({ type: 'local', path })),
@@ -200,6 +201,11 @@ export class LocalRuns {
     run.query = query({ prompt: run.inbox, options })
     void this.consume(req.runId, run, run.query, base)
     return 'started'
+  }
+
+  private async ensembleTool(runId: string, cwd: string, name: string, input: Record<string, unknown>): Promise<string> {
+    const ready = await withStudyFile(name, input, cwd)
+    return typeof ready === 'string' ? ready : this.callTool(runId, { name, input: ready })
   }
 
   private claimProfile(runId: string): Promise<number> {

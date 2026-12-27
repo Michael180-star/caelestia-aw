@@ -28,8 +28,8 @@ describe('order for ChatGPT', () => {
 
   it('describes only the tools that work without a conversation', () => {
     const { body } = order('gpt-1', job)
-    for (const tool of ['create_task', 'create_routine', 'update_routine', 'change_plan', 'remember', 'forget', 'update_settings', 'notify']) expect(body).toContain(`- ${tool}: `)
-    for (const tool of ['list_tasks', 'list_routines', 'list_plan', 'ask_user', 'add_output']) expect(body).not.toContain(`- ${tool}: `)
+    for (const tool of ['create_task', 'create_routine', 'update_routine', 'change_plan', 'save_study_set', 'remember', 'forget', 'update_settings', 'notify']) expect(body).toContain(`- ${tool}: `)
+    for (const tool of ['list_tasks', 'list_routines', 'list_plan', 'learn_guide', 'list_learning', 'ask_user', 'add_output']) expect(body).not.toContain(`- ${tool}: `)
     expect(body).toContain('schedule (Art des Zeitplans: daily, interval, once)')
     expect(body).toContain('time? (Uhrzeit HH:MM für daily)')
   })
@@ -202,6 +202,14 @@ ohne Namen
       { name: 'ho_st.csv', content: 'a;b\n' },
       { name: 'datei-3.txt', content: 'ohne Namen\n' },
     ])
+  })
+
+  it('puts a study set from a file block into the tool call, so it does not lie around as a file', () => {
+    const body = 'ENSEMBLE-ANTWORT j1 FERTIG\nDein Lernset ist da.\n\n````ensemble-datei lernset.md\n# Säuren\nFach: AC\n\n### Karte\nWas?\n```svg\n<svg></svg>\n```\n= Das\n````\n\n```ensemble-tools\n[{"name": "save_study_set", "input": {"file": "./lernset.md", "replace": true}}, {"name": "list_learning", "input": {}}]\n```'
+    const answer = read(body)
+    expect(answer!.files).toEqual([])
+    expect(answer!.tools).toEqual([{ name: 'save_study_set', input: { replace: true, text: '# Säuren\nFach: AC\n\n### Karte\nWas?\n```svg\n<svg></svg>\n```\n= Das\n' } }])
+    expect(answer!.text).toBe('Dein Lernset ist da.')
   })
 
   it('leaves other code blocks alone, even when they show a block of Ensemble', () => {

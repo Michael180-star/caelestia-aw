@@ -80,6 +80,26 @@ export const TOOL_SPECS: ToolSpec[] = [
     },
   },
   {
+    name: 'learn_guide',
+    description: 'Zeigt LERNEN.md, die Richtlinie für alles, was der Mensch lernen soll: wie ein gutes Lernset aussieht, das Textformat mit Beispielen und seine eigenen Wünsche. Lies sie, bevor du etwas zum Lernen baust oder änderst.',
+    input: {},
+  },
+  {
+    name: 'list_learning',
+    description: 'Zeigt Fächer, Lernsets, Lernstand, Schwächen, gemeldete Aufgaben und Tests ohne Lernset. Mit set kommt ein ganzes Lernset im Textformat.',
+    input: { set: { type: 'string', description: 'Kennung eines Lernsets', optional: true } },
+  },
+  {
+    name: 'save_study_set',
+    description: 'Speichert ein Lernset, das der Mensch in Ensemble unter „Lernen“ übt. Ensemble prüft jede Aufgabe; fehlerhafte kommen mit Zeile und Grund zurück. Gibt es zu Fach und Titel schon eines, wird es ergänzt und geändert.',
+    input: {
+      file: { type: 'string', description: 'Pfad der Textdatei mit dem Lernset', optional: true },
+      text: { type: 'string', description: 'Das Lernset selbst, falls es keine Datei gibt', optional: true },
+      set: { type: 'string', description: 'Kennung des Lernsets, das du änderst. Nötig, wenn sich der Titel ändert', optional: true },
+      replace: { type: 'boolean', description: 'true: Das Lernset besteht danach genau aus diesen Aufgaben, alle anderen verschwinden', optional: true },
+    },
+  },
+  {
     name: 'remember',
     description: 'Speichert eine dauerhafte Erinnerung über den Menschen im gemeinsamen Gedächtnis aller Geräte und Konten.',
     input: {

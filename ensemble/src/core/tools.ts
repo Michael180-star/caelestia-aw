@@ -1,6 +1,10 @@
 import type { Attachment, Routine, Schedule, Settings, TaskStatus, ToolCall, ToolSpec } from './types'
 import { addOutput, appendMessage, createTask, patchSettings, patchTask, setMemoryDoc, upsertRoutine } from './actions'
 import { forget, remember, topicPath, TOPICS, type Topic } from './memory'
+import guide from './learn/assets/LERNEN.md?raw'
+import { saveSet } from './learn/actions'
+import { readSet } from './learn/format'
+import { checkedText, guideText, learningText, savedText } from './learn/text'
 import { ALL_DAYS, nextRun } from './schedule'
 import { putPlan, putSeries } from './plan/actions'
 import { changePlan } from './plan/change'
@@ -122,7 +126,7 @@ export function settingsPatch(i: Record<string, unknown>, s: Settings, sameDevic
 }
 
 export function refusals(outcome: string): string[] {
-  const lines = /^(?:Fehler|Unbekanntes Werkzeug)/.test(outcome) ? [outcome.replace(/^Fehler: /, '')] : (outcome.split('Nicht geändert:\n')[1]?.split('\n').map((line) => line.replace(/^- /, '')) ?? [])
+  const lines = /^(?:Fehler|Unbekanntes Werkzeug)/.test(outcome) ? [outcome.replace(/^Fehler: /, '')] : (outcome.split(/Nicht (?:geändert|übernommen):\n/)[1]?.split('\n').map((line) => line.replace(/^- /, '')) ?? [])
   return lines.map((line) => line.split(/\.(?:\s|$)/)[0])
 }
 
@@ -197,6 +201,20 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
       putSeries(series)
       putPlan(items)
       return text
+    }
+    case 'learn_guide':
+      return guideText(guide, s, s.memory[topicPath('lernen')]?.content ?? '')
+    case 'list_learning':
+      return learningText(s, Date.now(), i)
+    case 'save_study_set': {
+      if (!str(i.text)) return str(i.file) ? `Fehler: Die Datei ${str(i.file)} ist nicht da oder leer.` : 'Fehler: Gib mit file oder text an, was gespeichert werden soll.'
+      const { set: draft, problems } = readSet(str(i.text))
+      const old = s.sets[str(i.set)]
+      if (str(i.set) && (!old || old.deletedAt)) return `Fehler: Das Lernset ${str(i.set)} gibt es nicht. list_learning zeigt alle Kennungen.`
+      const { text, ok } = checkedText(draft, problems, !!old)
+      if (!ok) return text
+      const saved = saveSet(draft, { id: old?.id, replace: i.replace === true })
+      return savedText(store.get().subjects[saved.set.subject]?.name ?? draft.subject, saved, problems)
     }
     case 'remember': {
       const topic = (TOPICS as readonly string[]).includes(str(i.topic)) ? (str(i.topic) as Topic) : 'notizen'

@@ -88,15 +88,29 @@ export function levelOf(s: LearnState, sets: StudySet[], now: number, exam: Exam
   }
 }
 
-export function stepFor(s: LearnState, subject: StudySubject, now: number): Step | null {
+export interface Scope {
+  exam: Exam | null
+  asked: StudySet[]
+  all: StudySet[]
+}
+
+export function scopeOf(s: LearnState, subject: StudySubject, now: number): Scope {
   const all = setsOf(s, subject.id).filter((x) => x.tasks.length)
-  if (!all.length) return null
   const exam = examOf(s, subject, now)
+  return { exam, asked: exam ? all.filter((x) => covers(s, x, exam)) : [], all }
+}
+
+export function subjectLevel(s: LearnState, { exam, asked, all }: Scope, now: number): Level {
+  return asked.length ? levelOf(s, asked, now, exam) : levelOf(s, all, now, null)
+}
+
+export function stepFor(s: LearnState, subject: StudySubject, now: number): Step | null {
+  const { exam, asked, all } = scopeOf(s, subject, now)
+  if (!all.length) return null
   const step = (sets: StudySet[], goal: Exam | null): Step => {
     const { due, fresh } = levelOf(s, sets, now, goal)
     return { subject: subject.id, sets: sets.map((x) => x.id), exam: goal, due, fresh }
   }
-  const asked = exam ? all.filter((x) => covers(s, x, exam)) : []
   if (asked.length) {
     const first = step(asked, exam)
     if (first.due || first.fresh || asked.length === all.length) return first

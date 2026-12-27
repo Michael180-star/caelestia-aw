@@ -289,7 +289,10 @@ function listRoutines(state) {
 }
 
 async function askPlan(state, name, input) {
-  const paths = ['state/series.json', 'state/streak.json', ...['state/plan', 'state/feeds'].flatMap((dir) => list(state, dir).map((n) => `${dir}/${n}`))]
+  const paths = [
+    ...['state/series.json', 'state/streak.json', 'state/learn/subjects.json', 'memory/lernen.md', '.ensemble/LERNEN.md'],
+    ...['state/plan', 'state/feeds', 'state/learn/sets', 'state/learn/progress'].flatMap((dir) => list(state, dir).map((n) => `${dir}/${n}`)),
+  ]
   const texts = readMany(state, paths)
   const { timezone } = JSON.parse(show(state, 'state/settings.json') ?? '{}')
   if (timezone) process.env.TZ = timezone
@@ -386,6 +389,7 @@ function finish(state, id, status, text) {
   push(state)
 }
 
+const HERE = new Set(['list_plan', 'change_plan', 'learn_guide', 'list_learning', 'save_study_set'])
 const readText = (file) => (file === '-' ? readFileSync(0, 'utf8') : file && existsSync(file) ? readFileSync(file, 'utf8') : die(`Datei ${file} nicht gefunden. Schreib die Antwort zuerst in eine Datei.`))
 
 const commands = {
@@ -456,7 +460,12 @@ const commands = {
     if (name === 'list_routines') return void process.stdout.write(`${listRoutines(state)}\n`)
     if (name === 'add_output') return void process.stdout.write(`Datei ${addFile(state, id, input.path, input.name)} abgegeben.\n`)
     if (name === 'ask_user') return settle(state, id, 'ask', input.question, 'Frage gestellt. Ruf jetzt node .ensemble/cloud.mjs next auf (Bash-Timeout 600000).\n')
-    if (name === 'list_plan' || name === 'change_plan') {
+    if (name === 'save_study_set' && input.file && !input.text) {
+      const { file, ...rest } = input
+      if (!existsSync(file) || !statSync(file).isFile()) die(`Datei ${file} nicht gefunden.`)
+      input = { ...rest, text: readFileSync(file, 'utf8') }
+    }
+    if (HERE.has(name)) {
       const { text, queue } = await askPlan(state, name, input)
       process.stdout.write(`${text}\n`)
       if (!queue) return

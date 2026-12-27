@@ -81,10 +81,11 @@ function taskId(used: Set<string>): string {
 }
 
 export function saveSet(draft: Draft, { id, replace = false }: { id?: string; replace?: boolean } = {}): Saved {
-  const subject = addSubject(draft.subject)
+  const asked = id ? store.get().sets[id] : undefined
+  const named = asked && !asked.deletedAt ? asked : undefined
+  const subject = named?.subject ?? addSubject(draft.subject).id
   const s = store.get()
-  const asked = id ? s.sets[id] : undefined
-  const old = asked && !asked.deletedAt ? asked : setsOf(s, subject.id).find((x) => plain(x.title) === plain(draft.title))
+  const old = named ?? setsOf(s, subject).find((x) => plain(x.title) === plain(draft.title))
   const known = old?.tasks ?? []
   const twins = new Map<Exercise, Exercise>()
   const taken = () => new Set([...twins.values()])
@@ -119,7 +120,7 @@ export function saveSet(draft: Draft, { id, replace = false }: { id?: string; re
   const t = now()
   const set: StudySet = {
     ...(old ?? { id: shortId('l'), createdAt: t }),
-    subject: old?.subject ?? subject.id,
+    subject,
     title: draft.title,
     sources: [...new Set([...(old?.sources ?? []), ...draft.sources])],
     sheet: draft.sheet || (old?.sheet ?? ''),
