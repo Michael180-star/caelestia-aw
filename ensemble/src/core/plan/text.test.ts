@@ -88,6 +88,11 @@ Streak: 0 Tage.`,
     )
   })
 
+  it('has room for how learning is going', () => {
+    const lines = ['AC: bereit zu 40 %, 3 fällig, 0 neu, Test am Mi 20.01.', 'Bio: bereit zu 0 %, 0 fällig, 8 neu']
+    expect(planText(full, NOW, {}, lines)).toContain(`\n\nLernen:\n- ${lines[0]}\n- ${lines[1]}\n\nStreak: `)
+  })
+
   it('starts at another day and keeps to four weeks', () => {
     expect(planText(full, NOW, { days: 1, from: '2027-01-20' })).toContain('\nMi 20.01.:\n- [p8] Test: Test Latein\n')
     expect(planText(full, NOW, { days: 400 })).toContain('So 24.01.')

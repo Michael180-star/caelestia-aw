@@ -3,7 +3,7 @@ import { AnimatePresence } from 'motion/react'
 import { AlertCircle, ChevronLeft, ChevronRight, PencilLine, Settings2, X } from 'lucide-react'
 import { patchSettings } from '../../core/actions'
 import { addDays, weekOf } from '../../core/plan/days'
-import { examsBetween, findIn, holidayOn, inbox, overdue, rowsOn, type PlanState } from '../../core/plan/view'
+import { examsBetween, findIn, holidayOn, inbox, overdue, rowsOn, type Exam, type PlanState } from '../../core/plan/view'
 import { FRESH_MS } from '../../core/school/feeds'
 import { store, useEnsemble } from '../../core/store'
 import { dayKey } from '../../core/time'
@@ -13,6 +13,7 @@ import { Segmented } from '../components/Form'
 import { Page } from '../components/Page'
 import { useApp } from '../context'
 import { useMedia, useNow, usePlan, useStreak } from '../hooks'
+import { useReady } from '../learn/inPlan'
 import { DayList } from '../plan/DayList'
 import { DayStrip } from '../plan/DayStrip'
 import { Entry } from '../plan/Entry'
@@ -148,17 +149,25 @@ function Day({ plan, day, today, onOpen }: { plan: PlanState; day: string; today
 }
 
 function Tests({ plan, from, to, today, onPick }: { plan: PlanState; from: string; to: string; today: string; onPick: (day: string) => void }) {
-  const lang = useEnsemble((s) => s.settings.language)
   const exams = to < from ? [] : examsBetween(plan, from, to).filter((e) => e.day > today).slice(0, 2)
   if (!exams.length) return null
   return (
     <div className="plan-tests">
       {exams.map((exam) => (
-        <button key={exam.id} onClick={() => onPick(exam.day)}>
-          <PencilLine size={15} strokeWidth={1.8} /> {examLine(exam, today, lang)}
-        </button>
+        <Test key={exam.id} exam={exam} today={today} onPick={onPick} />
       ))}
     </div>
+  )
+}
+
+function Test({ exam, today, onPick }: { exam: Exam; today: string; onPick: (day: string) => void }) {
+  const t = useT()
+  const lang = useEnsemble((s) => s.settings.language)
+  const known = useReady(exam)
+  return (
+    <button onClick={() => onPick(exam.day)}>
+      <PencilLine size={15} strokeWidth={1.8} /> {[examLine(exam, today, lang), known && t('plan.readyFor', { share: `${Math.round(known.ready * 100)} %` })].filter(Boolean).join(', ')}
+    </button>
   )
 }
 

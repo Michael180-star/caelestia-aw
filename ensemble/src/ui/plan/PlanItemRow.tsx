@@ -3,6 +3,7 @@ import { useEnsemble } from '../../core/store'
 import type { PlanItem } from '../../core/types'
 import { useT } from '../../i18n'
 import { CheckIcon } from '../icons'
+import { LearnButton, useLesson } from '../learn/inPlan'
 import { Mascot } from '../mascot/Mascot'
 import { celebrate } from './Celebration'
 import { tick } from './cheer'
@@ -27,6 +28,7 @@ export function Tick({ item }: { item: PlanItem }) {
 export function PlanItemRow({ item, today, onOpen }: { item: PlanItem; today: string; onOpen: (id: string) => void }) {
   const t = useT()
   const lang = useEnsemble((s) => s.settings.language)
+  const lesson = useLesson(item)
   const facts = factsOf(item, today, t, lang)
   return (
     <div className={`plan-item${item.doneAt === null ? '' : ' is-done'}`}>
@@ -36,8 +38,9 @@ export function PlanItemRow({ item, today, onOpen }: { item: PlanItem; today: st
           <span className="plan-item__title">{item.title}</span>
           {facts && <span className="plan-item__sub">{facts}</span>}
         </span>
-        {item.kind === 'study' ? <BookOpen size={17} strokeWidth={1.7} className="plan-item__icon" /> : item.by === 'claude' && <Mascot activity="wave" animate={false} size={18} />}
+        {lesson ? null : item.kind === 'study' ? <BookOpen size={17} strokeWidth={1.7} className="plan-item__icon" /> : item.by === 'claude' && <Mascot activity="wave" animate={false} size={18} />}
       </button>
+      {lesson && <LearnButton item={item} lesson={lesson} />}
     </div>
   )
 }

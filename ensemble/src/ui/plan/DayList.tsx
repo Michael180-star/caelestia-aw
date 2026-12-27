@@ -5,6 +5,7 @@ import type { Exam, PlanRow, School } from '../../core/plan/view'
 import { useEnsemble } from '../../core/store'
 import type { FeedEvent } from '../../core/types'
 import { useT } from '../../i18n'
+import { ExamReady } from '../learn/inPlan'
 import { PlanItemRow } from './PlanItemRow'
 import { gutters, lessonBlocks, schoolWords, timeLabel } from './words'
 
@@ -75,13 +76,16 @@ function SchoolRow({ school }: { school: School }) {
 function ExamRow({ exam, onOpen }: { exam: Exam; onOpen: (id: string) => void }) {
   const Tag = exam.item ? 'button' : 'div'
   return (
-    <Tag className="plan-exam" onClick={exam.item ? () => onOpen(exam.item!) : undefined}>
-      <PencilLine size={17} strokeWidth={1.8} />
-      <span className="plan-item__text">
-        <span className="plan-item__title">{exam.title}</span>
-        {exam.note && <span className="plan-item__sub">{exam.note}</span>}
-      </span>
-    </Tag>
+    <div className="plan-exam">
+      <Tag className="plan-exam__main" onClick={exam.item ? () => onOpen(exam.item!) : undefined}>
+        <PencilLine size={17} strokeWidth={1.8} />
+        <span className="plan-item__text">
+          <span className="plan-item__title">{exam.title}</span>
+          {exam.note && <span className="plan-item__sub">{exam.note}</span>}
+        </span>
+      </Tag>
+      <ExamReady exam={exam} />
+    </div>
   )
 }
 

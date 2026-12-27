@@ -4,7 +4,7 @@ import { forget, remember, topicPath, TOPICS, type Topic } from './memory'
 import guide from './learn/assets/LERNEN.md?raw'
 import { saveSet } from './learn/actions'
 import { readSet } from './learn/format'
-import { checkedText, guideText, learningText, savedText } from './learn/text'
+import { checkedText, guideText, learningText, learnLines, savedText } from './learn/text'
 import { ALL_DAYS, nextRun } from './schedule'
 import { putPlan, putSeries } from './plan/actions'
 import { changePlan } from './plan/change'
@@ -196,7 +196,7 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
       return 'Routine aktualisiert.'
     }
     case 'list_plan':
-      return planText(s, Date.now(), i)
+      return planText(s, Date.now(), i, learnLines(s, Date.now()))
     case 'change_plan': {
       const { items, series, text } = changePlan(s, str(i.changes), Date.now())
       putSeries(series)

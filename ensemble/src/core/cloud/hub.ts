@@ -11,6 +11,7 @@ import type { RepoSync } from '../github/sync'
 import { GPT_PREFIX, HELPER_PREFIX, isGpt, order, readAnswer, RUN as GPT_RUN, stateText } from './chatgpt'
 import { FireError, fireRoutine } from './fire'
 import { closeOrder, openOrder, publishAnswer } from './pulls'
+import { learnLines } from '../learn/text'
 import {
   cancelPath,
   filePath,
@@ -269,7 +270,7 @@ export class CloudHub {
     const run = uid(GPT_RUN)
     let pull
     try {
-      pull = await openOrder(repo.gh, repo.branch, run, order(run, req.job, stateText(store.get(), now)))
+      pull = await openOrder(repo.gh, repo.branch, run, order(run, req.job, stateText(store.get(), now, learnLines(store.get(), now))))
     } catch (e) {
       if (!missingRight(e)) throw e
       this.cloudState(id, now, { cloudError: 'rights' })

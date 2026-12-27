@@ -238,6 +238,32 @@
   color: var(--faint);
 }
 
+.plan-item__learn {
+  align-self: center;
+  flex-shrink: 0;
+  margin-right: 12px;
+}
+
+.item-learn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.item-learn svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.item-learn span {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+
 .plan-item .mascot {
   flex-shrink: 0;
   opacity: 0.75;
@@ -299,7 +325,7 @@
 }
 
 .plan-school__head,
-.plan-exam,
+.plan-exam__main,
 .plan-event {
   display: flex;
   align-items: center;
@@ -367,10 +393,18 @@
 }
 
 .plan-exam {
+  display: flex;
   background: var(--needs-bg);
 }
 
-.plan-exam > svg {
+.plan-exam__ready {
+  display: grid;
+  place-items: center;
+  padding: 0 12px 0 6px;
+  border-radius: 0 16px 16px 0;
+}
+
+.plan-exam__main > svg {
   flex-shrink: 0;
   color: var(--needs);
 }

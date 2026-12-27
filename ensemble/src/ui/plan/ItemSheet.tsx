@@ -6,6 +6,7 @@ import type { DayPart, PlanItem } from '../../core/types'
 import { useT } from '../../i18n'
 import { Field, Row, Segmented, Select, Toggle } from '../components/Form'
 import { Sheet } from '../components/Sheet'
+import { LearnOffer } from '../learn/inPlan'
 import { dayShort, WEEK_ORDER } from '../schedule'
 import { draftOf, saveDraft, type Draft, type Scope } from './moves'
 import { useMoves } from './useMoves'
@@ -65,6 +66,7 @@ export function ItemSheet({ item, today, onClose }: { item: PlanItem; today: str
         </>
       }
     >
+      <LearnOffer item={item} onClose={onClose} />
       {repeats && (
         <Segmented
           value={scope}

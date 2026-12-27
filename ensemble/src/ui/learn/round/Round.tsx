@@ -4,12 +4,13 @@ import { Flag, Lightbulb, RotateCcw, X } from 'lucide-react'
 import { progressOf } from '../../../core/learn/round'
 import { complete, type Given, type Play, type Rate, type Turn } from '../../../core/learn/turn'
 import { useEnsemble } from '../../../core/store'
-import { useT, type Key } from '../../../i18n'
+import { useT, type Key, type Translate } from '../../../i18n'
 import { useBack } from '../../back'
 import { Safe } from '../../components/Safe'
 import { useNow } from '../../hooks'
 import { Mascot } from '../../mascot/Mascot'
 import { Prose, Rich } from '../../math/Rich'
+import { celebrate } from '../../plan/Celebration'
 import { BLANK, ui } from '../../state'
 import { study } from '../play'
 import { inARow, type Session } from '../session'
@@ -31,9 +32,10 @@ const RATES: { rate: Rate; key: Key }[] = [
 ]
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
-async function leave(x: Session, t: (key: Key) => string) {
+async function leave(x: Session, t: Translate) {
   if (x.round.mode === 'test' && x.stage !== 'end' && x.trail.length && !(await ui.confirm(t('learn.leaveTest'), t('learn.leave')))) return
-  study.close()
+  const cheer = study.close()
+  if (cheer) celebrate(cheer, t)
 }
 
 export function Study({ session: x }: { session: Session }) {

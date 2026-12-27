@@ -3,6 +3,7 @@ import type { Grade } from '../../core/learn/recall'
 import { advance, answered, corrected, current, startRound, type Answer, type Round, type Start } from '../../core/learn/round'
 import { blank, judge, pointsFor, turnOf, worth, type Given, type Turn, type Verdict } from '../../core/learn/turn'
 import type { State } from '../../core/store'
+import type { Cheer } from '../plan/cheer'
 
 export type Stage = 'ask' | 'compare' | 'told' | 'end'
 
@@ -23,6 +24,9 @@ export interface Session {
   trail: Step[]
   ready: number
   endedAt: number | null
+  block?: string
+  ticked: string | null
+  cheer: Cheer | null
 }
 
 export type Source = LearnState & Pick<State, 'settings'>
@@ -47,10 +51,10 @@ function show(x: Session, s: Source, now: number): Session {
   return { ...x, round, stage: 'end', turn: null, given: null, told: null, endedAt: now }
 }
 
-export function begin(s: Source, start: Start): Session | null {
+export function begin(s: Source, start: Start, block?: string): Session | null {
   const round = startRound(s, start)
   if (!round) return null
-  const x = show({ round, stage: 'ask', turn: null, given: null, told: null, helped: false, unclear: false, trail: [], ready: levelNow(s, start.sets, start.now).ready, endedAt: null }, s, start.now)
+  const x = show({ round, stage: 'ask', turn: null, given: null, told: null, helped: false, unclear: false, trail: [], ready: levelNow(s, start.sets, start.now).ready, endedAt: null, block, ticked: null, cheer: null }, s, start.now)
   return x.turn ? x : null
 }
 

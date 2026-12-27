@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { patchSettings } from '../../core/actions'
-import { addPlan, markDays } from '../../core/plan/actions'
+import { addPlan, markDays, putPlan } from '../../core/plan/actions'
+import { newItem } from '../../core/plan/edit'
 import { initialState, store } from '../../core/store'
 import type { DayResult } from '../../core/types'
-import { tick } from './cheer'
+import { cheerFor, tick } from './cheer'
 
 const at = (day: number, hour = 18) => new Date(2026, 11, day, hour).getTime()
 const today = '2026-12-28'
@@ -45,6 +46,13 @@ describe('ticking', () => {
     patchSettings({ outfit: 0 })
     expect(tick(addPlan({ title: 'Gym', day: today }).id, true)).toEqual({ days: 3, milestone: null, late: false })
     expect(store.get().settings.outfit).toBe(0)
+  })
+
+  it('cheers for something done that nobody had planned', () => {
+    before('kept')
+    const done = { ...newItem({ title: 'AC lernen', day: today, kind: 'study' }, at(28)), doneAt: at(28) }
+    expect(cheerFor(() => putPlan([done]))).toEqual({ days: 2, milestone: null, late: false })
+    expect(cheerFor(() => putPlan([{ ...done, minutes: 20, updatedAt: at(28) + 1 }]))).toBeNull()
   })
 
   it('says when yesterday was caught up in time', () => {

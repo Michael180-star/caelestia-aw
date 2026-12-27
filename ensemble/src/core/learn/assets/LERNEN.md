@@ -16,7 +16,9 @@ vergessen ist. Deine Arbeit ist der Inhalt.
    `set` und ergänze es. Leg nie ein zweites zum gleichen Thema an. Was unter „Gemeldet“ steht, hält dein Mensch für
    falsch: Prüf es zuerst.
 2. **Den ganzen Stoff lesen,** bevor du die erste Aufgabe schreibst: jede Seite, jede Folie, auch Notizen, Tabellen und
-   Abbildungen. Zu Word und PowerPoint liegt eine Textfassung mit der Endung `.md` dabei.
+   Abbildungen. Zu Word, PowerPoint und Excel liegt eine Textfassung mit der Endung `.md` dabei. Steht darin ein Bild mit
+   Pfad, sieh es dir an: `unzip -p Folien.pptx ppt/media/image3.png > bild.png`. Am PC holt `study_material` den Stoff, der
+   in Teams liegt.
 3. **Liste machen.** Was kommt vor? Was betont die Lehrkraft (fett, wiederholt, Übungsblatt, alter Test)? Was muss man
    rechnen, was erklären können? Danach verteilst du die Aufgaben.
 4. **Schreiben:** eine Textdatei `lernset.md` im Format unten.

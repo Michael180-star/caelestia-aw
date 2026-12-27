@@ -127,6 +127,7 @@ describe('learning tools', () => {
     expect(Object.keys(store.get().sets)).toEqual([set.id])
     expect(await tool('list_learning')).toContain(`[${set.id}] Säuren: 2 Aufgaben`)
     expect(await tool('list_learning', { set: set.id })).toContain('### Rechnen')
+    expect(await tool('list_plan')).toContain('\nLernen:\n- AC: bereit zu 0 %, 0 fällig, 2 neu\n')
   })
 
   it('changes a named set even under a new title, and takes tasks out only when asked', async () => {

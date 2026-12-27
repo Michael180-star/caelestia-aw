@@ -1,7 +1,7 @@
 import type { Feed, PlanItem, PlanSeries } from '../types'
 import { readSet } from '../learn/format'
 import type { LearnState, Reviews } from '../learn/progress'
-import { checkedText, guideText, learningText } from '../learn/text'
+import { checkedText, guideText, learningText, learnLines } from '../learn/text'
 import type { StudySet, StudySubject } from '../learn/types'
 import { changePlan } from '../plan/change'
 import { planText } from '../plan/text'
@@ -39,7 +39,10 @@ function learnState(docs: Docs): LearnState {
   }
 }
 
-export const list_plan = (docs: Docs, input: Input): Answer => ({ text: planText(planState(docs), Date.now(), input), queue: false })
+export function list_plan(docs: Docs, input: Input): Answer {
+  const s = learnState(docs)
+  return { text: planText(s, Date.now(), input, learnLines(s, Date.now())), queue: false }
+}
 
 export function change_plan(docs: Docs, input: Input): Answer {
   const { items, series, text } = changePlan(planState(docs), String(input.changes), Date.now())

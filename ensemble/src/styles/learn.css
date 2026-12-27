@@ -1224,6 +1224,18 @@
   color: var(--needs);
 }
 
+.end__ticked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.end__ticked svg {
+  flex-shrink: 0;
+  color: var(--ok);
+}
+
 .topics {
   width: 100%;
   margin: 10px 0 0;

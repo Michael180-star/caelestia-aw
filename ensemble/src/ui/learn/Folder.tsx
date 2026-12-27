@@ -86,9 +86,11 @@ export function FolderSheet({ id, add }: { id: string; add?: boolean }) {
       title={subject.folder.name}
       onClose={close}
       footer={
-        <button className="btn btn--primary" disabled={!picked.length || done !== null} onClick={() => void run()}>
-          {done === null ? label : t('teams.loading', { n: Math.min(done + 1, picked.length), total: picked.length })}
-        </button>
+        files.length > 0 && (
+          <button className="btn btn--primary" disabled={!picked.length || done !== null} onClick={() => void run()}>
+            {done === null ? label : t('teams.loading', { n: Math.min(done + 1, picked.length), total: picked.length })}
+          </button>
+        )
       }
     >
       {problem && <Trouble id={id} problem={problem} />}

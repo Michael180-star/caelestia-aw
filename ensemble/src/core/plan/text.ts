@@ -103,7 +103,7 @@ function streakLine(s: PlanState, now: number, today: string): string {
   return `${joined(parts)}.`
 }
 
-export function planText(s: PlanState, now: number, input: { days?: unknown; from?: unknown }): string {
+export function planText(s: PlanState, now: number, input: { days?: unknown; from?: unknown }, learning: string[] = []): string {
   const today = dayKey(now)
   const from = typeof input.from === 'string' && isDay(input.from) ? input.from : today
   const wanted = Math.round(Number(input.days ?? DAYS))
@@ -118,6 +118,7 @@ export function planText(s: PlanState, now: number, input: { days?: unknown; fro
     ...section('Ohne Tag', inbox(s).map(itemLine)),
     ...section('Liegengeblieben', overdue(s, now).map((i) => `- [${i.id}] ${i.title}${brackets([`von ${dayText(i.day!, today)}`, !!i.slips?.length && `schon ${i.slips.length}-mal verschoben`, ...facts(i), note(i.note)])}`)),
     ...section('Jede Woche', running.map((x) => seriesLine(x, today))),
+    ...section('Lernen', learning.map((line) => `- ${line}`)),
     '',
     ...feedLines(s, now, today),
     streakLine(s, now, today),

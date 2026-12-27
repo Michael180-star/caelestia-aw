@@ -125,6 +125,9 @@ export const ui = {
   openSet(id: string) {
     useUi.setState((s) => ({ screen: 'learn', back: s.screen === 'learn' ? s.back : s.screen, learn: { type: 'set', id }, menu: false, taskId: null }))
   },
+  openSubject(id: string) {
+    useUi.setState((s) => ({ screen: 'learn', back: s.screen === 'learn' ? s.back : s.screen, learn: { type: 'subject', id }, menu: false }))
+  },
   follow(tag: string) {
     if (tag === 'plan') useUi.setState({ screen: 'day', planDay: null, menu: false })
     else if (tag.startsWith('login-')) useUi.setState({ screen: 'accounts', menu: false })

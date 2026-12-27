@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveSet } from '../../core/learn/actions'
 import { readSet } from '../../core/learn/format'
 import type { Given } from '../../core/learn/turn'
+import { patchSettings } from '../../core/actions'
+import { addPlan } from '../../core/plan/actions'
 import { initialState, store } from '../../core/store'
+import { dayKey } from '../../core/time'
 import { ui } from '../state'
 import { study } from './play'
 
@@ -78,5 +81,59 @@ describe('playing a round', () => {
     const set = begin(CHOICE)
     expect(study.start([set.id], 'weak')).toBe(false)
     expect(ui.get().study).toBeNull()
+  })
+})
+
+describe('a finished round and the plan', () => {
+  const NOW = new Date(2027, 0, 12, 16).getTime()
+  const today = dayKey(NOW)
+  const plan = () => Object.values(store.get().plan)
+  const play = (minutes: number) => {
+    study.give(ui.get().study!.turn!, picks(true))
+    vi.setSystemTime(Date.now() + minutes * 60_000)
+    study.check()
+    study.next()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+    patchSettings({ language: 'de' })
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  it('ticks the block it belongs to and cheers when the page is closed', () => {
+    const set = begin(CHOICE)
+    const block = addPlan({ title: 'AC üben', day: today, kind: 'study' })
+    addPlan({ title: 'AC lernen', day: today })
+    study.start([set.id], 'learn', block.id)
+    expect(store.get().plan[block.id].doneAt).toBeNull()
+    play(3)
+    expect(store.get().plan[block.id].doneAt).toBe(NOW + 180_000)
+    expect(ui.get().study).toMatchObject({ stage: 'end', ticked: 'AC üben' })
+    expect(plan().filter((i) => i.doneAt !== null)).toHaveLength(1)
+    expect(study.close()).toBeNull()
+  })
+
+  it('writes down what was not planned, with the minutes of all rounds, and cheers once', () => {
+    const set = begin(CHOICE)
+    study.start([set.id], 'learn')
+    play(4)
+    expect(plan()).toEqual([expect.objectContaining({ title: 'AC lernen', day: today, kind: 'study', by: 'auto', minutes: 4, doneAt: NOW + 240_000 })])
+    expect(ui.get().study).toMatchObject({ ticked: null })
+    expect(study.close()).toEqual({ days: 1, milestone: null, late: false })
+    study.start([set.id], 'learn')
+    play(0)
+    expect(plan()).toEqual([expect.objectContaining({ minutes: 5 })])
+    expect(study.close()).toBeNull()
+  })
+
+  it('leaves the plan alone when a round is given up', () => {
+    const set = begin([CHOICE, CALC].join('\n\n'))
+    const block = addPlan({ title: 'AC lernen', day: today, kind: 'study' })
+    study.start([set.id], 'learn', block.id)
+    study.pass()
+    expect(study.close()).toBeNull()
+    expect(plan().every((i) => i.doneAt === null)).toBe(true)
   })
 })

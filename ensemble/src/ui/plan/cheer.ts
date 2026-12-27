@@ -10,16 +10,22 @@ export interface Cheer {
   late: boolean
 }
 
-export function tick(id: string, done: boolean): Cheer | null {
+export function cheerFor(change: () => void): Cheer | null {
   const now = Date.now()
   const today = dayKey(now)
   const before = streakOf(store.get(), now)
-  tickPlan(id, done)
+  change()
   const after = streakOf(store.get(), now)
   const late = before.pending !== null && after.current > before.current && after.today === before.today
-  const fresh = before.today === 'open' && after.today === 'kept' && store.get().settings.cheered !== today
-  if (!done || !(late || fresh)) return null
+  const fresh = before.today !== 'kept' && after.today === 'kept' && store.get().settings.cheered !== today
+  if (!(late || fresh)) return null
   const milestone = after.reached > before.reached ? after.reached : null
   patchSettings({ ...(fresh ? { cheered: today } : {}), ...(milestone ? { outfit: null } : {}) })
   return { days: after.current, milestone, late }
+}
+
+export function tick(id: string, done: boolean): Cheer | null {
+  const cheer = done ? cheerFor(() => tickPlan(id, true)) : null
+  if (!done) tickPlan(id, false)
+  return cheer
 }

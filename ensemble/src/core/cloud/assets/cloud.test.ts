@@ -166,9 +166,10 @@ describe('cloud helper', () => {
   })
 
   it('reads the plan like a device would, in the time zone of the human', () => {
-    const before = planText(plan, Date.now(), { days: 3 })
+    const learning = ['AC: bereit zu 100 %, 0 fällig, 0 neu']
+    const before = planText(plan, Date.now(), { days: 3 }, learning)
     const res = spawnSync('node', ['.ensemble/cloud.mjs', 'tool', 'j1', 'list_plan', '{"days": 3}'], { cwd: session, env: { ...env, TZ: 'Asia/Tokyo' }, encoding: 'utf8' })
-    expect([before, planText(plan, Date.now(), { days: 3 })]).toContain(res.stdout.trimEnd())
+    expect([before, planText(plan, Date.now(), { days: 3 }, learning)]).toContain(res.stdout.trimEnd())
     expect(res.stdout).toContain('[p1] 15:00: Zahnarzt (fest)')
   })
 

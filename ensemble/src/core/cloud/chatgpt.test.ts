@@ -95,6 +95,12 @@ describe('state for ChatGPT', () => {
     expect(text).toContain('- [r1] Nachrichten (pausiert): {"type":"daily","time":"07:30","days":[1]}')
   })
 
+  it('says how learning is going, where the device knows', () => {
+    const state = { ...planState(), tasks: {}, routines: {} }
+    expect(stateText(state, T0, ['AC: bereit zu 40 %, 3 fällig, 0 neu'])).toContain('\nLernen:\n- AC: bereit zu 40 %, 3 fällig, 0 neu\n')
+    expect(stateText(state, T0)).not.toContain('Lernen')
+  })
+
   it('leaves out what does not exist', () => {
     const text = stateText({ ...planState(), tasks: {}, routines: {} }, T0)
     expect(text).not.toContain('Offene Aufgaben')

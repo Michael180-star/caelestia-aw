@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { Check, ChevronDown, Minus, X } from 'lucide-react'
 import { summaryOf } from '../../../core/learn/round'
 import { givenText, worth } from '../../../core/learn/turn'
 import { useEnsemble } from '../../../core/store'
 import { useT } from '../../../i18n'
+import { useApp } from '../../context'
 import { useLearn } from '../../hooks'
 import { Mascot } from '../../mascot/Mascot'
 import { Prose, Rich } from '../../math/Rich'
@@ -19,7 +20,9 @@ const DAY = 86_400_000
 
 export function End({ session: x, onClose }: { session: Session; onClose: () => void }) {
   const t = useT()
+  const app = useApp()
   const trial = x.round.mode === 'test'
+  useEffect(() => app.hurry(), [app])
   useKeys((key) => {
     if (key === 'Escape') onClose()
     return key === 'Escape'
@@ -27,7 +30,9 @@ export function End({ session: x, onClose }: { session: Session; onClose: () => 
   return (
     <>
       <div className="study__body">
-        <div className="study__lane study__lane--end">{trial ? <TrialResult session={x} /> : <RoundResult session={x} />}</div>
+        <div className="study__lane study__lane--end">
+          {trial ? <TrialResult session={x} /> : <RoundResult session={x} />}
+        </div>
       </div>
       <footer className="study__foot">
         <div className="study__row">
@@ -43,18 +48,19 @@ export function End({ session: x, onClose }: { session: Session; onClose: () => 
 
 function More({ session: x }: { session: Session }) {
   const t = useT()
-  const trial = x.round.mode === 'test'
-  const mode = trial ? 'weak' : x.round.mode
   return (
-    <button
-      className="btn btn--ghost"
-      onClick={() => {
-        study.close()
-        if (!study.start(x.round.sets, mode)) study.start(x.round.sets, 'learn')
-      }}
-    >
-      {t(trial ? 'learn.weak' : 'learn.oneMore')}
+    <button className="btn btn--ghost" onClick={study.again}>
+      {t(x.round.mode === 'test' ? 'learn.weak' : 'learn.oneMore')}
     </button>
+  )
+}
+
+function Ticked({ session: { ticked } }: { session: Session }) {
+  const t = useT()
+  return ticked === null ? null : (
+    <p className="end__ticked">
+      <Check size={17} strokeWidth={2.6} /> {t('learn.ticked', { title: ticked })}
+    </p>
   )
 }
 
@@ -81,6 +87,7 @@ function RoundResult({ session: x }: { session: Session }) {
           {readyFor(s, x.round, at, t)} <strong>{percent(level.ready)}</strong>
         </p>
       </div>
+      <Ticked session={x} />
       <p className="end__next">{left ? t(left === 1 ? 'learn.leftTodayOne' : 'learn.leftToday', { n: left }) : tomorrow ? t(tomorrow === 1 ? 'learn.tomorrowOne' : 'learn.tomorrow', { n: tomorrow }) : t('learn.nothingTomorrow')}</p>
       {missed.length > 0 && (
         <section className="review">
@@ -106,6 +113,7 @@ function TrialResult({ session: x }: { session: Session }) {
     <>
       <h1 className="end__title end__title--score">{t('learn.score', { points, total })}</h1>
       <p className="end__next">{t(minutes === 1 ? 'learn.trialMinute' : 'learn.trialMinutes', { share: percent(points / total), n: minutes })}</p>
+      <Ticked session={x} />
       {open > 0 && <p className="end__open">{t(open === 1 ? 'learn.openOne' : 'learn.open', { n: open })}</p>}
       {topics.length > 1 && (
         <ul className="topics">
