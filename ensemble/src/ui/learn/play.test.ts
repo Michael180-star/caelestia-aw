@@ -6,8 +6,10 @@ import { patchSettings } from '../../core/actions'
 import { addPlan } from '../../core/plan/actions'
 import { initialState, store } from '../../core/store'
 import { dayKey } from '../../core/time'
+import type { Job, Message } from '../../core/types'
 import { ui } from '../state'
 import { study } from './play'
+import { marking, openSteps, replyTo } from './session'
 
 const begin = (body: string) => saveSet(readSet(`# Test\nFach: AC\n\n## A\n\n${body}`).set).set
 const CHOICE = '### Wahl #aaaa\nWas ist sauer?\n+ Essig\n- Seife'
@@ -135,5 +137,139 @@ describe('a finished round and the plan', () => {
     study.pass()
     expect(study.close()).toBeNull()
     expect(plan().every((i) => i.doneAt === null)).toBe(true)
+  })
+})
+
+describe('asking Claude during a round', () => {
+  let sent: string[] = []
+  const send = (thread: string, { text }: { text: string }) => {
+    expect(store.get().threads[thread].title).toBe('Lernen: AC')
+    const id = `j${sent.push(text)}`
+    store.set((s) => ({ jobs: { ...s.jobs, [id]: { id, state: 'pending' } as Job } }))
+    return id
+  }
+  const job = (id: string, state: Job['state'], text = '') => {
+    const said = { id, jobId: id, role: 'assistant', text, createdAt: 1, updatedAt: 1, threadId: 'c' } as Message
+    store.set((s) => ({ jobs: { ...s.jobs, [id]: { id, state } as Job }, messages: text ? { ...s.messages, [id]: said } : s.messages }))
+    study.follow(send)
+  }
+  const ask = (steps: number[], kind: 'explain' | 'grade', text: string, said?: string) => {
+    study.ask(steps, kind, { text }, said)
+    study.follow(send)
+  }
+  const now = () => ui.get().study!
+  const said: Given = { type: 'explain', text: 'Darum', had: [false, false] }
+
+  beforeEach(() => {
+    sent = []
+    patchSettings({ language: 'de' })
+  })
+
+  it('sends one question at a time, so every answer stays with its question', () => {
+    const set = begin([CHOICE, CALC].join('\n\n'))
+    study.start([set.id], 'learn')
+    study.pass()
+    ask([0], 'explain', 'Warum?')
+    study.follow(send)
+    expect(sent).toEqual(['Warum?'])
+    job('j1', 'running')
+    study.next()
+    study.pass()
+    ask([1], 'explain', 'Und das?')
+    ask([1], 'explain', 'Zur Frage: noch genauer', 'noch genauer')
+    expect(sent).toEqual(['Warum?'])
+    job('j1', 'done', 'Darum.')
+    expect(sent).toEqual(['Warum?', 'Und das?'])
+    job('j2', 'failed')
+    expect(now().asks.map((a) => [a.step, a.job, a.said])).toEqual([[0, 'j1', undefined], [1, 'j2', undefined], [1, 'j3', 'noch genauer']])
+  })
+
+  it('asks again after an error', () => {
+    const set = begin(CHOICE)
+    study.start([set.id], 'learn')
+    study.pass()
+    ask([0], 'explain', 'Warum?')
+    job('j1', 'failed')
+    study.retry('j1')
+    study.follow(send)
+    expect(sent).toEqual(['Warum?', 'Warum?'])
+    expect(now().asks).toMatchObject([{ step: 0, job: 'j2' }])
+  })
+
+  it('shows what is going on with each question', () => {
+    const set = begin([CHOICE, CALC].join('\n\n'))
+    study.start([set.id], 'learn')
+    study.pass()
+    ask([0], 'explain', 'Warum?')
+    ask([0], 'explain', 'Zur Frage: genauer', 'genauer')
+    const replies = () => now().asks.map((a) => replyTo(now(), a, store.get()))
+    store.set({ live: { j1: { jobId: 'j1', text: 'Weil', activity: null } } })
+    job('j1', 'running')
+    expect(replies()).toMatchObject([{ state: 'working', text: 'Weil' }, { state: 'working', text: '' }])
+    job('j1', 'waiting')
+    expect(replies().map((r) => r.state)).toEqual(['waiting', 'waiting'])
+    job('j1', 'done', 'Weil es so ist.')
+    expect(replies()).toMatchObject([{ state: 'done', text: 'Weil es so ist.' }, { state: 'working' }])
+    job('j2', 'done')
+    expect(replies()[1].state).toBe('failed')
+  })
+
+  it('takes over marks once and leaves later changes alone', () => {
+    const set = begin(EXPLAIN)
+    study.start([set.id], 'learn')
+    give(said)
+    study.check()
+    ask([0], 'grade', 'Prüf das')
+    expect(marking(now(), store.get())).toBe(true)
+    job('j1', 'done', 'Frage 1: Punkte 2\nErstens fehlt.')
+    expect(now().given).toEqual({ ...said, had: [false, true] })
+    expect(now().asks[0].mark).toEqual({ had: [false, true], text: 'Erstens fehlt.' })
+    expect(replyTo(now(), now().asks[0], store.get())).toMatchObject({ state: 'done', text: 'Erstens fehlt.' })
+    expect(marking(now(), store.get())).toBe(false)
+    give({ ...said, had: [true, true] })
+    study.follow(send)
+    expect(now().given).toMatchObject({ had: [true, true] })
+  })
+
+  it('leaves the boxes to the person when an answer has no marks', () => {
+    const set = begin(EXPLAIN)
+    study.start([set.id], 'learn')
+    give({ ...said, had: [true, false] })
+    study.check()
+    ask([0], 'grade', 'Prüf das')
+    job('j1', 'done', 'Passt schon.')
+    expect(now().given).toMatchObject({ had: [true, false] })
+    expect(now().asks[0].mark).toBeNull()
+    expect(marking(now(), store.get())).toBe(false)
+  })
+
+  it('does not change an answer that is already counted', () => {
+    const set = begin(EXPLAIN)
+    study.start([set.id], 'learn')
+    give({ ...said, had: [true, true] })
+    study.check()
+    ask([0], 'grade', 'Prüf das')
+    study.settle()
+    job('j1', 'done', 'Frage 1: Punkte keine\nFalsch.')
+    expect(now().trail[0].given).toMatchObject({ had: [true, true] })
+    expect(now().asks[0].mark?.text).toBe('Falsch.')
+  })
+
+  it('marks all explanations of a trial with one answer', () => {
+    const set = begin([EXPLAIN, CHOICE, EXPLAIN.replace('#cccc', '#dddd').replace('Warum?', 'Wieso?')].join('\n\n'))
+    study.start([set.id], 'test')
+    while (now().stage !== 'end') {
+      give(now().turn!.play.type === 'pick' ? picks(true) : said)
+      study.check()
+    }
+    const steps = openSteps(now())
+    expect(steps).toHaveLength(2)
+    ask(steps, 'grade', 'Prüf beide')
+    expect(sent).toEqual(['Prüf beide'])
+    job('j1', 'done', 'Frage 1: Punkte 1, 2\nGut.\n\nFrage 2: Punkte keine\nNichts dabei.')
+    expect(steps.map((i) => (now().trail[i].given as { had: boolean[] }).had)).toEqual([[true, true], [false, false]])
+    expect(openSteps(now())).toEqual([])
+    study.close()
+    expect(Object.keys(reviews(set.id)).sort()).toEqual(['aaaa', 'cccc', 'dddd'])
   })
 })

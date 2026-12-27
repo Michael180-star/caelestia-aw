@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Flag, Lightbulb, RotateCcw, X } from 'lucide-react'
 import { progressOf } from '../../../core/learn/round'
 import { complete, type Given, type Play, type Rate, type Turn } from '../../../core/learn/turn'
-import { useEnsemble } from '../../../core/store'
+import { store, useEnsemble } from '../../../core/store'
 import { useT, type Key, type Translate } from '../../../i18n'
 import { useBack } from '../../back'
 import { Safe } from '../../components/Safe'
@@ -13,10 +13,11 @@ import { Prose, Rich } from '../../math/Rich'
 import { celebrate } from '../../plan/Celebration'
 import { BLANK, ui } from '../../state'
 import { study } from '../play'
-import { inARow, type Session } from '../session'
+import { inARow, marking, stepNow, type Session } from '../session'
 import { tap } from '../taps'
 import { hintOf, lineOf, toldTitle } from '../words'
 import * as answers from './answers'
+import { Asked, useFollow } from './Asked'
 import { End } from './End'
 import { Figure } from './Figure'
 import { useKeys } from './keys'
@@ -33,7 +34,9 @@ const RATES: { rate: Rate; key: Key }[] = [
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
 async function leave(x: Session, t: Translate) {
-  if (x.round.mode === 'test' && x.stage !== 'end' && x.trail.length && !(await ui.confirm(t('learn.leaveTest'), t('learn.leave')))) return
+  const trial = x.round.mode === 'test'
+  if (trial && x.stage !== 'end' && x.trail.length && !(await ui.confirm(t('learn.leaveTest'), t('learn.leave')))) return
+  if (trial && marking(x, store.get()) && !(await ui.confirm(t('learn.leaveMarking'), t('learn.leaveAnyway')))) return
   const cheer = study.close()
   if (cheer) celebrate(cheer, t)
 }
@@ -42,6 +45,7 @@ export function Study({ session: x }: { session: Session }) {
   const t = useT()
   const close = () => void leave(x, t)
   useBack(close)
+  useFollow(x)
   return (
     <motion.div className="study" role="dialog" aria-modal aria-label={t('screen.learn')} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }}>
       {x.stage === 'end' ? <End session={x} onClose={close} /> : <Question session={x} onClose={close} />}
@@ -65,8 +69,9 @@ function Question({ session: x, onClose }: { session: Session; onClose: () => vo
     if (stage === 'told' || stage === 'compare') lane.current?.querySelector('.told, .back')?.scrollIntoView({ block: 'nearest', behavior: lively ? 'smooth' : 'auto' })
   }, [stage, lively])
 
+  const held = useEnsemble((s) => stage === 'compare' && given?.type === 'explain' && !given.had.some(Boolean) && marking(x, s, stepNow(x)))
   const full = !!turn && !!given && complete(turn.play, given)
-  const main = () => (stage === 'told' ? study.next() : stage === 'compare' ? study.settle() : full || turn?.play.type === 'flip' ? study.check() : undefined)
+  const main = () => (held ? undefined : stage === 'told' ? study.next() : stage === 'compare' ? study.settle() : full || turn?.play.type === 'flip' ? study.check() : undefined)
   useKeys((key) => {
     if (!turn || !given || reporting) return false
     if (key === 'Escape') onClose()
@@ -127,10 +132,11 @@ function Question({ session: x, onClose }: { session: Session; onClose: () => vo
               )}
             </Safe>
             {told && <Told turn={turn} told={told} />}
+            {(told || stage === 'compare') && <Asked session={x} at={stepNow(x)} step={{ turn, given, verdict: told }} mark />}
           </motion.div>
         </AnimatePresence>
       </div>
-      <Foot session={x} turn={turn} full={full} hint={hint} main={main} onReport={() => setReporting(true)} />
+      <Foot session={x} turn={turn} full={full} held={held} hint={hint} main={main} onReport={() => setReporting(true)} />
       <AnimatePresence>{reporting && <Report key="report" onClose={() => setReporting(false)} />}</AnimatePresence>
     </>
   )
@@ -191,12 +197,13 @@ interface FootProps {
   session: Session
   turn: Turn
   full: boolean
+  held: boolean
   hint: string
   main: () => void
   onReport: () => void
 }
 
-function Foot({ session: x, turn, full, hint, main, onReport }: FootProps) {
+function Foot({ session: x, turn, full, held, hint, main, onReport }: FootProps) {
   const t = useT()
   const lively = useEnsemble((s) => s.settings.motion === 'full')
   const { stage, told, helped, unclear } = x
@@ -257,7 +264,7 @@ function Foot({ session: x, turn, full, hint, main, onReport }: FootProps) {
             {t(trial ? 'learn.skip' : 'learn.dontKnow')}
           </button>
         )}
-        <button className="btn btn--primary study__main" disabled={stage === 'ask' && type !== 'flip' && !full} onClick={main}>
+        <button className="btn btn--primary study__main" disabled={held || (stage === 'ask' && type !== 'flip' && !full)} onClick={main}>
           {t(label)}
         </button>
       </div>

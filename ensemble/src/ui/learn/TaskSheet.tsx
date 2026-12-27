@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { report, removeTask, saveTask } from '../../core/learn/actions'
 import { printExercise, readExercise } from '../../core/learn/format'
-import { turnOf } from '../../core/learn/turn'
+import { pointIn, turnOf } from '../../core/learn/turn'
 import type { Exercise, StudySet } from '../../core/learn/types'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
@@ -10,7 +10,6 @@ import { Prose } from '../math/Rich'
 import { ui } from '../state'
 import { Figure } from './round/Figure'
 import { Reasons, Solution } from './round/Told'
-import { pointIn } from './session'
 
 export function TaskSheet({ set, task, onClose }: { set: StudySet; task: Exercise; onClose: () => void }) {
   const t = useT()

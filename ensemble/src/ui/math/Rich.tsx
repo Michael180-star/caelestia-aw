@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { inlineParts, isShort, keepTogether, type Part } from '../../core/math'
+import { hasMath, inlineParts, isShort, keepTogether, splitMath, type Part } from '../../core/math'
 import { Markdown } from '../chat/Markdown'
 import { Formula } from './Formula'
 
@@ -24,6 +24,11 @@ export function Rich({ text }: { text: string }) {
       })}
     </>
   )
+}
+
+export function Typed({ text }: { text: string }) {
+  const parts = useMemo(() => (hasMath(text) ? splitMath(text) : null), [text])
+  return <>{parts?.map((part, i) => ('tex' in part ? <Formula key={i} tex={part.tex} block={part.block} /> : part.text)) ?? text}</>
 }
 
 export function Prose({ text, className }: { text: string; className?: string }) {

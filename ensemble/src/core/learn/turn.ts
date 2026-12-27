@@ -94,6 +94,8 @@ function playOf(set: StudySet, ex: Exercise, { form, seed }: Slot): Play {
   }
 }
 
+export const pointIn = (lang: 'de' | 'en') => (lang === 'en' ? '.' : ',')
+
 export function turnOf(set: StudySet, slot: Slot, point = ','): Turn | null {
   const ex = set.tasks.find((t) => t.id === slot.task)
   if (!ex) return null

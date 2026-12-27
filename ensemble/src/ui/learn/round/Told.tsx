@@ -1,8 +1,7 @@
-import { solutionOf, type Turn, type Verdict } from '../../../core/learn/turn'
+import { pointIn, solutionOf, type Turn, type Verdict } from '../../../core/learn/turn'
 import { useEnsemble } from '../../../core/store'
 import { useT } from '../../../i18n'
 import { Prose, Rich } from '../../math/Rich'
-import { pointIn } from '../session'
 import { noteText } from '../words'
 
 const SHOWS_ITSELF = new Set(['pick', 'gaps', 'pairs', 'sort', 'order', 'balance'])

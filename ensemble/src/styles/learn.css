@@ -1058,6 +1058,93 @@
   accent-color: var(--accent);
 }
 
+.asked,
+.asked__offers {
+  display: flex;
+  gap: 10px;
+}
+
+.asked {
+  flex-direction: column;
+}
+
+.asked__offers {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.asked__offers button {
+  padding: 5px 0;
+  color: var(--link);
+}
+
+.asked__offers button + button {
+  margin-left: 12px;
+}
+
+.asked__offers button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.asked__reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px 14px 14px;
+  border-radius: 18px;
+  background: var(--deep);
+  scroll-margin-bottom: 84px;
+}
+
+.asked__reply .mascot {
+  flex-shrink: 0;
+  margin-top: -2px;
+}
+
+.asked__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.asked__text small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.asked__ways {
+  display: flex;
+  gap: 18px;
+  margin-top: 6px;
+}
+
+.asked__said {
+  align-self: flex-end;
+  max-width: 84%;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+
+.asked__more:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line-strong));
+}
+
+.asked__more input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+
+.asked__more .dictate__state {
+  width: 100%;
+}
+
 .study__foot {
   padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
@@ -1221,6 +1308,11 @@
 }
 
 .end__open {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 18px;
   color: var(--needs);
 }
 

@@ -41,78 +41,78 @@ with its own session in `electron/teams.ts`.
 ### Task 1: Chemistry and calculator
 Files: `src/core/learn/{chem,calc}.ts`, tests.
 
-- [ ] `readFormula(text): { atoms, charge } | null` (brackets, `^2-`, `·5 H2O`, sub- and superscripts, state in brackets,
+- [x] `readFormula(text): { atoms, charge } | null` (brackets, `^2-`, `·5 H2O`, sub- and superscripts, state in brackets,
   `e-`), `molarMass(text): number | null`, `readEquation(text): { left, right } | null` with `{ text, n, atoms, charge }`,
   `balance(eq): number[] | null`, `tally(eq, coefficients)`: per element and charge left and right.
-- [ ] Atomic masses compared with `periodictable` and `chemical-elements` in the scratchpad.
-- [ ] `readNumber(text)`, `evaluate(expression, values)`, `showNumber(x, digits)`; functions `ln log lg exp sqrt abs min max`,
+- [x] Atomic masses compared with `periodictable` and `chemical-elements` in the scratchpad.
+- [x] `readNumber(text)`, `evaluate(expression, values)`, `showNumber(x, digits)`; functions `ln log lg exp sqrt abs min max`,
   constants `R F NA`, `M(...)` with a formula or a text value.
 
 ### Task 2: Format
 Files: `src/core/learn/{types,format}.ts`, `src/core/learn/examples/*.md`, tests.
 
-- [ ] `readSet(text): { set: Draft, problems: Problem[] }`, `printSet(set)`, `printExercise(ex)`, `readExercise(text)`,
+- [x] `readSet(text): { set: Draft, problems: Problem[] }`, `printSet(set)`, `printExercise(ex)`, `readExercise(text)`,
   `fill(text, values)` for `<…>`, `draw(ex, random)` for the numbers of a calculation.
-- [ ] Every rule from the table in the spec is one test. `readSet(printSet(set))` returns the same set.
+- [x] Every rule from the table in the spec is one test. `readSet(printSet(set))` returns the same set.
 
 ### Task 3: Answers
 Files: `src/core/learn/check.ts`, tests.
 
-- [ ] `sameText(given, wanted[], words)`: `'right' | 'typo' | 'wrong'`, `checkGap`, `checkCalc` with hints, `checkBalance`,
+- [x] `sameText(given, wanted[], words)`: `'right' | 'typo' | 'wrong'`, `checkGap`, `checkCalc` with hints, `checkBalance`,
   `checkOrder`, `checkSort`, `checkChoice`.
 
 ### Task 4: Repetition and round
 Files: `src/core/learn/{recall,progress,round}.ts`, tests.
 
-- [ ] `review(state | null, grade, now)`, `recall(state, at)` equal to `ts-fsrs` 5.4.2 on recorded sequences.
-- [ ] `examOf(s, subject, now)`, `inExam(set, exam)`, `dueAt(review, examDay)`, `ready(set, reviews, at)`, `nextStep(s, now)`.
-- [ ] `startRound({ sets, reviews, mode, now, examDay, seed })`, `answered(round, result)`, `formOf(ex, review, set)`.
+- [x] `review(state | null, grade, now)`, `recall(state, at)` equal to `ts-fsrs` 5.4.2 on recorded sequences.
+- [x] `examOf(s, subject, now)`, `inExam(set, exam)`, `dueAt(review, examDay)`, `ready(set, reviews, at)`, `nextStep(s, now)`.
+- [x] `startRound({ sets, reviews, mode, now, examDay, seed })`, `answered(round, result)`, `formOf(ex, review, set)`.
 
 ### Task 5: Store and sync
 Files: `src/core/{types,store}.ts`, `src/core/sync/{docs,merge}.ts`, `src/core/learn/actions.ts`, tests.
 
-- [ ] `subjects`, `sets`, `reviews`; `/learn/subjects.json`, `/learn/sets/<id>.json`, `/learn/progress/<id>.json`; the newer
+- [x] `subjects`, `sets`, `reviews`; `/learn/subjects.json`, `/learn/sets/<id>.json`, `/learn/progress/<id>.json`; the newer
   review wins per exercise; deleted sets take their progress along.
-- [ ] `saveSet(draft, { replace })` keeps ids (own id, else same question), returns added, changed, unchanged.
+- [x] `saveSet(draft, { replace })` keeps ids (own id, else same question), returns added, changed, unchanged.
 
 ### Task 6: Tools and guideline
 Files: `src/core/{toolSpecs,tools,prompts,memory}.ts`, `src/core/learn/{text,build}.ts`, `src/core/learn/assets/LERNEN.md`,
 `src/core/cloud/{learn,bundle,chatgpt}.ts`, `src/core/cloud/assets/{cloud.mjs,CLOUD.md}`, `src/core/github/setup.ts`,
 `electron/local/engine.ts`, tests.
 
-- [ ] `learn_guide`, `list_learning(set?)`, `save_study_set(file | text, replace?)` on the PC, in the cloud and for ChatGPT.
-- [ ] Every example in `LERNEN.md` passes `readSet` without problems (test).
-- [ ] Memory topic `lernen`.
+- [x] `learn_guide`, `list_learning(set?)`, `save_study_set(file | text, replace?)` on the PC, in the cloud and for ChatGPT.
+- [x] Every example in `LERNEN.md` passes `readSet` without problems (test).
+- [x] Memory topic `lernen`.
 
 ### Task 7: Formulas
 Files: `src/ui/math/*`, `src/ui/chat/Markdown.tsx`, `vite.config.ts`.
 
-- [ ] KaTeX with mhchem, loaded on demand, only woff2 fonts; `Rich` for exercise text, formulas in chat and cheat sheet.
+- [x] KaTeX with mhchem, loaded on demand, only woff2 fonts; `Rich` for exercise text, formulas in chat and cheat sheet.
 
 ### Task 8: Page
 Files: `src/ui/learn/*`, `src/ui/{Nav,App,state}.tsx`, `src/ui/screens/ScreenHost.tsx`, `src/styles/learn.css`, texts.
 
-- [ ] Overview, subject, set, new topic, editor, cheat sheet, guideline page.
+- [x] Overview, subject, set, new topic, editor, cheat sheet, guideline page.
 
 ### Task 9: Round
 Files: `src/ui/learn/round/*`, tests for the reducer parts.
 
-- [ ] All nine kinds, feedback, repeat until right, trial exam, end screen, keyboard, reduced motion, 412 px and desktop.
+- [x] All nine kinds, feedback, repeat until right, trial exam, end screen, keyboard, reduced motion, 412 px and desktop.
 
 ### Task 10: Office text
 Files: `src/core/learn/office.ts`, `src/ui/files/attach.ts`, tests.
 
-- [ ] `officeText(name, bytes)` for PPTX, DOCX and XLSX; attached next to the original when a set is built.
+- [x] `officeText(name, bytes)` for PPTX, DOCX and XLSX; attached next to the original when a set is built.
 
 ### Task 11: Teams
 Files: `electron/teams.ts`, `src/core/learn/teams.ts`, `src/platform/*`, `src/ui/learn/Material.tsx`, tests.
 
-- [ ] `folderOf(url)`, `listFolder`, `loadFile` against a pretend SharePoint; window with bar; silent renewal; new files.
+- [x] `folderOf(url)`, `listFolder`, `loadFile` against a pretend SharePoint; window with bar; silent renewal; new files.
 
 ### Task 12: Plan, streak, Claude
 Files: `src/core/learn/{plan,ask}.ts`, `src/core/plan/text.ts`, `src/ui/plan/*`, tests.
 
-- [ ] Study block opens the round, a round ticks the block or adds a done entry, explanation and grading by Claude in the
+- [x] Study block opens the round, a round ticks the block or adds a done entry, explanation and grading by Claude in the
   subject's channel, dictation, learning line in `list_plan`.
 
 ### Task 13: Hand-over

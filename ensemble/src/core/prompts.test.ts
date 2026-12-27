@@ -38,6 +38,10 @@ describe('system prompt', () => {
     for (const part of ['Statt learn_guide liest du .ensemble/LERNEN.md', 'lernset.md', 'save_study_set', 'keine HTML-Seite']) expect(gpt).toContain(part)
   })
 
+  it('knows that Ensemble typesets formulas', () => {
+    for (const where of ['pc', 'cloud', 'chatgpt'] as const) expect(prompt(where)).toContain('$\\ce{')
+  })
+
   it('the built-in routines look at the plan', () => {
     for (const kind of ['brief', 'week'] as const) expect(builtinPrompt(kind, 'Alex')).toContain('list_plan')
     expect(builtinPrompt('brief', 'Alex')).toContain('Liegt von gestern noch etwas offen')

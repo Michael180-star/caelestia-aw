@@ -1,4 +1,5 @@
 import { report, saveReview } from '../../core/learn/actions'
+import { learnThread, type Request } from '../../core/learn/ask'
 import { afterRound, type Lesson } from '../../core/learn/plan'
 import { goalOf } from '../../core/learn/progress'
 import { summaryOf, type Mode } from '../../core/learn/round'
@@ -7,8 +8,9 @@ import { findPlan, putPlan } from '../../core/plan/actions'
 import { store } from '../../core/store'
 import { translate } from '../../i18n'
 import { cheerFor, tick, type Cheer } from '../plan/cheer'
+import { planAnswer } from '../plan/ask'
 import { ui } from '../state'
-import { begin, check, gradeOf, levelNow, next, overrule, pass, settle, turnOver, type Session } from './session'
+import { begin, check, gradeOf, levelNow, marked, next, nextAsk, openSteps, overrule, pass, settle, turnOver, type Ask, type Session } from './session'
 
 const MINUTES_MAX = 180
 
@@ -80,11 +82,28 @@ export const study = {
     if (turn) report(turn.slot.set, turn.slot.task, note)
   },
   points: (step: number, had: boolean[]) => move((x) => ({ ...x, trail: x.trail.map((one, i) => (i === step && one.given.type === 'explain' ? { ...one, given: { ...one.given, had } } : one)) })),
+  ask: (steps: number[], kind: Ask['kind'], request: Request, said?: string) => move((x) => ({ ...x, asks: [...x.asks, ...steps.map((step): Ask => ({ step, kind, request, said, job: null }))] })),
+  retry: (job: string) => move((x) => ({ ...x, asks: x.asks.map((a) => (a.job === job ? { ...a, job: null } : a)) })),
+  follow(send: (thread: string, request: Request) => string) {
+    const s = store.get()
+    for (const { kind, job, mark } of ui.get().study?.asks ?? []) {
+      const answer = kind === 'grade' && mark === undefined ? planAnswer(s, job) : null
+      if (job && answer?.state === 'done') move((x) => marked(x, job, answer.text))
+    }
+    const { study: x } = ui.get()
+    const ask = x && nextAsk(x, s)
+    const turn = ask && (x.trail[ask.step] ?? x).turn
+    const thread = turn && learnThread(turn.set.subject)
+    if (!thread) return
+    const job = send(thread, ask.request)
+    move((now) => ({ ...now, asks: now.asks.map((a) => (a.job === null && a.request === ask.request ? { ...a, job } : a)) }))
+  },
   close(): Cheer | null {
     const { study: x } = ui.get()
     if (x?.stage === 'end' && x.round.mode === 'test') {
-      for (const { turn, given } of x.trail) {
-        if (given.type !== 'explain' || (given.text.trim() && !given.had.some(Boolean))) continue
+      const open = openSteps(x)
+      for (const [i, { turn, given }] of x.trail.entries()) {
+        if (given.type !== 'explain' || open.includes(i)) continue
         const answer = x.round.answers.find((a) => x.round.slots[a.slot] === turn.slot)
         if (answer) saveReview(answer.set, answer.task, given.text.trim() ? gradeOf(judge(turn, given)!) : 1, answer.before)
       }

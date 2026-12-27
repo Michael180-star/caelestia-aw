@@ -512,6 +512,14 @@ describe('runner', () => {
     expect(local.steered).toEqual(['Und noch was'])
   })
 
+  it('what only Claude needs to know stays out of the chat', async () => {
+    const { runner, local } = setup()
+    runner.send('main', 'Erklär mir das', false, [], 'Höchstens 120 Wörter.')
+    await flush()
+    expect(local.starts[0].prompt).toBe('Erklär mir das\n\nHöchstens 120 Wörter.')
+    expect(Object.values(store.get().messages).filter((m) => m.role === 'user').map((m) => m.text)).toEqual(['Erklär mir das'])
+  })
+
   it('a spoken message asks for a spoken answer and later ones steer the same run', async () => {
     const { runner, local } = setup()
     const id = runner.send('main', 'Wie wird das Wetter?', true)

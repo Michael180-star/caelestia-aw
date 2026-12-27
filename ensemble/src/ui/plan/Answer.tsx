@@ -12,7 +12,7 @@ import type { Activity } from '../mascot/sprites'
 import { ui, useUi } from '../state'
 import { planAnswer, type Answer as State } from './ask'
 
-const FIGURE: Record<State['state'], Activity> = { working: 'type', waiting: 'sleep', asks: 'wave', done: 'wave', failed: 'coffee' }
+export const FIGURE: Record<State['state'], Activity> = { working: 'type', waiting: 'sleep', asks: 'wave', done: 'wave', failed: 'coffee' }
 
 export function Answer() {
   const t = useT()

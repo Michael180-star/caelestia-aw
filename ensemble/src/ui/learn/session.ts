@@ -1,8 +1,11 @@
+import { openJob } from '../../core/actions'
+import { readGrades, type Marked, type Request } from '../../core/learn/ask'
 import { goalOf, levelOf, type LearnState } from '../../core/learn/progress'
 import type { Grade } from '../../core/learn/recall'
 import { advance, answered, corrected, current, startRound, type Answer, type Round, type Start } from '../../core/learn/round'
-import { blank, judge, pointsFor, turnOf, worth, type Given, type Turn, type Verdict } from '../../core/learn/turn'
+import { blank, judge, pointIn, pointsFor, turnOf, worth, type Given, type Turn, type Verdict } from '../../core/learn/turn'
 import type { State } from '../../core/store'
+import { planAnswer, type Answer as Reply } from '../plan/ask'
 import type { Cheer } from '../plan/cheer'
 
 export type Stage = 'ask' | 'compare' | 'told' | 'end'
@@ -11,6 +14,15 @@ export interface Step {
   turn: Turn
   given: Given
   verdict: Verdict | null
+}
+
+export interface Ask {
+  step: number
+  kind: 'explain' | 'grade'
+  request: Request
+  said?: string
+  job: string | null
+  mark?: Marked | null
 }
 
 export interface Session {
@@ -22,6 +34,7 @@ export interface Session {
   helped: boolean
   unclear: boolean
   trail: Step[]
+  asks: Ask[]
   ready: number
   endedAt: number | null
   block?: string
@@ -32,8 +45,6 @@ export interface Session {
 export type Source = LearnState & Pick<State, 'settings'>
 
 const MISS: Verdict = { right: false, soft: false }
-
-export const pointIn = (lang: State['settings']['language']) => (lang === 'en' ? '.' : ',')
 
 export function levelNow(s: LearnState, ids: string[], now: number) {
   const sets = ids.flatMap((id) => s.sets[id] ?? [])
@@ -54,7 +65,7 @@ function show(x: Session, s: Source, now: number): Session {
 export function begin(s: Source, start: Start, block?: string): Session | null {
   const round = startRound(s, start)
   if (!round) return null
-  const x = show({ round, stage: 'ask', turn: null, given: null, told: null, helped: false, unclear: false, trail: [], ready: levelNow(s, start.sets, start.now).ready, endedAt: null, block, ticked: null, cheer: null }, s, start.now)
+  const x = show({ round, stage: 'ask', turn: null, given: null, told: null, helped: false, unclear: false, trail: [], asks: [], ready: levelNow(s, start.sets, start.now).ready, endedAt: null, block, ticked: null, cheer: null }, s, start.now)
   return x.turn ? x : null
 }
 
@@ -111,15 +122,48 @@ export function inARow({ round }: Session): number {
 
 export const missedOf = (x: Session): Step[] => x.trail.filter(({ turn, verdict }) => !turn.slot.again && !verdict?.right)
 
-const isOpen = ({ given }: Step) => given.type === 'explain' && !!given.text.trim() && !given.had.some(Boolean)
+export const stepNow = (x: Session): number => (x.stage === 'told' ? x.trail.length - 1 : x.trail.length)
+
+const isMarked = (x: Session, step: number) => x.asks.some((a) => a.step === step && a.mark)
+
+export const openSteps = (x: Session): number[] => x.trail.flatMap(({ given }, i) => (given.type === 'explain' && given.text.trim() && !given.had.some(Boolean) && !isMarked(x, i) ? [i] : []))
+
+const isBusy = (s: Pick<State, 'jobs'>, { job }: Ask) => job === null || (!!s.jobs[job] && openJob(s.jobs[job]))
+
+export const nextAsk = (x: Session, s: Pick<State, 'jobs'>): Ask | null => (x.asks.some((a) => a.job !== null && isBusy(s, a)) ? null : (x.asks.find((a) => a.job === null) ?? null))
+
+export const marking = (x: Session, s: Pick<State, 'jobs'>, step?: number): boolean => x.asks.some((a) => a.kind === 'grade' && a.mark === undefined && (step === undefined || a.step === step) && isBusy(s, a))
 
 export function pointsOf(step: Step): number {
   if (step.given.type === 'explain') return step.given.text.trim() ? pointsFor(step.turn, step.given, judge(step.turn, step.given)) : 0
   return pointsFor(step.turn, step.given, step.verdict)
 }
 
-export function scoreOf({ trail }: Session): { points: number; total: number; open: number } {
-  return { points: trail.reduce((n, step) => n + pointsOf(step), 0), total: trail.reduce((n, { turn }) => n + worth(turn.ex), 0), open: trail.filter(isOpen).length }
+export function replyTo(x: Session, ask: Ask, s: Pick<State, 'jobs' | 'messages' | 'live'>): Reply {
+  const own = planAnswer(s, ask.job)
+  if (own?.state === 'working') return { ...own, text: s.live[ask.job!]?.text ?? '' }
+  if (own?.state === 'done') return own.text ? { ...own, text: ask.mark?.text || own.text } : { ...own, state: 'failed' }
+  if (own) return own
+  if (ask.job) return { state: 'failed', text: '', activity: null }
+  const held = x.asks.map((a) => planAnswer(s, a.job)?.state).find((state) => state === 'waiting' || state === 'asks')
+  return { state: held ?? 'working', text: '', activity: null }
+}
+
+export function marked(x: Session, job: string, text: string): Session {
+  const mine = x.asks.filter((a) => a.job === job && a.kind === 'grade')
+  const points = ({ given }: Pick<Session, 'given'>) => (given?.type === 'explain' ? given.had.length : 0)
+  const marks = readGrades(text, mine.map((a) => points(x.trail[a.step] ?? x)))
+  const asks = x.asks.map((a) => (mine.includes(a) ? { ...a, mark: marks[mine.indexOf(a)] } : a))
+  const taken = <T extends Pick<Session, 'given'>>(at: T, step: number): T => {
+    const mark = asks.find((a) => a.job === job && a.step === step)?.mark
+    return mark && at.given?.type === 'explain' ? { ...at, given: { ...at.given, had: mark.had } } : at
+  }
+  const trail = x.round.mode === 'test' ? x.trail.map(taken) : x.trail
+  return x.stage === 'compare' ? taken({ ...x, asks, trail }, trail.length) : { ...x, asks, trail }
+}
+
+export function scoreOf({ trail }: Session): { points: number; total: number } {
+  return { points: trail.reduce((n, step) => n + pointsOf(step), 0), total: trail.reduce((n, { turn }) => n + worth(turn.ex), 0) }
 }
 
 export function topicsOf({ trail }: Session): { topic: string; points: number; total: number }[] {

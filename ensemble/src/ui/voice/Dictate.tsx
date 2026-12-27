@@ -32,7 +32,7 @@ export function DictateButton({ target }: { target: string }) {
   if (!voice) return null
   const label = now?.mic ? t('composer.dictateStop') : t('composer.dictate')
   return (
-    <button className={`icon-btn dictate${now?.mic ? ' is-listening' : ''}`} onClick={() => void start(target)} disabled={!!now && !now.mic && now.writing} aria-label={label} title={label} aria-pressed={!!now}>
+    <button type="button" className={`icon-btn dictate${now?.mic ? ' is-listening' : ''}`} onClick={() => void start(target)} disabled={!!now && !now.mic && now.writing} aria-label={label} title={label} aria-pressed={!!now}>
       {now?.mic ? <Square size={13} fill="currentColor" strokeWidth={0} /> : now ? <SpinnerIcon size={20} className="spin" /> : <Mic size={21} strokeWidth={1.6} />}
     </button>
   )

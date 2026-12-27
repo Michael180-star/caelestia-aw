@@ -3,7 +3,7 @@ import { readSet } from '../../core/learn/format'
 import type { StudySet } from '../../core/learn/types'
 import type { Given, Play } from '../../core/learn/turn'
 import { initialState, type State } from '../../core/store'
-import { begin, check, gradeOf, inARow, missedOf, next, overrule, pass, scoreOf, settle, topicsOf, turnOver, type Session } from './session'
+import { begin, check, gradeOf, inARow, missedOf, next, openSteps, overrule, pass, scoreOf, settle, topicsOf, turnOver, type Session } from './session'
 
 const NOW = new Date(2026, 0, 12, 16).getTime()
 
@@ -152,23 +152,27 @@ describe('a trial exam', () => {
     }
     expect(x.round.slots).toHaveLength(4)
     expect(x.endedAt).toBe(NOW + 60_000)
-    expect(scoreOf(x)).toEqual({ points: 1 + 2 + 1, total: 1 + 2 + 2 + 2, open: 1 })
+    expect(scoreOf(x)).toEqual({ points: 1 + 2 + 1, total: 1 + 2 + 2 + 2 })
+    expect(openSteps(x)).toHaveLength(1)
     expect(topicsOf(x)).toEqual([{ topic: 'A', points: 4, total: 7 }])
     const i = x.trail.findIndex((step) => step.given.type === 'explain')
     const graded = { ...x, trail: x.trail.map((step, at) => (at === i ? { ...step, given: { type: 'explain' as const, text: 'Darum', had: [true, true] } } : step)) }
-    expect(scoreOf(graded)).toEqual({ points: 6, total: 7, open: 0 })
+    expect(scoreOf(graded)).toEqual({ points: 6, total: 7 })
+    expect(openSteps(graded)).toEqual([])
   })
 
   it('takes an unreadable number as wrong', () => {
     const s = world(CALC)
     const x = check(give(start(s, 'test'), { type: 'calc', text: 'viel' }), s, NOW)
     expect(x.stage).toBe('end')
-    expect(scoreOf(x)).toEqual({ points: 0, total: 2, open: 0 })
+    expect(scoreOf(x)).toEqual({ points: 0, total: 2 })
+    expect(openSteps(x)).toEqual([])
   })
 
   it('gives nothing for an explanation left empty', () => {
     const s = world(EXPLAIN)
     const x = check(give(start(s, 'test'), { type: 'explain', text: ' ', had: [false, false] }), s, NOW)
-    expect(scoreOf(x)).toEqual({ points: 0, total: 2, open: 0 })
+    expect(scoreOf(x)).toEqual({ points: 0, total: 2 })
+    expect(openSteps(x)).toEqual([])
   })
 })

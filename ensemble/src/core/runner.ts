@@ -193,9 +193,9 @@ export class Runner {
     return this.running.has(jobId)
   }
 
-  send(threadId: string, said: string, voice = false, files: Attachment[] = []): string {
+  send(threadId: string, said: string, voice = false, files: Attachment[] = [], aside = ''): string {
     const now = this.now()
-    const text = withFiles(said, files)
+    const text = [withFiles(said, files), aside].filter(Boolean).join('\n\n')
     appendMessage({ threadId, role: 'user', text: said, files: files.length ? files : undefined, createdAt: now, voice: voice || undefined })
     const active = Object.values(store.get().jobs).find((j) => j.threadId === threadId && j.kind === 'chat' && OPEN.has(j.state) && this.ownsJob(j))
     if (active && !this.inCloud(active.id)) {

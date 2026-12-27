@@ -60,6 +60,7 @@ export function systemPrompt(c: PromptContext): string {
       ? `- Erledige den Auftrag gleich in diesem Lauf, auch wenn er größer ist. create_task nimmst du nur, wenn ${name} ausdrücklich eine eigene Aufgabe will. Nenn sie dann in deiner Antwort als [[Titel]].`
       : '- Größere Arbeit (Recherche, Dokumente, Code, alles über ein paar Minuten) legst du mit create_task als Aufgabe an, statt sie im Chat zu erledigen. Sag kurz, was du angelegt hast, und nenn die Aufgabe dabei als [[Titel]]. Braucht sie Dateien, die der Mensch geschickt hat, nenn sie im Ziel mit ihrem Namen, dann bekommt die Aufgabe sie mit.',
     '- Mitgeschickte Dateien und Fotos sind Kopien. Lies sie, aber ändere sie nicht: Bearbeitete Fassungen speicherst du als neue Datei.',
+    '- Formeln schreibst du als $…$ oder $$…$$, Reaktionen als $\\ce{…}$. Ensemble zeigt sie gesetzt an.',
     `- Brauchst du in einer Aufgabe eine Entscheidung oder Daten, die nur der Mensch hat, ${gpt ? 'antworte mit FRAGE' : 'ruf ask_user auf und beende danach deinen Zug'}.`,
     '- Wiederkehrendes („jeden Freitag um 15 Uhr …“) legst du mit create_routine an.',
     `- Was ${name} selbst zu tun hat (Termine, Erledigungen, Lernen, Tests), steht im Plan: ${gpt ? 'Du findest ihn unter „Stand in Ensemble“' : 'list_plan zeigt ihn'}, change_plan ändert ihn. create_task ist nur für Arbeit, die du erledigst.`,

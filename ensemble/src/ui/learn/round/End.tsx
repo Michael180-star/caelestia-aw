@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { Check, ChevronDown, Minus, X } from 'lucide-react'
+import { gradeRequest } from '../../../core/learn/ask'
 import { summaryOf } from '../../../core/learn/round'
 import { givenText, worth } from '../../../core/learn/turn'
 import { useEnsemble } from '../../../core/store'
@@ -10,8 +11,9 @@ import { useLearn } from '../../hooks'
 import { Mascot } from '../../mascot/Mascot'
 import { Prose, Rich } from '../../math/Rich'
 import { study } from '../play'
-import { levelNow, missedOf, pointsOf, scoreOf, topicsOf, type Session, type Step } from '../session'
+import { levelNow, marking, missedOf, openSteps, pointsOf, scoreOf, topicsOf, type Session, type Step } from '../session'
 import { lineOf, percent, readyFor, wide } from '../words'
+import { Asked, Offers } from './Asked'
 import { useKeys } from './keys'
 import { Points } from './Points'
 import { Reasons, Solution } from './Told'
@@ -74,6 +76,7 @@ function RoundResult({ session: x }: { session: Session }) {
   const tomorrow = levelNow(s, x.round.sets, at + DAY).due
   const left = level.fresh + level.due
   const missed = missedOf(x)
+  const asked = [...new Set(x.asks.map((a) => x.trail[a.step]))].filter((step) => !missed.includes(step))
   return (
     <>
       <Mascot activity={right * 2 >= total ? 'cheer' : 'coffee'} animate={lively} size={124} />
@@ -89,21 +92,22 @@ function RoundResult({ session: x }: { session: Session }) {
       </div>
       <Ticked session={x} />
       <p className="end__next">{left ? t(left === 1 ? 'learn.leftTodayOne' : 'learn.leftToday', { n: left }) : tomorrow ? t(tomorrow === 1 ? 'learn.tomorrowOne' : 'learn.tomorrow', { n: tomorrow }) : t('learn.nothingTomorrow')}</p>
-      {missed.length > 0 && (
-        <section className="review">
-          <h2>{t('learn.missed')}</h2>
-          {missed.map((step, i) => (
-            <Reviewed key={i} step={step} />
+      {[{ title: t('learn.missed'), steps: missed }, { title: t('learn.explained'), steps: asked }].map(({ title, steps }) => steps.length > 0 && (
+        <section key={title} className="review">
+          <h2>{title}</h2>
+          {steps.map((step) => (
+            <Reviewed key={x.trail.indexOf(step)} session={x} step={step} />
           ))}
         </section>
-      )}
+      ))}
     </>
   )
 }
 
 function TrialResult({ session: x }: { session: Session }) {
   const t = useT()
-  const { points, total, open } = scoreOf(x)
+  const { points, total } = scoreOf(x)
+  const open = openSteps(x)
   const topics = topicsOf(x)
   const minutes = Math.max(1, Math.round(((x.endedAt ?? 0) - x.round.startedAt) / 60_000))
   const wrong = (step: Step) => pointsOf(step) < worth(step.turn.ex)
@@ -114,7 +118,7 @@ function TrialResult({ session: x }: { session: Session }) {
       <h1 className="end__title end__title--score">{t('learn.score', { points, total })}</h1>
       <p className="end__next">{t(minutes === 1 ? 'learn.trialMinute' : 'learn.trialMinutes', { share: percent(points / total), n: minutes })}</p>
       <Ticked session={x} />
-      {open > 0 && <p className="end__open">{t(open === 1 ? 'learn.openOne' : 'learn.open', { n: open })}</p>}
+      <Unmarked session={x} steps={open} />
       {topics.length > 1 && (
         <ul className="topics">
           {topics.map((topic) => (
@@ -132,16 +136,33 @@ function TrialResult({ session: x }: { session: Session }) {
       )}
       <section className="review">
         {order.map(({ i, late }) => (
-          <Reviewed key={i} step={x.trail[i]} scored open={late && x.trail[i].given.type === 'explain'} onPoints={(had) => study.points(i, had)} />
+          <Reviewed key={i} session={x} step={x.trail[i]} scored open={late && x.trail[i].given.type === 'explain'} onPoints={(had) => study.points(i, had)} />
         ))}
       </section>
     </>
   )
 }
 
-function Reviewed({ step, scored, open = false, onPoints }: { step: Step; scored?: boolean; open?: boolean; onPoints?: (had: boolean[]) => void }) {
+function Unmarked({ session: x, steps }: { session: Session; steps: number[] }) {
+  const t = useT()
+  const lang = useEnsemble((s) => s.settings.language)
+  const someone = useEnsemble((s) => s.accounts.length > 0)
+  const busy = useEnsemble((s) => marking(x, s))
+  if (busy) return <p className="end__open">{t('learn.marking')}</p>
+  if (!steps.length) return null
+  return (
+    <div className="end__open">
+      <p>{t(steps.length === 1 ? 'learn.openOne' : 'learn.open', { n: steps.length })}</p>
+      {someone && <Offers offers={[{ label: t('learn.mark'), onTake: () => study.ask(steps, 'grade', gradeRequest(steps.map((i) => x.trail[i]), lang)) }]} />}
+    </div>
+  )
+}
+
+function Reviewed({ session: x, step, scored, open = false, onPoints }: { session: Session; step: Step; scored?: boolean; open?: boolean; onPoints?: (had: boolean[]) => void }) {
   const t = useT()
   const { turn, given, verdict } = step
+  const at = x.trail.indexOf(step)
+  const asked = x.asks.some((a) => a.step === at)
   const [points, all] = [pointsOf(step), worth(turn.ex)]
   const right = scored ? points === all : !!verdict?.right
   const Icon = right ? Check : points && scored ? Minus : X
@@ -160,6 +181,7 @@ function Reviewed({ step, scored, open = false, onPoints }: { step: Step; scored
             {points}/{all}
           </span>
         )}
+        {asked && <Mascot activity="wave" animate={false} size={20} />}
         <ChevronDown size={17} className="review__more" />
       </summary>
       <div className="review__body">
@@ -175,6 +197,7 @@ function Reviewed({ step, scored, open = false, onPoints }: { step: Step; scored
             <Reasons turn={turn} />
           </>
         )}
+        <Asked session={x} at={at} step={step} />
       </div>
     </details>
   )

@@ -58,6 +58,7 @@ export interface StudySubject {
   name: string
   long?: string
   folder?: Folder
+  thread?: string
   createdAt: number
   updatedAt: number
   deletedAt?: number

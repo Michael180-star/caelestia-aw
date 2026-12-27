@@ -8,6 +8,7 @@ import { useT } from '../../i18n'
 import { Files } from '../files/Files'
 import { useNow } from '../hooks'
 import { CheckIcon } from '../icons'
+import { Typed } from '../math/Rich'
 import { stamp } from '../format'
 import { ui, useUi } from '../state'
 import { ActivityLine } from './ActivityLine'
@@ -133,7 +134,7 @@ function MessageBody({ message }: { message: Message }) {
         {(message.text || !message.files) && (
           <div className="bubble">
             {message.voice && <Mic size={14} strokeWidth={1.8} className="bubble__voice" aria-label={t('chat.spoken')} />}
-            {message.text}
+            <Typed text={message.text} />
           </div>
         )}
       </div>
