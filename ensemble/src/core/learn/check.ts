@@ -113,9 +113,19 @@ export interface CalcCheck {
   slip?: Slip
 }
 
+export function workOut(text: string): number | null {
+  try {
+    const x = evaluate(text.trim().replace(/^=/, ''), {})
+    return Number.isFinite(x) ? x : null
+  } catch {
+    return null
+  }
+}
+
 export function checkCalc(ex: Calc, values: Values, given: string): CalcCheck {
   const wanted = solve(ex, values)
-  const found = readNumbers(given)
+  const worked = readNumbers(given).length ? null : workOut(given)
+  const found = worked === null ? readNumbers(given) : [worked]
   if (!found.length) return { verdict: 'unreadable', wanted }
   const close = (x: number, to: number, times = 1) => Math.abs(x - to) <= toleranceOf(ex, to) * times + 1e-12
   if (found.some((x) => close(x, wanted))) return { verdict: 'right', wanted }

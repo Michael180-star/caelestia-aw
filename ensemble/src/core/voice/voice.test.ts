@@ -27,6 +27,10 @@ describe('speakable', () => {
     expect(speakable('Die Datei heißt user_config und 3 * 4 ist 12.')).toBe('Die Datei heißt user_config und 3 * 4 ist 12.')
     expect(speakable('Die Variable _foo_bar bleibt.')).toBe('Die Variable _foo_bar bleibt.')
   })
+
+  it('reads formulas without their commands', () => {
+    expect(speakable('Aus $\\ce{H2SO4}$ wird **$\\mathrm{pH} = 2$**.')).toBe('Aus H2SO4 wird pH = 2.')
+  })
 })
 
 describe('SentenceSplitter', () => {

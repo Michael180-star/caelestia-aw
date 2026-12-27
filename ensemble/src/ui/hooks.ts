@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { cloudCount } from '../core/accounts'
+import type { LearnState } from '../core/learn/progress'
 import { streakOf, type Streak } from '../core/plan/streak'
 import type { PlanState } from '../core/plan/view'
 import { useEnsemble, type State } from '../core/store'
@@ -42,6 +43,17 @@ function streakAt(plan: PlanState, now: number): Streak {
 }
 
 export const usePlan = (): PlanState => useEnsemble(planOf)
+
+let learning: LearnState = { ...latest, subjects: {}, sets: {}, reviews: {} }
+
+function learnOf(s: State): LearnState {
+  const plan = planOf(s)
+  const { subjects, sets, reviews } = s
+  if (learning.plan !== plan.plan || learning.series !== plan.series || learning.feeds !== plan.feeds || learning.streak !== plan.streak || learning.subjects !== subjects || learning.sets !== sets || learning.reviews !== reviews) learning = { ...plan, subjects, sets, reviews }
+  return learning
+}
+
+export const useLearn = (): LearnState => useEnsemble(learnOf)
 
 export const useStreak = (now: number): Streak => streakAt(usePlan(), now)
 

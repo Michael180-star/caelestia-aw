@@ -12,9 +12,10 @@ import { stamp } from '../format'
 import { ui, useUi } from '../state'
 import { ActivityLine } from './ActivityLine'
 import { ApprovalCard } from './ApprovalCard'
-import { linkTasks, Markdown } from './Markdown'
+import { Markdown } from './Markdown'
 import { ErrorNotice, LimitNotice } from './Notices'
 import { TaskChip } from './TaskChip'
+import { linkTitles } from './titles'
 
 const PAGE = 120
 const NO_REFS: string[] = []
@@ -149,12 +150,13 @@ function MessageBody({ message }: { message: Message }) {
 function AssistantMessage({ message }: { message: Message }) {
   const t = useT()
   const tasks = useEnsemble((s) => s.tasks)
+  const sets = useEnsemble((s) => s.sets)
   const live = useEnsemble((s) => (message.pending && message.jobId ? s.live[message.jobId] : undefined))
   const gpt = useEnsemble((s) => s.accounts.some((a) => a.id === message.accountId && a.kind === 'chatgpt'))
   const typing = useEnsemble((s) => message.pending === true && (!message.jobId || s.jobs[message.jobId]?.state !== 'waiting'))
   const refs = message.taskRefs ?? NO_REFS
   const raw = live?.text ? (message.text ? `${message.text}\n\n${live.text}` : live.text) : message.text
-  const { text, linked } = useMemo(() => linkTasks(raw, refs, tasks), [raw, refs, tasks])
+  const { text, linked } = useMemo(() => linkTitles(raw, refs, tasks, sets), [raw, refs, tasks, sets])
   const extra = refs.filter((id) => !linked.has(id) && tasks[id])
   const label = message.kind === 'brief' ? t('routine.brief') : message.kind === 'checkin' ? t('routine.checkin') : null
   if (!text && !typing && !message.activity?.length && !label) return null

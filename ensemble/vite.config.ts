@@ -22,9 +22,15 @@ const cloudHelper = (name: 'plan' | 'team'): Plugin => {
   }
 }
 
+const onlyWoff2: Plugin = {
+  name: 'ensemble-formula-fonts',
+  enforce: 'pre',
+  transform: (code, id) => (/katex\.min\.css/.test(id) ? code.replace(/,url\([^)]*\.(?:woff|ttf)\) format\("[^"]*"\)/g, '') : null),
+}
+
 export default defineConfig({
   base: './',
-  plugins: [react(), runner, cloudHelper('plan'), cloudHelper('team')],
+  plugins: [react(), runner, onlyWoff2, cloudHelper('plan'), cloudHelper('team')],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: { outDir: 'dist', target: 'es2023', chunkSizeWarningLimit: 2000 },
   server: { port: 5173, strictPort: true },

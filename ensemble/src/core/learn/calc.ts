@@ -20,7 +20,8 @@ export function readNumber(text: string): number | null {
   if (!m) return null
   const [, sign, base, e, power, ten, below] = m
   const value = (base === undefined ? 1 : digits(base)) * 10 ** Number(e ?? power ?? ten ?? 0)
-  return ((sign === '-' ? -1 : 1) * value) / (below === undefined ? 1 : digits(below))
+  const found = ((sign === '-' ? -1 : 1) * value) / (below === undefined ? 1 : digits(below))
+  return Number.isFinite(found) ? found : null
 }
 
 export function readNumbers(text: string): number[] {

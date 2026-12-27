@@ -20,7 +20,7 @@ const PART: Record<DayPart, Key> = { morning: 'plan.morning', afternoon: 'plan.a
 
 const format = (day: string, today: string, lang: Lang, how: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(locale(lang), { ...how, year: Math.abs(daysBetween(today, day)) > FAR ? 'numeric' : undefined }).format(dateOf(day))
-const longDate = (day: string, today: string, lang: Lang) => format(day, today, lang, { day: 'numeric', month: 'long' })
+export const longDate = (day: string, today: string, lang: Lang) => format(day, today, lang, { day: 'numeric', month: 'long' })
 const relative = (n: number, unit: 'day' | 'week', lang: Lang) => new Intl.RelativeTimeFormat(locale(lang), { numeric: 'auto' }).format(n, unit)
 const near = (day: string, today: string): Key | undefined => NEAR[daysBetween(today, day)]
 const spaced = (text: string) => text.trim().replace(/\s+/g, ' ')

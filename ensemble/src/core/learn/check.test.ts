@@ -138,6 +138,12 @@ describe('calculations', () => {
     expect(checkCalc(dilute, values, 'keine Ahnung')).toMatchObject({ verdict: 'unreadable' })
   })
 
+  it('works out what is typed as a calculation', () => {
+    for (const given of ['25*0,4/100', '0,4 · 25 : 100', '=(25*0.4)/100', '10^-1', '-lg(10^-0,1)', 'M(NaOH)/399,97']) expect(checkCalc(dilute, values, given)).toMatchObject({ verdict: 'right' })
+    expect(checkCalc(dilute, values, '25*0,4*10')).toMatchObject({ verdict: 'wrong', slip: { type: 'power', by: 3 } })
+    for (const given of ['25*', '1/0', 'V*c', 'M(Xx)']) expect(checkCalc(dilute, values, given)).toMatchObject({ verdict: 'unreadable' })
+  })
+
   it('recognises the slips the set names', () => {
     expect(checkCalc(dilute, values, '1,6')).toMatchObject({ verdict: 'wrong', slip: { type: 'own', text: 'Du hast die Volumina vertauscht.' } })
   })

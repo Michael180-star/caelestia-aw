@@ -1,10 +1,14 @@
+import { hasMath, splitMath, spoken } from '../math'
+
 const FENCE = /^[ \t]{0,3}(```|~~~)/
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/
 const ENDS_PAUSED = /[.!?:;,…]$/
 
+const unmath = (line: string) => (hasMath(line) ? splitMath(line).map((p) => ('text' in p ? p.text : spoken(p.tex))).join('') : line)
+
 function inline(line: string): string {
-  return line
+  return unmath(line)
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

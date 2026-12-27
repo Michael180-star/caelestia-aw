@@ -1,3 +1,4 @@
+import { GraduationCap } from 'lucide-react'
 import type { Task } from '../../core/types'
 import { useEnsemble } from '../../core/store'
 import { CheckIcon, HandIcon, SpinnerIcon } from '../icons'
@@ -36,6 +37,17 @@ export function TaskChip({ id, label }: { id: string; label?: string }) {
         <StatusGlyph tone={tone} size={12} />
       </span>
       <span className="chip__label">{label ?? task?.title}</span>
+    </button>
+  )
+}
+
+export function SetChip({ id, label }: { id: string; label: string }) {
+  return (
+    <button className="chip chip--idle" onClick={() => ui.openSet(id)}>
+      <span className="chip__glyph">
+        <GraduationCap size={12} />
+      </span>
+      <span className="chip__label">{label}</span>
     </button>
   )
 }

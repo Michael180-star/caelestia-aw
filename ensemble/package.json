@@ -41,6 +41,7 @@
     "capacitor-secure-storage-plugin": "^0.15.0",
     "ical.js": "^2.2.1",
     "idb-keyval": "^6.3.0",
+    "katex": "^0.19.3",
     "lucide-react": "^1.91.0",
     "motion": "^15.0.2",
     "react": "^19.3.1",

@@ -26,17 +26,22 @@ const COPIES = 'Zu Word, PowerPoint und Excel liegt eine Textfassung mit der End
 
 const text = (...parts: (string | false)[]) => parts.filter(Boolean).join('\n\n')
 
+const TITLE = 60
+
 export function buildGoal({ subject, topic, files, exam, wish, today }: Build): string {
+  const about = topic.trim()
+  const title = !!about && about.length <= TITLE && !about.includes('\n')
   const facts = [
-    `Fach im Lernset: ${subject}`,
-    `Titel: ${topic}`,
+    subject ? `Fach im Lernset: ${subject}` : 'Welches Fach es ist, sagt dir der Stoff. Nimm, wenn es passt, eines aus list_learning.',
+    title ? `Titel: ${about}` : [about ? `Thema: ${about}` : 'Das Thema ergibt sich aus dem Stoff.', 'Such einen kurzen Titel aus.'].join('\n'),
     exam && `Test am ${dayText(exam.day, today)}: ${exam.title}${exam.note ? ` (${exam.note.replace(/\s+/g, ' ').trim()})` : ''}`,
     wish.trim() && `Wunsch dazu: ${wish.trim()}`,
   ].filter(Boolean)
   const material = files.length
     ? `Der Stoff: ${files.join(', ')}. ${COPIES}`
     : 'Es gibt keine Unterlagen dazu. Nimm, was in dieser Schulstufe üblich ist, und sag am Ende dazu, dass die Unterlagen der Lehrkraft fehlen.'
-  return text(`Bau ein Lernset zum Thema „${topic}“ im Fach „${subject}“.`, STEPS.join('\n'), facts.join('\n'), material, DONE)
+  const what = ['Bau ein Lernset', title && `zum Thema „${about}“`, subject ? `im Fach „${subject}“` : !title && 'aus dem Stoff'].filter(Boolean).join(' ')
+  return text(`${what}.`, STEPS.join('\n'), facts.join('\n'), material, DONE)
 }
 
 export function growGoal({ subject, files, from }: { subject: string; files: string[]; from: string }): string {

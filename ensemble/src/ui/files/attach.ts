@@ -3,7 +3,7 @@ import { uid } from '../../core/ids'
 import { store } from '../../core/store'
 import type { Attachment } from '../../core/types'
 import { translate, type Translate } from '../../i18n'
-import { CHAT, NEW, ui, type UiState } from '../state'
+import { CHAT, LEARN, NEW, ui, type Topic, type UiState } from '../state'
 import { smallerPhoto } from './photo'
 
 export interface Incoming {
@@ -26,17 +26,27 @@ export const incoming = (data: DataTransfer): Incoming[] =>
 export const pasted = (data: DataTransfer): Incoming[] => (data.getData('text/plain') && data.getData('text/html') ? [] : incoming(data))
 
 export function dropTarget(s: UiState): string | null {
-  if (s.ask || s.voice || s.camera || s.viewer) return null
+  if (s.ask || s.voice || s.camera || s.viewer || s.study) return null
+  if (s.newTopic) return LEARN
   if (s.newTask) return NEW
   if (s.taskId) return s.taskId
-  if (s.screen) return null
+  if (s.screen) return s.screen === 'learn' && s.learn?.type !== 'guide' ? LEARN : null
   return s.tab === 'chat' ? CHAT : NEW
+}
+
+function topicHere(): Topic {
+  const { learn } = ui.get()
+  const { sets, subjects } = store.get()
+  const set = learn?.type === 'set' ? sets[learn.id] : undefined
+  const subject = subjects[set?.subject ?? (learn?.type === 'subject' ? learn.id : '')]?.name
+  return { ...(subject ? { subject } : {}), ...(set ? { topic: set.title } : {}) }
 }
 
 export async function receive(app: Ensemble, items: Incoming[]): Promise<void> {
   const key = dropTarget(ui.get())
   if (!key || !items.length) return
   if (key === NEW && !ui.get().newTask) ui.openTask()
+  if (key === LEARN && !ui.get().newTopic) ui.openTopic(topicHere())
   await attach(app, key, items)
 }
 

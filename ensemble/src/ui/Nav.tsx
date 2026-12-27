@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { Brain, Cable, CalendarCheck2, CalendarRange, Hash, Monitor, Plus, Repeat, Settings2, UserRound } from 'lucide-react'
+import { Brain, Cable, CalendarCheck2, CalendarRange, GraduationCap, Hash, Monitor, Plus, Repeat, Settings2, UserRound } from 'lucide-react'
 import { MAIN_THREAD } from '../core/defaults'
 import { progressOn } from '../core/plan/view'
 import { useEnsemble } from '../core/store'
@@ -14,6 +14,7 @@ const ITEMS: { screen: Screen; key: Key; Icon: typeof Hash; desktop?: boolean }[
   { screen: 'routines', key: 'screen.routines', Icon: Repeat },
   { screen: 'day', key: 'screen.day', Icon: CalendarCheck2 },
   { screen: 'week', key: 'screen.week', Icon: CalendarRange },
+  { screen: 'learn', key: 'screen.learn', Icon: GraduationCap },
   { screen: 'connections', key: 'screen.connections', Icon: Cable },
   { screen: 'memory', key: 'screen.memory', Icon: Brain },
   { screen: 'accounts', key: 'screen.accounts', Icon: UserRound },
@@ -57,11 +58,11 @@ export function Nav() {
       <div className="nav__group">
         {ITEMS.filter((i) => !i.desktop || app.platform.kind === 'desktop').map(({ screen: id, key, Icon }) => (
           <Fragment key={id}>
-            <button className={`nav__item${screen === id ? ' is-active' : ''}`} onClick={() => ui.set({ screen: id, back: null, menu: false, planDay: null })}>
+            <button className={`nav__item${screen === id ? ' is-active' : ''}`} onClick={() => ui.set({ screen: id, back: null, menu: false, planDay: null, learn: null })}>
               <Icon size={18} /> {t(key)}
               {id === 'day' && left > 0 && <span className="nav__count">{left}</span>}
             </button>
-            {id === 'week' && <StreakCard />}
+            {id === 'learn' && <StreakCard />}
           </Fragment>
         ))}
       </div>

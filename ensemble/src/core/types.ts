@@ -179,6 +179,7 @@ export interface Task {
   startedAt?: number
   cancelledAt?: number
   files?: Attachment[]
+  learn?: string
   deletedAt?: number
 }
 

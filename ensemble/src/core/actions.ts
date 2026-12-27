@@ -74,7 +74,7 @@ export function patchMessage(id: string, patch: Partial<Message> | ((m: Message)
   commit((s) => ({ messages: { ...s.messages, [id]: next } }), [paths.messages(next.threadId, next.createdAt)])
 }
 
-export function createTask(input: Pick<Task, 'title' | 'goal'> & Partial<Pick<Task, 'id' | 'status' | 'threadId' | 'routineId' | 'files'>>): Task {
+export function createTask(input: Pick<Task, 'title' | 'goal'> & Partial<Pick<Task, 'id' | 'status' | 'threadId' | 'routineId' | 'files' | 'learn'>>): Task {
   const t = now()
   const task: Task = {
     id: input.id ?? uid('t'),
@@ -84,6 +84,7 @@ export function createTask(input: Pick<Task, 'title' | 'goal'> & Partial<Pick<Ta
     threadId: input.threadId ?? MAIN_THREAD,
     routineId: input.routineId,
     files: input.files?.length ? input.files : undefined,
+    ...(input.learn ? { learn: input.learn } : {}),
     createdAt: t,
     updatedAt: t,
     costUsd: 0,

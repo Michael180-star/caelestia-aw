@@ -4,10 +4,18 @@ import { store } from '../core/store'
 import type { Attachment } from '../core/types'
 import { translate } from '../i18n'
 import { plainError } from './errors'
+import type { Session } from './learn/session'
 import type { Cheer } from './plan/cheer'
 
 export type Tab = 'chat' | 'tasks' | 'make'
-export type Screen = 'channels' | 'routines' | 'day' | 'week' | 'streak' | 'connections' | 'memory' | 'accounts' | 'sync' | 'phone' | 'settings' | 'pc'
+export type Screen = 'channels' | 'routines' | 'day' | 'week' | 'learn' | 'streak' | 'connections' | 'memory' | 'accounts' | 'sync' | 'phone' | 'settings' | 'pc'
+
+export interface Topic {
+  subject?: string
+  topic?: string
+}
+
+export type LearnPlace = { type: 'subject' | 'set'; id: string } | { type: 'guide' }
 
 interface Question {
   text: string
@@ -29,6 +37,7 @@ export interface Draft {
 export const CHAT = 'chat'
 export const NEW = 'new'
 export const PLAN = 'plan'
+export const LEARN = 'learn'
 export const BLANK: Draft = { text: '', files: [], loading: [] }
 
 export interface UiState {
@@ -53,6 +62,9 @@ export interface UiState {
   planDay: string | null
   planJob: string | null
   cheer: Cheer | null
+  learn: LearnPlace | null
+  study: Session | null
+  newTopic: Topic | null
   settingUp: boolean
 }
 
@@ -78,6 +90,9 @@ export const useUi = create<UiState>(() => ({
   planDay: null,
   planJob: null,
   cheer: null,
+  learn: null,
+  study: null,
+  newTopic: null,
   settingUp: false,
 }))
 
@@ -98,6 +113,12 @@ export const ui = {
   },
   openTask(draft: Partial<Draft> = {}) {
     useUi.setState((s) => ({ newTask: true, drafts: { ...s.drafts, [NEW]: { ...BLANK, ...draft } } }))
+  },
+  openTopic(topic: Topic = {}) {
+    useUi.setState((s) => ({ newTopic: topic, drafts: { ...s.drafts, [LEARN]: { ...BLANK, text: topic.topic ?? '' } } }))
+  },
+  openSet(id: string) {
+    useUi.setState((s) => ({ screen: 'learn', back: s.screen === 'learn' ? s.back : s.screen, learn: { type: 'set', id }, menu: false, taskId: null }))
   },
   follow(tag: string) {
     if (tag === 'plan') useUi.setState({ screen: 'day', planDay: null, menu: false })

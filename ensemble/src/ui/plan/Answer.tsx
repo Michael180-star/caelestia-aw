@@ -5,7 +5,8 @@ import { MAIN_THREAD } from '../../core/defaults'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { activityLabel } from '../chat/activity'
-import { linkTasks, Markdown } from '../chat/Markdown'
+import { Markdown } from '../chat/Markdown'
+import { linkTitles } from '../chat/titles'
 import { Mascot } from '../mascot/Mascot'
 import type { Activity } from '../mascot/sprites'
 import { ui, useUi } from '../state'
@@ -20,6 +21,7 @@ export function Answer() {
   const messages = useEnsemble((s) => s.messages)
   const live = useEnsemble((s) => s.live)
   const tasks = useEnsemble((s) => s.tasks)
+  const sets = useEnsemble((s) => s.sets)
   const moving = useEnsemble((s) => s.settings.motion === 'full')
   const answer = useMemo(() => planAnswer({ jobs, messages, live }, jobId), [jobs, messages, live, jobId])
   const said = answer && { working: t('plan.working'), waiting: t('plan.waiting'), asks: t('plan.asks'), failed: t('error.title'), done: '' }[answer.state]
@@ -30,7 +32,7 @@ export function Answer() {
           <Mascot activity={FIGURE[answer.state]} animate={moving && answer.state === 'working'} size={28} />
           <div className="plan-answer__body">
             {answer.state === 'done' ? (
-              <Markdown text={linkTasks(answer.text, [], tasks).text} />
+              <Markdown text={linkTitles(answer.text, [], tasks, sets).text} />
             ) : (
               <p>
                 {said}

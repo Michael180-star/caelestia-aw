@@ -88,6 +88,12 @@ export function levelOf(s: LearnState, sets: StudySet[], now: number, exam: Exam
   }
 }
 
+export function goalOf(s: LearnState, sets: StudySet[], now: number): Exam | null {
+  const subject = s.subjects[sets[0]?.subject]
+  const exam = subject ? examOf(s, subject, now) : null
+  return exam && sets.every((x) => covers(s, x, exam)) ? exam : null
+}
+
 export interface Scope {
   exam: Exam | null
   asked: StudySet[]

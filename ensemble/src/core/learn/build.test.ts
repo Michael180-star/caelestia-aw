@@ -21,6 +21,19 @@ describe('the order for a study set', () => {
     expect(goal).not.toContain('Wunsch')
   })
 
+  it('leaves the title to Claude when the topic is long or missing', () => {
+    const long = 'Alles zur Titration, vor allem Rechnungen und wie man den Äquivalenzpunkt findet'
+    const goal = buildGoal({ subject: 'AC', topic: long, files: [], exam: null, wish: '', today: TODAY })
+    expect(goal).toContain('Bau ein Lernset im Fach „AC“')
+    expect(goal).toContain(`Thema: ${long}`)
+    expect(goal).toContain('Such einen kurzen Titel aus')
+    const files = buildGoal({ subject: '', topic: '', files: ['Skript.pdf'], exam: null, wish: '', today: TODAY })
+    expect(files).toContain('Bau ein Lernset aus dem Stoff')
+    expect(files).toContain('Das Thema ergibt sich aus dem Stoff')
+    expect(files).toContain('Welches Fach es ist')
+    expect(files).not.toContain('„“')
+  })
+
   it('works new files into what is there', () => {
     const goal = growGoal({ subject: 'AC', files: ['05 Puffer.pptx', '05 Puffer.pptx.md'], from: 'Teams' })
     expect(goal).toContain('Fach „AC“')

@@ -3,7 +3,8 @@ import type { Ensemble } from '../../core/app'
 import { store } from '../../core/store'
 import type { Attachment } from '../../core/types'
 import type { Platform } from '../../platform/types'
-import { BLANK, CHAT, NEW, ui } from '../state'
+import type { Session } from '../learn/session'
+import { BLANK, CHAT, LEARN, NEW, ui } from '../state'
 import { attach, dropTarget, MAX_BYTES, MAX_FILES, pasted, receive } from './attach'
 
 const added: { name: string; type: string; data: Uint8Array }[] = []
@@ -30,7 +31,7 @@ beforeEach(() => {
   added.length = 0
   refuse = null
   store.set((s) => ({ settings: { ...s.settings, language: 'de' } }))
-  ui.set({ tab: 'chat', screen: null, taskId: null, newTask: false, drafts: {}, toast: null, ask: null, voice: false, camera: null, viewer: null })
+  ui.set({ tab: 'chat', screen: null, taskId: null, newTask: false, drafts: {}, toast: null, ask: null, voice: false, camera: null, viewer: null, study: null, newTopic: null, learn: null })
 })
 
 describe('attaching files', () => {
@@ -104,6 +105,28 @@ describe('where dropped files go', () => {
     expect(dropTarget(ui.get())).toBeNull()
     ui.set({ screen: null, voice: true })
     expect(dropTarget(ui.get())).toBeNull()
+  })
+
+  it('takes nothing while a round is on, and files for a new topic in its form', () => {
+    ui.set({ screen: 'learn', newTopic: {} })
+    expect(dropTarget(ui.get())).toBe(LEARN)
+    ui.set({ study: {} as Session })
+    expect(dropTarget(ui.get())).toBeNull()
+  })
+
+  it('starts a new topic with files dropped on the learning pages', async () => {
+    store.set({ subjects: { f1: { id: 'f1', name: 'AC', createdAt: 1, updatedAt: 1 } }, sets: { l1: { id: 'l1', subject: 'f1', title: 'Puffer', sources: [], sheet: '', tasks: [], createdAt: 1, updatedAt: 1 } } })
+    ui.set({ screen: 'learn' })
+    await receive(app(), [{ file: file('a.pdf') }])
+    expect(ui.get().newTopic).toEqual({})
+    expect(names(LEARN)).toEqual(['a.pdf'])
+    ui.set({ newTopic: null, learn: { type: 'subject', id: 'f1' } })
+    await receive(app(), [{ file: file('b.pdf') }])
+    expect(ui.get().newTopic).toEqual({ subject: 'AC' })
+    ui.set({ newTopic: null, learn: { type: 'set', id: 'l1' } })
+    await receive(app(), [{ file: file('c.pdf') }])
+    expect(ui.get().newTopic).toEqual({ subject: 'AC', topic: 'Puffer' })
+    expect(names(LEARN)).toEqual(['c.pdf'])
   })
 
   it('opens the form for a new task on the task list and keeps an open one', async () => {

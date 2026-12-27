@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import { AnimatePresence } from 'motion/react'
+import { Learn } from '../learn/Learn'
 import { useUi, type Screen } from '../state'
 import { Accounts } from './Accounts'
 import { Channels } from './Channels'
@@ -14,7 +15,7 @@ import { SyncCloud } from './SyncCloud'
 import { ThisPc } from './ThisPc'
 
 const SCREENS: Record<Exclude<Screen, 'day' | 'week'>, ComponentType> = {
-  channels: Channels, routines: Routines, streak: StreakPage, connections: Connections, memory: Memory, accounts: Accounts, sync: SyncCloud, phone: PhoneSetup, settings: Settings, pc: ThisPc,
+  channels: Channels, routines: Routines, learn: Learn, streak: StreakPage, connections: Connections, memory: Memory, accounts: Accounts, sync: SyncCloud, phone: PhoneSetup, settings: Settings, pc: ThisPc,
 }
 
 function shown(screen: Screen | null) {
