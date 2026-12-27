@@ -1420,3 +1420,54 @@
     padding-left: 16px;
   }
 }
+
+.learn-open__hide {
+  width: 34px;
+  height: 34px;
+  margin: 0 -6px 0 -8px;
+  color: var(--muted);
+}
+
+.picks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picks .fold ul {
+  padding: 0 0 8px;
+}
+
+.picks .fold .pick {
+  padding-left: 45px;
+}
+
+.picks > ul + .fold {
+  border-top: 1px solid var(--line);
+}
+
+.picks input {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 7px 16px;
+  cursor: pointer;
+}
+
+.pick:hover {
+  background: var(--press);
+}
+
+.pick.is-off {
+  color: var(--muted);
+  cursor: default;
+}

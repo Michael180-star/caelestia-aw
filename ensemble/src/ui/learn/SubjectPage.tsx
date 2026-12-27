@@ -13,6 +13,7 @@ import { Sheet } from '../components/Sheet'
 import { useLearn, useNow } from '../hooks'
 import { ui } from '../state'
 import { Builds } from './Builds'
+import { MaterialNews, MaterialSection } from './Material'
 import { buildsOf } from './overview'
 import { Ready } from './Ready'
 import { ReadyRing } from './ReadyRing'
@@ -52,6 +53,7 @@ export function SubjectPage({ id }: { id: string }) {
           </button>
         </div>
       )}
+      <MaterialNews id={id} />
       <Section title={t('learn.topics')}>
         {sets.map((set) => (
           <SetLine key={set.id} set={set} now={now} />
@@ -60,6 +62,7 @@ export function SubjectPage({ id }: { id: string }) {
           <Plus size={18} /> {t('learn.new')}
         </button>
       </Section>
+      <MaterialSection id={id} />
       <AnimatePresence>{editing && <SubjectSheet key="edit" subject={subject} onClose={() => setEditing(false)} />}</AnimatePresence>
     </Page>
   )

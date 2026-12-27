@@ -97,6 +97,13 @@ describe('a folder in Teams', () => {
     expect([subject().folder?.name, freshIn(subject(), store.get().shelves[id])]).toEqual(['Puffer', []])
   })
 
+  it('can be picked first and given to a subject afterwards', async () => {
+    const pick = await material.pick(null, bar)
+    expect(subject().folder).toBeUndefined()
+    material.link(id, pick!)
+    expect([subject().folder?.name, freshIn(subject(), store.get().shelves[id])]).toEqual(['2A Chemie', []])
+  })
+
   it('stays as it was when the window is closed', async () => {
     teams.picked = null
     expect(await material.connect(id, null, bar)).toBe(false)
@@ -184,7 +191,9 @@ describe('taking files', () => {
   beforeEach(() => material.connect(id, null, bar))
 
   it('puts them into the store and says which did not come', async () => {
-    const { files: got, missed } = await material.take(id, [file('Blatt.pdf'), file('weg.pdf'), file('Bild.PNG')])
+    const steps: number[] = []
+    const { files: got, missed } = await material.take(id, [file('Blatt.pdf'), file('weg.pdf'), file('Bild.PNG')], (n) => steps.push(n))
+    expect(steps).toEqual([1, 2, 3])
     expect(got.map((f) => [f.name, f.type])).toEqual([['Blatt.pdf', 'application/pdf'], ['Bild.PNG', 'image/png']])
     expect(missed).toEqual(['weg.pdf'])
     expect(new TextDecoder().decode((await files.bytes(got[0]))!)).toBe(`${place.path}/Blatt.pdf`)

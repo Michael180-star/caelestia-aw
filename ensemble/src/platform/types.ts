@@ -150,7 +150,7 @@ export interface TeamsPick {
 }
 
 export interface TeamsBridge {
-  pick(from: string | Place | null, bar: TeamsBar): Promise<TeamsPick | null>
+  pick(from: Place | null, bar: TeamsBar): Promise<TeamsPick | null>
   list(place: Place): Promise<Listing>
   load(place: Place, path: string): Promise<Uint8Array>
   signOut(): Promise<void>

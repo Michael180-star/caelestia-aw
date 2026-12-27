@@ -1,4 +1,4 @@
-import type { TeamsBar, TeamsBridge } from '../../platform/types'
+import type { TeamsBar, TeamsBridge, TeamsPick } from '../../platform/types'
 import { fileMark, isOffice, MAX_BYTES, typeOf } from '../attachments'
 import type { Files } from '../files'
 import { store } from '../store'
@@ -75,16 +75,23 @@ export class Material {
     return !!this.deps.teams
   }
 
-  async connect(id: string, from: string | Place | null, bar: TeamsBar): Promise<boolean> {
+  async pick(from: Place | null, bar: TeamsBar): Promise<TeamsPick | null> {
     const pick = await this.deps.teams?.pick(from, bar)
-    const subject = store.get().subjects[id]
-    if (!pick || !subject) return false
-    const known = subject.folder
+    if (!pick) return null
     this.nextAt = {}
-    for (const other of Object.keys(store.get().shelfStatus)) this.settle(other, null)
-    this.put(id, pick.listing)
-    if (samePlace(known, pick.place)) return true
-    patchSubject(id, { folder: { ...pick.place, seen: pick.listing.files.map(markOf), told: [] } })
+    for (const id of Object.keys(store.get().shelfStatus)) this.settle(id, null)
+    return pick
+  }
+
+  link(id: string, { place, listing }: TeamsPick): void {
+    this.put(id, listing)
+    if (!samePlace(store.get().subjects[id]?.folder, place)) patchSubject(id, { folder: { ...place, seen: listing.files.map(markOf), told: [] } })
+  }
+
+  async connect(id: string, from: Place | null, bar: TeamsBar): Promise<boolean> {
+    const pick = await this.pick(from, bar)
+    if (!pick || !store.get().subjects[id]) return false
+    this.link(id, pick)
     return true
   }
 
@@ -147,7 +154,7 @@ export class Material {
     patchSubject(id, { folder: { ...folder, seen: here.filter((m) => seen.has(m)), told: (folder.told ?? []).filter((m) => !seen.has(m)) } })
   }
 
-  async take(id: string, wanted: TeamsFile[]): Promise<{ files: Attachment[]; missed: string[] }> {
+  async take(id: string, wanted: TeamsFile[], step?: (done: number) => void): Promise<{ files: Attachment[]; missed: string[] }> {
     const place = store.get().subjects[id]?.folder
     const files: Attachment[] = []
     const missed: string[] = []
@@ -155,6 +162,7 @@ export class Material {
       const got = file.size > MAX_BYTES && !isOffice(file.name) ? null : await this.fetch(id, place!, file)
       if (got) files.push(got)
       else missed.push(file.name)
+      step?.(files.length + missed.length)
     }
     return { files, missed }
   }

@@ -4,6 +4,7 @@ import { store } from '../core/store'
 import type { Attachment } from '../core/types'
 import { translate } from '../i18n'
 import { plainError } from './errors'
+import type { TeamsPick } from '../platform/types'
 import type { Session } from './learn/session'
 import type { Cheer } from './plan/cheer'
 
@@ -65,6 +66,8 @@ export interface UiState {
   learn: LearnPlace | null
   study: Session | null
   newTopic: Topic | null
+  folder: { id: string; add?: boolean } | null
+  linking: TeamsPick | null
   settingUp: boolean
 }
 
@@ -93,6 +96,8 @@ export const useUi = create<UiState>(() => ({
   learn: null,
   study: null,
   newTopic: null,
+  folder: null,
+  linking: null,
   settingUp: false,
 }))
 

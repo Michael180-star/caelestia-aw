@@ -258,7 +258,7 @@ function registerIpc() {
   handle('phone:app', () => stat(phoneApp()).then(({ size }) => ({ version: app.getVersion(), size })).catch(() => null))
   handle('phone:link', (repo: string, token: string) => phone.link(repo, token, (share) => send('phone:progress', share)))
   handle('phone:save-app', savePhoneApp)
-  handle('teams:pick', (from: string | Place | null, bar: TeamsBar) => pickTeams(from, bar, icon()))
+  handle('teams:pick', (from: Place | null, bar: TeamsBar) => pickTeams(from, bar, icon()))
   handle('teams:list', (place: Place) => listTeams(place))
   handle('teams:load', (place: Place, path: string) => loadTeams(place, path))
   handle('teams:sign-out', signOutTeams)

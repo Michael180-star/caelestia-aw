@@ -17,6 +17,7 @@ import { Mascot } from '../mascot/Mascot'
 import { ui, useUi } from '../state'
 import { Builds } from './Builds'
 import { Guide } from './Guide'
+import { barTexts } from './folder'
 import { buildsOf, rowOf, subjectRows, type SubjectRow } from './overview'
 import { study } from './play'
 import { ReadyRing } from './ReadyRing'
@@ -44,6 +45,7 @@ function Overview() {
   const builds = buildsOf(tasks, now)
   const step = nextStep(s, now)
   const empty = !rows.length
+  const fromTeams = useFromTeams()
   useEffect(() => void app.feeds.refresh(FRESH_MS), [app])
   return (
     <Page
@@ -64,6 +66,11 @@ function Overview() {
           {rows.map((row) => (
             <SubjectLine key={row.subject.id} row={row} now={now} />
           ))}
+          {app.material.here && (
+            <button className="row-item row-item--action row-item--add" onClick={fromTeams}>
+              <Plus size={18} /> {t('teams.addSubject')}
+            </button>
+          )}
         </Section>
       )}
       {open.length > 0 && (
@@ -98,8 +105,16 @@ function Overview() {
 const EXAMPLE = /^Fach: (.+)$/m.exec(example)![1]
 const addExample = () => ui.openSet(saveSet(readSet(example).set).set.id)
 
+function useFromTeams() {
+  const t = useT()
+  const app = useApp()
+  return () => void app.material.pick(null, barTexts(t)).then((linking) => ui.set({ linking }), ui.fail)
+}
+
 function Begin() {
   const t = useT()
+  const app = useApp()
+  const fromTeams = useFromTeams()
   const lively = useEnsemble((s) => s.settings.motion === 'full')
   return (
     <div className="learn-begin">
@@ -110,6 +125,11 @@ function Begin() {
         <button className="btn btn--primary" onClick={() => ui.openTopic()}>
           {t('learn.new')}
         </button>
+        {app.material.here && (
+          <button className="btn btn--ghost" onClick={fromTeams}>
+            {t('teams.addSubject')}
+          </button>
+        )}
         <button className="btn btn--ghost" onClick={addExample}>
           {t('learn.example')}
         </button>

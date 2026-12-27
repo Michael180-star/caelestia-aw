@@ -15,6 +15,7 @@ import { Viewer } from './files/Viewer'
 import { Make } from './make/Make'
 import { Mascots } from './mascot/Mascots'
 import { useMedia } from './hooks'
+import { FolderSheet, LinkSheet } from './learn/Folder'
 import { NewTopic } from './learn/NewTopic'
 import { Study } from './learn/round/Round'
 import { Nav } from './Nav'
@@ -69,6 +70,8 @@ function Shell() {
   const taskId = useUi((s) => s.taskId)
   const newTask = useUi((s) => s.newTask)
   const newTopic = useUi((s) => s.newTopic !== null)
+  const folder = useUi((s) => s.folder)
+  const linking = useUi((s) => s.linking)
   const study = useUi((s) => s.study)
   const talking = useUi((s) => s.voice)
   const dictateSetup = useUi((s) => s.dictateSetup)
@@ -118,6 +121,8 @@ function Shell() {
         {taskId && <TaskDetail key={taskId} id={taskId} />}
         {newTask && <NewTask key="new-task" />}
         {newTopic && <NewTopic key="new-topic" />}
+        {linking && <LinkSheet key="linking" pick={linking} />}
+        {folder && <FolderSheet key={`folder-${folder.id}`} {...folder} />}
         {study && <Study key="study" session={study} />}
         {talking && voice && <VoiceMode key="voice" voice={voice} />}
         {dictateSetup && voice && <DictateSetup key="dictate-setup" voice={voice} target={dictateSetup} />}

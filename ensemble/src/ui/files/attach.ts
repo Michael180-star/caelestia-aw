@@ -26,7 +26,7 @@ export const incoming = (data: DataTransfer): Incoming[] =>
 export const pasted = (data: DataTransfer): Incoming[] => (data.getData('text/plain') && data.getData('text/html') ? [] : incoming(data))
 
 export function dropTarget(s: UiState): string | null {
-  if (s.ask || s.voice || s.camera || s.viewer || s.study) return null
+  if (s.ask || s.voice || s.camera || s.viewer || s.study || s.folder || s.linking) return null
   if (s.newTopic) return LEARN
   if (s.newTask) return NEW
   if (s.taskId) return s.taskId

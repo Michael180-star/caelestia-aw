@@ -101,10 +101,9 @@ let open: BaseWindow | null = null
 
 const addressesIn = (contents: WebContents) => [contents.getURL(), ...contents.mainFrame.framesInSubtree.map((frame) => frame.url)]
 
-// Ein bekannter Ordner öffnet das Fenster nur zum Anmelden: Sobald er wieder da ist, geht es von selbst zu.
-export function pickTeams(from: string | Place | null, bar: TeamsBar, icon: NativeImage): Promise<TeamsPick | null> {
-  const known = typeof from === 'string' ? null : from
-  const start = known ? `https://${known.host}${encodeURI(known.path)}` : typeof from === 'string' && isHttps(from) ? from : START
+// Ein bekannter Ordner öffnet das Fenster nur zum Anmelden: Sobald SharePoint wieder da ist, geht es von selbst zu.
+export function pickTeams(known: Place | null, bar: TeamsBar, icon: NativeImage): Promise<TeamsPick | null> {
+  const start = known ? `https://${known.host}${encodeURI(known.path)}` : START
   open?.destroy()
   return new Promise((resolve) => {
     const win = new BaseWindow({ width: 1120, height: 820, minWidth: 420, minHeight: 480, title: bar.title, icon, autoHideMenuBar: true, backgroundColor: bar.dark ? '#262624' : '#FAF9F5' })
@@ -127,10 +126,11 @@ export function pickTeams(from: string | Place | null, bar: TeamsBar, icon: Nati
     }
     const look = () => {
       if (busy || site.isDestroyed()) return
-      place = failed ? null : (addressesIn(site).map(folderOf).find(Boolean) ?? null)
       const host = hostOf(site.getURL())
+      const again = !!known && host === known.host && !BETWEEN.test(new URL(site.getURL()).pathname)
+      place = failed ? null : again ? known : (addressesIn(site).map(folderOf).find(Boolean) ?? null)
       if (failed) show({ text: bar.problems.offline, action: bar.retry })
-      else if (place && known?.host === place.host && known.path === place.path) void go()
+      else if (again) void go()
       else if (place) show({ text: bar.folder.replace('{name}', place.name), action: bar.take })
       else show({ text: HOME.test(host) ? bar.find : SHARE.test(host) ? bar.open : bar.signIn })
     }
