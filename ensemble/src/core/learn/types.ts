@@ -1,3 +1,5 @@
+import type { Place } from './teams'
+
 export type Level = 1 | 2 | 3
 
 export type Kind = 'card' | 'choice' | 'gap' | 'pairs' | 'sort' | 'order' | 'calc' | 'balance' | 'explain'
@@ -46,12 +48,9 @@ export interface Problem {
   text: string
 }
 
-export interface Folder {
-  host: string
-  web: string
-  path: string
-  name: string
-  seen: Record<string, string>
+export interface Folder extends Place {
+  seen: string[]
+  told?: string[]
 }
 
 export interface StudySubject {

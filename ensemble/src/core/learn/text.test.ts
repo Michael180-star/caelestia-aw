@@ -36,6 +36,12 @@ describe('what the model sees of learning', () => {
     expect(text).toMatch(/Tests ohne Lernset:\n- Fr 23\.01\.: Mathe Test$/)
   })
 
+  it('knows where the material is and who can fetch it', () => {
+    const folder = { host: 'testschule.sharepoint.com', web: '/sites/ac', path: '/sites/ac/Dokumente', name: '2A Chemie', seen: [] }
+    const text = learningText({ ...s, subjects: byId({ ...s.subjects.f2, folder }) }, NOW, {})
+    expect(text).toContain('Bio: noch kein Lernset\nStoff: Teams-Ordner „2A Chemie“, holen kann ihn Claude am PC mit study_material')
+  })
+
   it('says so when there is nothing yet', () => {
     expect(learningText(initialState(), NOW, {})).toContain('Noch keine Lernsets.')
   })

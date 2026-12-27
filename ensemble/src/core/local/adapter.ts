@@ -2,7 +2,7 @@ import { SessionGone, type EngineAdapter, type EngineRun, type EngineStart } fro
 import type { Connector, RunEvent, Settings, ToolCall } from '../types'
 import type { LocalBridge } from '../../platform/types'
 import { loginRef } from '../accounts'
-import { TOOL_SPECS } from '../toolSpecs'
+import { PC_TOOLS } from '../toolSpecs'
 import { uid } from '../ids'
 import { isFinal } from './sdkEvents'
 
@@ -57,7 +57,7 @@ export class LocalEngine implements EngineAdapter {
         screen: s.screen,
         browser: s.browser ? { visible: s.browserVisible } : null,
         connectors: this.deps.connectors().filter((c) => c.enabled && c.source !== 'claude-code'),
-        tools: TOOL_SPECS,
+        tools: PC_TOOLS,
         executor: req.executor ? { account: req.executor.id, reservePct: req.executor.weeklyReservePct, web: s.webTools } : null,
       })
       .catch((err: unknown) => {

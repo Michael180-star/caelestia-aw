@@ -39,6 +39,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/mcp": "0.0.87",
     "capacitor-secure-storage-plugin": "^0.15.0",
+    "fflate": "^0.8.4",
     "ical.js": "^2.2.1",
     "idb-keyval": "^6.3.0",
     "katex": "^0.19.3",

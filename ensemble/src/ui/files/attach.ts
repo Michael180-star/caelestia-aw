@@ -1,4 +1,5 @@
 import type { Ensemble } from '../../core/app'
+import { MAX_BYTES } from '../../core/attachments'
 import { uid } from '../../core/ids'
 import { store } from '../../core/store'
 import type { Attachment } from '../../core/types'
@@ -12,7 +13,6 @@ export interface Incoming {
 }
 
 export const MAX_FILES = 20
-export const MAX_BYTES = 20 * 1024 * 1024
 
 const t: Translate = (key, vars) => translate(store.get().settings.language, key, vars)
 

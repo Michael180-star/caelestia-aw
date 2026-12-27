@@ -75,7 +75,8 @@ export function learningText(s: LearnState, now: number, input: { set?: unknown 
     const sets = setsOf(s, subject.id)
     const exam = scope.exam ? `, Test am ${dayText(scope.exam.day, today)}${scope.asked.length ? '' : ' (noch ohne Lernset)'}` : ''
     const head = sets.length ? `bereit zu ${percent(subjectLevel(s, scope, now).ready)}` : 'noch kein Lernset'
-    return [`${nameOf(subject)}${exam}: ${head}`, ...sets.flatMap((set) => setLines(s, set, now))].join('\n')
+    const material = subject.folder && `Stoff: Teams-Ordner „${subject.folder.name}“, holen kann ihn Claude am PC mit study_material`
+    return [`${nameOf(subject)}${exam}: ${head}`, material, ...sets.flatMap((set) => setLines(s, set, now))].filter(Boolean).join('\n')
   })
   const open = uncovered(s, now)
   return [

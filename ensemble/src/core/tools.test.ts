@@ -3,6 +3,7 @@ import { createTask, setMemoryDoc } from './actions'
 import { defaultSettings } from './defaults'
 import { handleTool, parseSchedule, refusals, settingsPatch, type ToolDeps } from './tools'
 import { initialState, store } from './store'
+import { PC_TOOLS, TOOL_SPECS } from './toolSpecs'
 import type { ToolCall } from './types'
 
 beforeEach(() => store.set(initialState(), true))
@@ -144,6 +145,19 @@ describe('learning tools', () => {
     expect(await tool('save_study_set', {})).toMatch(/^Fehler: Gib mit file oder text an/)
     expect(store.get().sets).toEqual({})
     expect(store.get().subjects).toEqual({})
+  })
+})
+
+describe('material tool', () => {
+  it('asks the PC, and says so where there is none', async () => {
+    const call = { name: 'study_material', input: { subject: 'AC', files: 'a.pdf' }, threadId: 'main' }
+    expect(await handleTool(call, { ...deps, material: async (input) => `geholt: ${input.files}` })).toBe('geholt: a.pdf')
+    expect(await handleTool(call, deps)).toMatch(/^Fehler: Stoff aus Teams holt nur Claude am PC/)
+  })
+
+  it('is offered on the PC only', () => {
+    const names = (list: { name: string }[]) => list.map((t) => t.name)
+    expect(names(PC_TOOLS)).toEqual([...names(TOOL_SPECS), 'study_material'])
   })
 })
 

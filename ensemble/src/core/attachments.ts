@@ -3,9 +3,26 @@ import type { Attachment } from './types'
 export type FileRef = Pick<Attachment, 'id' | 'name'>
 
 export const MAX_NAME = 80
+export const MAX_BYTES = 20 * 1024 * 1024
 export const UPLOADS = 'uploads'
 const MARK = /<uploads\/([\w-]+)\/(?!\.{1,2}>)([^<>/\\\n]+)>/g
 const HEAD = 'Angehängte Dateien (mit Read öffnen, auch Bilder und PDFs):'
+
+const TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  md: 'text/markdown',
+  txt: 'text/plain',
+  csv: 'text/csv',
+  html: 'text/html',
+}
+
+export const typeOf = (name: string): string => TYPES[/\.(\w+)$/.exec(name)?.[1].toLowerCase() ?? ''] ?? ''
+export const isOffice = (name: string): boolean => /\.(?:pptx|pptm|ppsx|docx|docm|xlsx|xlsm)$/i.test(name)
 
 export const uploadPath = (f: FileRef) => `${UPLOADS}/${f.id}/${f.name}`
 export const fileMark = (f: FileRef) => `<${uploadPath(f)}>`

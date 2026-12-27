@@ -1,3 +1,4 @@
+import type { Listing, Place, TeamsProblem } from '../core/learn/teams'
 import type { ReminderText } from '../core/plan/remind'
 import type { Builtin, Connector, Device, PermissionLevel, RunEvent, ToolCall, ToolSpec, UsageSnapshot } from '../core/types'
 
@@ -128,6 +129,33 @@ export interface PhoneBridge {
   saveApp(): Promise<string>
 }
 
+export interface TeamsBar {
+  title: string
+  back: string
+  signIn: string
+  find: string
+  open: string
+  folder: string
+  take: string
+  checking: string
+  retry: string
+  problems: Record<TeamsProblem, string>
+  dark: boolean
+  accent: string
+}
+
+export interface TeamsPick {
+  place: Place
+  listing: Listing
+}
+
+export interface TeamsBridge {
+  pick(from: string | Place | null, bar: TeamsBar): Promise<TeamsPick | null>
+  list(place: Place): Promise<Listing>
+  load(place: Place, path: string): Promise<Uint8Array>
+  signOut(): Promise<void>
+}
+
 export interface SetupRequest {
   path: string
   text: string | null
@@ -252,6 +280,7 @@ export interface Platform {
   onBack?(back: () => boolean): () => void
   onNote?(open: (tag: string) => void): () => void
   phone?: PhoneBridge
+  teams?: TeamsBridge
   pinHome?(): Promise<boolean>
   paint?(dark: boolean): Promise<void>
   onQuit?(cb: () => Promise<void>): void

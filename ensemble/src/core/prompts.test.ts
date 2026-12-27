@@ -32,6 +32,8 @@ describe('system prompt', () => {
 
   it('knows how learning works everywhere', () => {
     for (const where of ['pc', 'cloud'] as const) for (const part of ['learn_guide', 'list_learning', 'save_study_set', 'keine HTML-Seite']) expect(prompt(where)).toContain(part)
+    expect(prompt('pc')).toContain('study_material')
+    expect(prompt('cloud')).not.toContain('study_material')
     const gpt = prompt('chatgpt')
     for (const part of ['Statt learn_guide liest du .ensemble/LERNEN.md', 'lernset.md', 'save_study_set', 'keine HTML-Seite']) expect(gpt).toContain(part)
   })

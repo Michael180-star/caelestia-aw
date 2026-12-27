@@ -3,6 +3,16 @@ import { TOPICS } from './memory'
 
 export const OUTPUT_KINDS: OutputKind[] = ['document', 'sheet', 'deck', 'site', 'code', 'image', 'other']
 
+const STUDY_MATERIAL: ToolSpec = {
+  name: 'study_material',
+  description: 'Zeigt und holt den Stoff eines Fachs aus dem Ordner, den dein Mensch in Teams verbunden hat. Ohne files kommt die Liste. Mit files liegen die Dateien danach auf diesem PC, bei PowerPoint, Word und Excel mit einer Textfassung (.md) daneben.',
+  input: {
+    subject: { type: 'string', description: 'Name des Fachs wie in list_learning' },
+    search: { type: 'string', description: 'Nur Dateien, die das im Ordner oder im Namen haben', optional: true },
+    files: { type: 'string', description: 'Dateien aus der Liste, mit Strichpunkt getrennt, zum Beispiel: Puffer/Titration.pptx; Blatt 3.pdf', optional: true },
+  },
+}
+
 export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'create_task',
@@ -158,3 +168,5 @@ export const TOOL_SPECS: ToolSpec[] = [
     },
   },
 ]
+
+export const PC_TOOLS: ToolSpec[] = [...TOOL_SPECS, STUDY_MATERIAL]

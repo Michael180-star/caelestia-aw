@@ -2,7 +2,9 @@ import { create } from 'zustand'
 import type { Account, AccountUsage, Connector, DayResult, Device, Feed, FeedId, FeedProblem, Job, MemoryDoc, Message, Output, PlanItem, PlanSeries, Routine, Settings, Task, Thread } from './types'
 import type { ClaudeLogin, LocalStatus } from '../platform/types'
 import { defaultSettings } from './defaults'
+import type { Shelf } from './learn/material'
 import type { Review } from './learn/recall'
+import type { TeamsProblem } from './learn/teams'
 import type { StudySet, StudySubject } from './learn/types'
 
 export interface PersistedState {
@@ -66,6 +68,8 @@ export interface State extends PersistedState {
   logins: ClaudeLogin[]
   chatgpt: string[]
   feedStatus: Partial<Record<FeedId, FeedProblem | 'loading'>>
+  shelves: Record<string, Shelf>
+  shelfStatus: Record<string, TeamsProblem | 'loading'>
   syncStatus: 'off' | 'idle' | 'syncing' | 'error'
   syncError: SyncProblem | null
   localStatus: LocalStatus | null
@@ -133,6 +137,8 @@ export function initialState(): State {
     logins: [],
     chatgpt: [],
     feedStatus: {},
+    shelves: {},
+    shelfStatus: {},
     syncStatus: 'off',
     syncError: null,
     localStatus: null,

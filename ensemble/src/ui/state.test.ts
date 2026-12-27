@@ -32,6 +32,8 @@ describe('a tapped notification', () => {
     expect(ui.get()).toMatchObject({ screen: 'day', planDay: null, menu: false })
     ui.follow('login-pro')
     expect(ui.get()).toMatchObject({ screen: 'accounts', menu: false })
+    ui.follow('learn-f1')
+    expect(ui.get()).toMatchObject({ screen: 'learn', learn: { type: 'subject', id: 'f1' }, menu: false })
   })
 
   it('stays where you are when it has no place of its own', () => {

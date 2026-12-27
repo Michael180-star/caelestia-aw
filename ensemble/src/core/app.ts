@@ -22,6 +22,7 @@ import { checkRepo, installCloudFiles } from './github/setup'
 import { RepoSync } from './github/sync'
 import { allDocKeys, isProgress } from './sync/docs'
 import { storeHost } from './sync/host'
+import { LOOK_MS, Material } from './learn/material'
 import { CloudEngine } from './cloud/engine'
 import { ROUTINE_ID } from './cloud/fire'
 import { CloudHub, type CloudTest } from './cloud/hub'
@@ -43,9 +44,11 @@ const PROBE_MS = 10 * 60_000
 const CATCH_UP_MS = 24 * 3_600_000
 const BACKGROUND_MS = 3_000
 const PLAN_MS = 300
+const NAMED = 3
 
 type LoginText = 'loginSoon' | 'loginSoonBody' | 'loginEnded' | 'loginEndedBody'
-export type AppText = (key: 'mainThread' | Builtin | 'noCloud' | 'subscription' | 'reply' | 'planOpen' | 'planStart' | `study-${Stage}` | LoginText | RunnerText, vars?: Record<string, string>) => string
+type MaterialText = 'newMaterial' | 'more'
+export type AppText = (key: 'mainThread' | Builtin | 'noCloud' | 'subscription' | 'reply' | 'planOpen' | 'planStart' | `study-${Stage}` | LoginText | MaterialText | RunnerText, vars?: Record<string, string>) => string
 
 export interface SetupResult {
   accounts: number
@@ -79,6 +82,7 @@ export function repoName(input: string): string {
 export class Ensemble {
   readonly files: Files
   readonly feeds: Feeds
+  readonly material: Material
   runner!: Runner
   hub!: CloudHub
   private repo: RepoSync | null = null
@@ -116,6 +120,15 @@ export class Ensemble {
   ) {
     this.files = new Files(platform.files, () => this.repo)
     this.feeds = new Feeds({ platform, claim: (key, at) => this.claim(key, at) })
+    this.material = new Material({
+      teams: platform.teams,
+      files: this.files,
+      news: (subject, files) => {
+        const names = files.slice(0, NAMED).map((f) => f.name).join(', ')
+        const body = files.length > NAMED ? this.text('more', { names, n: String(files.length - NAMED) }) : names
+        this.notify('material', this.text('newMaterial', { subject: subject.name }), body, `learn-${subject.id}`)
+      },
+    })
   }
 
   async start(): Promise<void> {
@@ -168,6 +181,7 @@ export class Ensemble {
       text: this.text,
       memory: () => renderForPrompt(store.get().memory),
       place: (text, engine) => this.files.place(text, engine),
+      material: this.material.here ? (input) => this.material.answer(input) : undefined,
       recheck: () => this.refreshLogins(),
       claim: (key, at) => this.claim(key, at),
       cloud: this.hub,
@@ -229,7 +243,10 @@ export class Ensemble {
     void this.runDueRoutines(now)
     this.beat(now)
     this.keepPlan(now)
-    if (!this.unread()) void this.feeds.refresh(EVERY_MS)
+    if (!this.unread()) {
+      void this.feeds.refresh(EVERY_MS)
+      void this.material.refresh(LOOK_MS)
+    }
     this.remind(now)
     this.remindPlan(now)
     this.runner.tick()

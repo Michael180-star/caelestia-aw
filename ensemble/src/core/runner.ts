@@ -87,6 +87,7 @@ export interface RunnerDeps {
   text(key: RunnerText, vars?: Record<string, string>): string
   memory(): string
   place?(text: string, engine: Engine): Promise<string>
+  material?(input: Record<string, unknown>): Promise<string>
   recheck?(accountId: string): Promise<void>
   claim?(key: string, at: number): Promise<boolean>
   cloud?: CloudView
@@ -689,6 +690,7 @@ export class Runner {
         device: store.get().deviceId,
         origin: job?.origin ?? store.get().deviceId,
         files: (goal) => this.filesFor(job, goal),
+        material: this.deps.material,
         onTaskCreated: (id) => this.attachTaskRef(jobId, id),
       },
     )

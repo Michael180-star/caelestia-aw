@@ -1,8 +1,9 @@
 import type { DesktopApi, InvokeChannel } from '../../electron/channels'
 import type { ProxyResponse } from '../../electron/http'
 import type { Connector, RunEvent, ToolCall, UsageSnapshot } from '../core/types'
-import type { BrowserStatus, ChatgptLogin, ClaudeLogin, CodexInstall, LocalStatus, LoginProgress, OwnPlugin, PhoneLink, PhoneProblem, Platform, RawResponse, SetupRequest } from './types'
+import type { BrowserStatus, ChatgptLogin, ClaudeLogin, CodexInstall, LocalStatus, LoginProgress, OwnPlugin, PhoneLink, PhoneProblem, Platform, RawResponse, SetupRequest, TeamsPick } from './types'
 import { uid } from '../core/ids'
+import { TeamsError, type Listing, type TeamsProblem } from '../core/learn/teams'
 import { requestParts, toResponse } from './http'
 import { desktopVoice } from './voice/desktop'
 
@@ -22,6 +23,12 @@ export function desktopPlatform(api: DesktopApi): Platform {
     } finally {
       signal.removeEventListener('abort', abort)
     }
+  }
+
+  const teams = async <T>(channel: InvokeChannel, ...args: unknown[]): Promise<T> => {
+    const answer = await invoke<{ value: T } | { problem: TeamsProblem }>(channel, ...args)
+    if ('problem' in answer) throw new TeamsError(answer.problem)
+    return answer.value
   }
 
   return {
@@ -53,6 +60,12 @@ export function desktopPlatform(api: DesktopApi): Platform {
       link: (repo, token) => invoke<PhoneLink | { problem: PhoneProblem }>('phone:link', repo, token),
       onProgress: (cb) => api.on('phone:progress', (share: number) => cb(share)),
       saveApp: () => invoke<string>('phone:save-app'),
+    },
+    teams: {
+      pick: (from, bar) => invoke<TeamsPick | null>('teams:pick', from, bar),
+      list: (place) => teams<Listing>('teams:list', place),
+      load: (place, path) => teams<Uint8Array>('teams:load', place, path),
+      signOut: () => invoke('teams:sign-out'),
     },
     voice: desktopVoice(api),
     codex: {

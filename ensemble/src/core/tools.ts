@@ -21,6 +21,7 @@ export interface ToolDeps {
   device: string
   origin: string
   files?(goal: string): Attachment[]
+  material?(input: Record<string, unknown>): Promise<string>
   onTaskCreated?(id: string): void
 }
 
@@ -206,6 +207,8 @@ export async function handleTool(call: ToolCall, deps: ToolDeps): Promise<string
       return guideText(guide, s, s.memory[topicPath('lernen')]?.content ?? '')
     case 'list_learning':
       return learningText(s, Date.now(), i)
+    case 'study_material':
+      return deps.material?.(i) ?? 'Fehler: Stoff aus Teams holt nur Claude am PC. Leg dafür eine Aufgabe an, die am PC läuft.'
     case 'save_study_set': {
       if (!str(i.text)) return str(i.file) ? `Fehler: Die Datei ${str(i.file)} ist nicht da oder leer.` : 'Fehler: Gib mit file oder text an, was gespeichert werden soll.'
       const { set: draft, problems } = readSet(str(i.text))

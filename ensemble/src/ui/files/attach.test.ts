@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Ensemble } from '../../core/app'
+import { MAX_BYTES } from '../../core/attachments'
 import { store } from '../../core/store'
 import type { Attachment } from '../../core/types'
 import type { Platform } from '../../platform/types'
 import type { Session } from '../learn/session'
 import { BLANK, CHAT, LEARN, NEW, ui } from '../state'
-import { attach, dropTarget, MAX_BYTES, MAX_FILES, pasted, receive } from './attach'
+import { attach, dropTarget, MAX_FILES, pasted, receive } from './attach'
 
 const added: { name: string; type: string; data: Uint8Array }[] = []
 let refuse: string | null = null

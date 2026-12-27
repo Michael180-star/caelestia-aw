@@ -46,6 +46,8 @@ const TEXT = {
   loginSoonBody: 'note.loginSoonBody',
   loginEnded: 'note.loginEnded',
   loginEndedBody: 'note.loginEndedBody',
+  newMaterial: 'note.newMaterial',
+  more: 'note.more',
   'study-overview': 'plan.study.overview',
   'study-practice': 'plan.study.practice',
   'study-trial': 'plan.study.trial',

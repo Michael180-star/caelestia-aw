@@ -123,6 +123,7 @@ export const ui = {
   follow(tag: string) {
     if (tag === 'plan') useUi.setState({ screen: 'day', planDay: null, menu: false })
     else if (tag.startsWith('login-')) useUi.setState({ screen: 'accounts', menu: false })
+    else if (tag.startsWith('learn-')) useUi.setState({ screen: 'learn', learn: { type: 'subject', id: tag.slice('learn-'.length) }, menu: false })
   },
   toast(text: string, more: number | ToastAction = 3600) {
     clearTimeout(toastTimer)

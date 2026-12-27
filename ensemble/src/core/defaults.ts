@@ -12,7 +12,7 @@ const SUCCESSORS = new Map([
 ])
 
 export const REMIND_AT = '19:00'
-export const NOTIFY: Settings['notify'] = { 'needs-you': true, done: true, plan: true, brief: true, checkin: false, limit: true }
+export const NOTIFY: Settings['notify'] = { 'needs-you': true, done: true, plan: true, brief: true, checkin: false, limit: true, material: true }
 
 export const currentModel = (id: string) => SUCCESSORS.get(id) ?? id
 

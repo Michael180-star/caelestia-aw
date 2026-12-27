@@ -238,7 +238,7 @@ export function Settings() {
       </Section>
 
       <Section title={t('settings.notifications')}>
-        {(['needs-you', 'plan', 'done', 'brief', 'checkin', 'limit'] as const).map((kind) => (
+        {(['needs-you', 'plan', 'done', 'brief', 'checkin', 'material', 'limit'] as const).map((kind) => (
           <Row key={kind} label={t(`notify.${kind}`)}>
             <Toggle on={s.notify[kind]} onChange={(on) => set({ notify: { ...s.notify, [kind]: on } })} />
           </Row>

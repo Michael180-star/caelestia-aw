@@ -5,7 +5,8 @@ import { copyFile, readFile, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { RunEvent, ToolCall } from '../src/core/types'
 import { askSchool, loadCalendar } from '../src/platform/request'
-import type { LocalRunRequest, LoginRef, RawRequest, SetupRequest, VoiceWant } from '../src/platform/types'
+import type { LocalRunRequest, LoginRef, RawRequest, SetupRequest, TeamsBar, VoiceWant } from '../src/platform/types'
+import type { Place } from '../src/core/learn/teams'
 import type { EventChannel, InvokeChannel } from './channels'
 import { CodexHost } from './codex/host'
 import { CodexPackage, codexTarget } from './codex/package'
@@ -20,6 +21,7 @@ import { claudeConnectors, claudeMemory, openSafely, outputDir, ownPlugins, plug
 import { PhoneShare } from './phone'
 import { send as request, upload } from './request'
 import { secrets } from './secrets'
+import { listTeams, loadTeams, pickTeams, signOutTeams } from './teams'
 import { VoiceHost, type SpeakRequest } from './voice/host'
 
 const DEV_URL = process.env.ENSEMBLE_DEV_URL
@@ -256,6 +258,10 @@ function registerIpc() {
   handle('phone:app', () => stat(phoneApp()).then(({ size }) => ({ version: app.getVersion(), size })).catch(() => null))
   handle('phone:link', (repo: string, token: string) => phone.link(repo, token, (share) => send('phone:progress', share)))
   handle('phone:save-app', savePhoneApp)
+  handle('teams:pick', (from: string | Place | null, bar: TeamsBar) => pickTeams(from, bar, icon()))
+  handle('teams:list', (place: Place) => listTeams(place))
+  handle('teams:load', (place: Place, path: string) => loadTeams(place, path))
+  handle('teams:sign-out', signOutTeams)
   handle('local:status', status)
   handle('local:install', installClaude)
   handle('local:start', (req: LocalRunRequest) => runs.start(req))

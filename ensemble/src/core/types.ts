@@ -351,7 +351,7 @@ export interface Device {
   version?: string
 }
 
-export type NotifyKind = 'needs-you' | 'done' | 'plan' | 'brief' | 'checkin' | 'limit'
+export type NotifyKind = 'needs-you' | 'done' | 'plan' | 'brief' | 'checkin' | 'limit' | 'material'
 export type Theme = 'dark' | 'light' | 'system'
 export type MotionLevel = 'full' | 'reduced' | 'off'
 export type MascotFrequency = 'off' | 'rare' | 'sometimes' | 'often'

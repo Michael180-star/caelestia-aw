@@ -10,7 +10,7 @@ import { RepoRefused } from './github/setup'
 import { readPairing } from './pairing'
 import { readSetupFile, type SetupFile } from './setupFile'
 import { idbFiles } from '../platform/files'
-import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, LocalBridge, LocalRunRequest, LoginRef, PhoneBridge, Platform } from '../platform/types'
+import type { BackgroundConfig, BackgroundReport, ClaudeLogin, CodexBridge, LocalBridge, LocalRunRequest, LoginRef, PhoneBridge, Platform, TeamsBridge } from '../platform/types'
 import type { Account, Device, PlanItem, Routine, Task, UsageSnapshot } from './types'
 import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
@@ -26,7 +26,7 @@ const HOUR = 3_600_000
 const now = new Date('2026-12-11T10:00:00').getTime()
 const NAMES: Record<string, string> = { mainThread: 'Ensemble', brief: 'Morgen-Brief', checkin: 'Check-in' }
 const text: AppText = (key) => NAMES[key] ?? key
-const settings = { ...defaultSettings('de'), onboarded: true, notify: { 'needs-you': false, plan: false, done: false, brief: false, checkin: false, limit: false } }
+const settings = { ...defaultSettings('de'), onboarded: true, notify: { 'needs-you': false, plan: false, done: false, brief: false, checkin: false, limit: false, material: false } }
 
 interface Harness {
   fake?: FakeGitHub
@@ -1092,6 +1092,30 @@ describe('leaving the app', () => {
     vi.setSystemTime(evening)
     a.tick()
     expect(notes).toEqual([])
+  })
+})
+
+describe('material from Teams', () => {
+  const file = (name: string) => ({ path: `/sites/ac/Dokumente/${name}`, name, folder: '', size: 1000, at: '2026-12-10T08:00:00Z' })
+
+  it('is looked for by the PC, and the note leads to the subject', async () => {
+    const list = vi.fn(async () => ({ files: ['a.pptx', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf'].map(file), skipped: 0, cut: false }))
+    const notes: unknown[] = []
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'hidden', hasFocus: () => false }))
+    vi.stubGlobal('window', new EventTarget())
+    try {
+      const folder = { host: 'testschule.sharepoint.com', web: '/sites/ac', path: '/sites/ac/Dokumente', name: '2A Chemie', seen: [] }
+      store.set({ settings: { ...settings, notify: { ...settings.notify, material: true } }, subjects: { f1: { id: 'f1', name: 'AC', folder, createdAt: 1, updatedAt: 1 } } })
+      app = new Ensemble({ ...platform(), teams: { list } as unknown as TeamsBridge, notify: async (n) => void notes.push(n) }, (key, vars) => [key, ...Object.values(vars ?? {})].join(' '))
+      await app.start()
+      await vi.waitFor(() => expect(notes).toEqual([{ title: 'newMaterial AC', body: 'more a.pptx, b.pdf, c.pdf 2', tag: 'learn-f1' }]))
+      app.tick()
+      expect(list).toHaveBeenCalledTimes(1)
+    } finally {
+      app?.stop()
+      app = null
+      vi.unstubAllGlobals()
+    }
   })
 })
 
