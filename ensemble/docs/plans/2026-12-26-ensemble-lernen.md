@@ -128,11 +128,16 @@ All 13 tasks are done. Differences from the plan:
 - In the app the exercises are called „Fragen“, because „Aufgaben“ already means work Claude does.
 - `Folder.seen` holds hashes of path and date, not the names, so a folder with hundreds of files stays small in the sync.
 
-Checked in the container: tsc; 1558 tests; the i18n check; FSRS against `ts-fsrs` 5.4.2; every page and round at 412 px and
+Checked in the container: tsc; 1561 tests; the i18n check; FSRS against `ts-fsrs` 5.4.2; every page and round at 412 px and
 1280 px in both themes, and a round with the keyboard alone; the real desktop app in an offline sandbox against a pretend
 Claude server, a pretend GitHub and a pretend Microsoft (sign-in, folder, building a set, new files, expired sign-in,
 sign-out, a round with questions to Claude and marking); the phone background job in QuickJS; the packaged update
-0.7.0 → 0.8.0 with a second device that stays on 0.7.0.
+0.7.0 → 0.8.0 with a second device that stays on 0.7.0; the phone app in an emulator, updated from 0.6.0, with a round
+played by real taps and the on-screen keyboard.
+
+Found in the emulator: formulas stayed plain text for minutes on a slow phone. React's retries after `Suspense` never
+expire, and every step of a moving figure interrupted them. Formulas now load through a small store (`late.ts`), whose
+updates cannot be interrupted.
 
 Not checkable here: a real Microsoft school account and what a school allows, real SharePoint answers, a real phone, and how
 good a set, an explanation or a mark by the real Claude is.
