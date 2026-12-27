@@ -148,3 +148,5 @@ Beim allerersten Start fragt Ensemble danach noch nach Name und Morgen-Brief. Da
    kommentieren darf, wählt der Mensch „Immer erlauben“. ChatGPT kann danach alles lesen, was im Repo liegt.
 7. Schule und Termine, wenn gewünscht: Tagesplan → „Plan einstellen“ (oben rechts) → WebUntis oder Kalender. Die
    Zugangsdaten gibt der Mensch dort selbst ein, nie im Chat.
+8. Stoff aus Microsoft Teams, wenn gewünscht: am PC *Lernen* → „Fach aus Teams holen“. Der Mensch meldet sich im Fenster
+   selbst mit dem Schulkonto an, öffnet im Fach „Dateien“ → „In SharePoint öffnen“ und nimmt den Ordner.

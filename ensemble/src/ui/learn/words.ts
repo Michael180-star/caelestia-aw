@@ -1,6 +1,6 @@
 import { goalOf, type LearnState } from '../../core/learn/progress'
 import type { Round } from '../../core/learn/round'
-import type { Note, Turn, Verdict } from '../../core/learn/turn'
+import { openAsk, type Note, type Turn, type Verdict } from '../../core/learn/turn'
 import { daysBetween } from '../../core/plan/days'
 import type { Exam } from '../../core/plan/view'
 import { store } from '../../core/store'
@@ -59,4 +59,4 @@ export function factsOf({ exam, due, fresh }: { exam: string | null; due: number
   return [exam && t('learn.exam', { day: exam }), due > 0 && count(t('learn.due', { n: due })), fresh > 0 && count(t('learn.fresh', { n: fresh }))].filter(Boolean).join(', ') || t('learn.allGood')
 }
 
-export const lineOf = (text: string) => text.replace(/\[\[.*?\]\]/g, '…').split('\n')[0]
+export const lineOf = (text: string) => openAsk(text).split('\n')[0]

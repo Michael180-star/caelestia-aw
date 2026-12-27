@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readExercise } from './format'
 import type { Form, Slot } from './round'
-import { blank, complete, givenText, judge, pointsFor, solutionOf, turnOf, worth, type Given, type Play, type Turn } from './turn'
+import { blank, complete, givenText, judge, openAsk, pointsFor, solutionOf, turnOf, worth, type Given, type Play, type Turn } from './turn'
 import type { StudySet } from './types'
 
 const task = (text: string) => {
@@ -162,10 +162,15 @@ describe('texts for a turn', () => {
     const seife = of(choice, 'pick').options.findIndex((o) => o.text === 'Seife')
     expect(givenText(choice, { type: 'pick', picks: [seife] })).toBe('- Seife')
     expect(givenText(play(CARD, 'flip'), { type: 'flip', rate: 1 })).toBe('')
-    expect(givenText(play(GAP, 'type'), { type: 'gaps', texts: ['Elektron', ''] })).toBe('Eine Säure gibt ein **Elektron** ab, übrig bleibt die **…** Base.')
+    expect(givenText(play(GAP, 'type'), { type: 'gaps', texts: ['Elektron', ''] })).toBe('Eine Säure gibt ein **Elektron** ab, übrig bleibt die **___** Base.')
     expect(givenText(play(BALANCE), { type: 'balance', texts: ['2', '', '1'] })).toBe('$\\ce{2 Fe + O2 -> Fe2O3}$')
     expect(givenText(play(CALC), { type: 'calc', text: '3,5' })).toBe('3,5 mol')
     expect(givenText(play(EXPLAIN), { type: 'explain', text: 'Darum', had: [true, false, false] })).toBe('Darum')
+  })
+
+  it('has no answer to show when nothing was entered', () => {
+    for (const text of [CHOICE, GAP, BALANCE, CALC, EXPLAIN, PAIRS, SORT, ORDER]) expect(givenText(play(text), blank(play(text).play))).toBe('')
+    expect(openAsk(play(GAP).ask)).toBe('Eine Säure gibt ein ___ ab, übrig bleibt die ___ Base.')
   })
 })
 

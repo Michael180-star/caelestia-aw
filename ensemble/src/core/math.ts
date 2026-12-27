@@ -149,6 +149,12 @@ export function inlineParts(text: string): Part[] {
   return parts
 }
 
+export function unstyled(text: string): string {
+  return inlineParts(text)
+    .map((part) => ('text' in part ? part.text : part.block ? '$$' + part.tex + '$$' : '$' + part.tex + '$'))
+    .join('')
+}
+
 const SHORT = 40
 export const isShort = (part?: Part): boolean => !!part && 'tex' in part && !part.block && part.tex.length <= SHORT
 

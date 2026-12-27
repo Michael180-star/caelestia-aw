@@ -1,8 +1,8 @@
 # Ensemble
 
-Ein Claude, der mitdenkt: Chat, Aufgaben, Routinen, Morgen-Brief und dein Tagesplan, am PC und auf dem Handy. Ensemble nutzt
-beliebig viele Claude-Abos und API-Schlüssel gemeinsam, hält sich an deine Limits und macht von selbst weiter, sobald
-wieder etwas frei ist.
+Ein Claude, der mitdenkt: Chat, Aufgaben, Routinen, Morgen-Brief, dein Tagesplan und Lernen, am PC und auf dem Handy.
+Ensemble nutzt beliebig viele Claude-Abos und API-Schlüssel gemeinsam, hält sich an deine Limits und macht von selbst
+weiter, sobald wieder etwas frei ist.
 
 Ensemble ist ein privates Projekt und nicht von Anthropic.
 
@@ -111,6 +111,38 @@ Zugangsdaten bleiben verschlüsselt auf deinen Geräten.
 Jeder Tag, an dem alles abgehakt ist, zählt. Nachholen geht bis 12 Uhr am nächsten Tag, Tage ohne Einträge schaden nicht.
 Sieben geschaffte Tage geben einen *Streak-Schutz*, der einen verpassten Tag auffängt, höchstens zwei auf Vorrat. Mit der
 Streak bekommen die kleinen Figuren neue Outfits. Ist abends noch etwas offen, erinnert dich Ensemble einmal.
+
+## Lernen
+
+Unter *Lernen* wird aus deinem Stoff ein Lernset mit kurzen Runden: Karten, Auswahl, Lückentexte, Paare, Sortieren,
+Reihenfolgen, Rechnungen mit immer neuen Zahlen, Reaktionsgleichungen und Fragen, die du in eigenen Worten erklärst.
+
+- **Lernset bauen:** „Neues Thema“ antippen und Folien, PDFs oder Fotos vom Heft dazugeben. Im Chat reicht „Bau mir ein
+  Lernset zu …“. Ohne Unterlagen nimmt Claude, was in dem Fach üblich ist.
+- **Was wackelt, kommt öfter:** Ensemble merkt sich jede Antwort und fragt wieder nach, kurz bevor du es vergisst. Steht
+  ein Test an, kommt bis dahin alles noch einmal dran. Die Punkte beim Lernset zeigen, was schon sitzt.
+- **Genauer erklären:** Zu jeder Frage kannst du bei Claude nachhaken, und deine eigenen Erklärungen prüft Claude auf
+  Wunsch. Das zählt zu deinen Limits. Alles andere in einer Runde geht ohne Claude und ohne Internet.
+- **Probetest:** bis zu 20 Fragen ohne Hilfe, die Lösungen kommen am Ende.
+- **Falsche Frage:** „Frage stimmt nicht“ antippen, dann bessert Claude sie aus. Fragen kannst du auch selbst ändern.
+- **Im Plan:** Tests aus WebUntis stehen beim Fach. Ein Lernblock im Tagesplan öffnet gleich die passende Runde, und eine
+  fertige Runde zählt für die Streak.
+
+Wie ein gutes Lernset aussieht, steht in [`LERNEN.md`](src/core/learn/assets/LERNEN.md). Claude und ChatGPT halten sich
+daran, am PC und in der Cloud. Deine Wünsche dazu gehen vor: Sag sie im Chat oder trag sie unter *Lernen → So baut Claude
+Lernsets* ein.
+
+### Stoff aus Teams
+
+Am PC unter *Lernen → Fach aus Teams holen*:
+
+1. Im Fenster mit dem Schulkonto anmelden. Das Passwort geht direkt an Microsoft, Ensemble sieht es nicht.
+2. In Teams das Fach öffnen, zu „Dateien“ gehen, „In SharePoint öffnen“ wählen und den Ordner mit dem Stoff öffnen.
+3. Oben auf „Diesen Ordner nehmen“ klicken und aussuchen, was ins Lernset soll.
+
+Ensemble liest nur mit und sagt dir, wenn neue Dateien da sind. „Einbauen“ macht Fragen daraus. Videos und
+OneNote-Notizbücher kann Claude nicht lesen. Sperrt deine Schule den Zugriff, lädst du die Dateien herunter und ziehst sie
+ins Fenster. Was du einbaust, liegt wie jede andere Datei etwa 30 Tage in deinem privaten Repo.
 
 ## Konten und Limits
 

@@ -1,8 +1,9 @@
 import { createChannel, setThreadSession } from '../actions'
+import { unstyled } from '../math'
 import { store } from '../store'
 import type { Engine, Settings } from '../types'
 import { patchSubject } from './actions'
-import { complete, givenText, pointIn, solutionOf, type Given, type Turn, type Verdict } from './turn'
+import { givenText, openAsk, pointIn, solutionOf, type Given, type Turn, type Verdict } from './turn'
 
 type Lang = Settings['language']
 
@@ -36,7 +37,7 @@ const SAY = {
     question: 'Frage',
     points: 'Stichpunkte zu Frage',
     model: 'Musterantwort',
-    form: 'Schreib zu jeder Frage zuerst eine Zeile genau in dieser Form, mit den Nummern der Stichpunkte, die in meiner Antwort dem Sinn nach stehen: „Frage 1: Punkte 1, 3“ oder „Frage 1: Punkte keine“. Darunter in höchstens drei Sätzen, was gut war und was gefehlt hat. Zähl nur, was wirklich dasteht, egal wie es formuliert ist. Antworte gleich hier: Schlag nichts nach und leg nichts an.',
+    form: 'Schreib zu jeder Frage zuerst eine Zeile genau in dieser Form, mit den Nummern der Stichpunkte, die in meiner Antwort dem Sinn nach stehen: „Frage 1: Punkte 1, 3“ oder „Frage 1: Punkte keine“. Darunter nach einer Leerzeile in höchstens drei Sätzen, was gut war und was gefehlt hat. Zähl nur, was wirklich dasteht, egal wie es formuliert ist. Antworte gleich hier: Schlag nichts nach und leg nichts an.',
   },
   en: {
     channel: 'Study: ',
@@ -51,7 +52,7 @@ const SAY = {
     question: 'Question',
     points: 'Points for question',
     model: 'Model answer',
-    form: 'For each question, first write one line in exactly this form, with the numbers of the points my answer makes in substance: “Question 1: Points 1, 3” or “Question 1: Points none”. Below it, in at most three sentences, what was good and what was missing. Only count what is really there, however it is worded. Answer right here: don’t look anything up and don’t create anything.',
+    form: 'For each question, first write one line in exactly this form, with the numbers of the points my answer makes in substance: “Question 1: Points 1, 3” or “Question 1: Points none”. Below it, after an empty line, in at most three sentences, what was good and what was missing. Only count what is really there, however it is worded. Answer right here: don’t look anything up and don’t create anything.',
   },
 }
 
@@ -60,19 +61,21 @@ const labelled = (label: string, text: string) => `${label}:${text.includes('\n'
 
 const titles = (turns: Turn[], lang: Lang) => [...new Set(turns.map((x) => SAY[lang].quoted(x.set.title)))].join(', ')
 
+const shown = ({ ask, ex }: Turn) => unstyled(openAsk(ask || ex.topic))
+
 export function explainRequest({ turn, given, verdict }: Asked, lang: Lang): Request {
   const say = SAY[lang]
-  const own = !verdict?.right && complete(turn.play, given) ? givenText(turn, given) : ''
-  const known = [...turn.steps, turn.why].filter(Boolean).join('; ')
+  const own = verdict?.right ? '' : givenText(turn, given)
+  const known = [...turn.steps, turn.why].filter(Boolean).map((x) => `- ${x}`).join('\n')
   const facts = [labelled(say.solution, solutionOf(turn, pointIn(lang))), own && labelled(say.own, own)].filter(Boolean).join('\n')
-  return { text: [say.explain(titles([turn], lang)), turn.ask || turn.ex.topic, facts].join('\n\n'), how: [known && labelled(say.known, known), say.how].filter(Boolean).join('\n\n') }
+  return { text: [say.explain(titles([turn], lang)), shown(turn), unstyled(facts)].join('\n\n'), how: [known && labelled(say.known, known), say.how].filter(Boolean).join('\n\n') }
 }
 
-export const followRequest = ({ ask, ex }: Turn, said: string, lang: Lang): Request => ({ text: SAY[lang].follow((ask || ex.topic).split('\n')[0], said.trim()) })
+export const followRequest = (turn: Turn, said: string, lang: Lang): Request => ({ text: SAY[lang].follow(shown(turn).split('\n')[0], said.trim()) })
 
 export function gradeRequest(list: Pick<Asked, 'turn' | 'given'>[], lang: Lang): Request {
   const say = SAY[lang]
-  const asked = list.map(({ turn, given }, i) => `${say.question} ${i + 1}: ${turn.ask}\n${labelled(say.own, givenText(turn, given))}`)
+  const asked = list.map(({ turn, given }, i) => `${say.question} ${i + 1}: ${shown(turn)}\n${labelled(say.own, givenText(turn, given))}`)
   const wanted = list.flatMap(({ turn: { play } }, i) => {
     if (play.type !== 'explain') return []
     return [[`${say.points} ${i + 1}:`, ...play.points.map((p, at) => `${at + 1}. ${p}`), ...(play.answer ? [labelled(say.model, play.answer)] : [])].join('\n')]

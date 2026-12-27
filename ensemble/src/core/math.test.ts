@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasMath, inlineParts, keepTogether, mathToCode, spoken, splitMath, tidyTex } from './math'
+import { hasMath, inlineParts, keepTogether, mathToCode, spoken, splitMath, tidyTex, unstyled } from './math'
 
 const M = '\uE000'
 const D = '\uE001'
@@ -55,6 +55,12 @@ describe('short texts', () => {
     expect(inlineParts('1. Ordnung **und** *mehr* `x`')).toEqual([{ text: '1. Ordnung ' }, { text: 'und', style: 'bold' }, { text: ' ' }, { text: 'mehr', style: 'italic' }, { text: ' ' }, { text: 'x', style: 'code' }])
     expect(inlineParts('2 * 3 * 4')).toEqual([{ text: '2 * 3 * 4' }])
     expect(inlineParts('**$\\ce{H+}$ ab**')).toEqual([{ tex: '\\ce{H+}', block: false, style: 'bold' }, { text: ' ab', style: 'bold' }])
+  })
+})
+
+describe('texts without styles', () => {
+  it('keep their formulas and lines, and signs that are no style', () => {
+    expect(unstyled('Was ist **sauer**?\n- *mild*: $a_1$ und `x`\n$$b$$\n2*3*4 und 5 $')).toBe('Was ist sauer?\n- mild: $a_1$ und x\n$$b$$\n2*3*4 und 5 $')
   })
 })
 

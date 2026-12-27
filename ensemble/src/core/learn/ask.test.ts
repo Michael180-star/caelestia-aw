@@ -34,7 +34,15 @@ Warum schmeckt Zitrone sauer?
 
 ### Karte #dddd
 Was gibt eine Säure ab?
-= Ein Proton`
+= Ein Proton
+
+### Lücke #eeee
+Eine **Säure** gibt ein [[Proton|H+]] ab.
+> Merke: **H+**
+
+### Gleichung #ffff
+Eisen rostet.
+4 Fe + 3 O2 -> 2 Fe2O3`
 
 const set: StudySet = { ...readSet(TEXT).set, id: 'l1', subject: 'f1', createdAt: 1, updatedAt: 1 }
 const turn = (task: string, form: 'plain' | 'flip' = 'plain') => turnOf(set, { set: 'l1', task, seed: 1, form, again: false })!
@@ -44,7 +52,7 @@ describe('asking for more about a question', () => {
   it('shows question, solution and own answer in the chat and tells Claude the rest', () => {
     const { text, how } = explainRequest(asked('aaaa', { type: 'calc', text: '2' }), 'de')
     expect(text).toBe('Erklär mir bitte genauer diese Frage aus „Säuren“:\n\nWie viel Mol sind in 20 mL mit 0,1 mol/L?\n\nRichtig ist: 0,002 mol\nMeine Antwort: 2 mol')
-    expect(how).toContain('Im Lernset steht dazu: Liter ausrechnen; Mal Konzentration')
+    expect(how).toContain('Im Lernset steht dazu:\n- Liter ausrechnen\n- Mal Konzentration')
     expect(how).toContain('höchstens 120 Wörter')
   })
 
@@ -56,6 +64,14 @@ describe('asking for more about a question', () => {
     expect(text('bbbb', { type: 'pick', picks: [] })).not.toContain('Meine Antwort')
     expect(text('dddd', { type: 'flip', rate: 1 }, 'flip')).not.toContain('Meine Antwort')
     expect(text('bbbb', { type: 'pick', picks: [1 - pick] })).toContain('Meine Antwort: Seife')
+  })
+
+  it('shows gaps as gaps and leaves out signs for bold text', () => {
+    const { text, how } = explainRequest(asked('eeee', { type: 'gaps', texts: ['Elektron'] }), 'de')
+    expect(text).toContain('\n\nEine Säure gibt ein ___ ab.\n\nRichtig ist: Eine Säure gibt ein Proton ab.\nMeine Antwort: Eine Säure gibt ein Elektron ab.')
+    expect(how).toContain('Im Lernset steht dazu: Merke: **H+**')
+    expect(followRequest(turn('eeee'), 'Warum **das**?', 'de').text).toBe('Zur Frage „Eine Säure gibt ein ___ ab.“: Warum **das**?')
+    expect(explainRequest(asked('ffff', { type: 'balance', texts: ['', '', ''] }), 'de').text).not.toContain('Meine Antwort')
   })
 
   it('asks in English too', () => {

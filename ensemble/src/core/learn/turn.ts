@@ -198,9 +198,13 @@ export function judge({ set, ex, play }: Turn, given: Given): Verdict | null {
 
 const bullets = (list: string[]) => list.map((x) => `- ${x}`).join('\n')
 
+const EMPTY = '___'
+
+export const openAsk = (ask: string) => ask.replace(GAP, EMPTY)
+
 function filled(ask: string, texts: string[]): string {
   let at = 0
-  return ask.replace(GAP, () => `**${texts[at++]?.trim() || '…'}**`)
+  return ask.replace(GAP, () => `**${texts[at++]?.trim() || EMPTY}**`)
 }
 
 function equation({ parts, left, arrow }: Extract<Play, { type: 'balance' }>, numbers: string[]): string {
@@ -235,7 +239,14 @@ export function solutionOf({ ask, play }: Turn, point = ','): string {
   }
 }
 
+function touched(given: Given): boolean {
+  if ('texts' in given) return given.texts.some((t) => t.trim())
+  if ('to' in given) return given.to.some((to) => to !== null)
+  return true
+}
+
 export function givenText({ ask, play }: Turn, given: Given): string {
+  if (!touched(given)) return ''
   switch (given.type) {
     case 'flip':
       return ''
