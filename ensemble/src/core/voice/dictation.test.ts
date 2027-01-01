@@ -35,6 +35,38 @@ describe('the text field while dictating', () => {
     expect(field.next('Ich habe Zahnarzt', 'Ich habe Zahn Arzt um drei')).toBe('Ich habe Zahnarzt um drei')
   })
 
+  it('keeps a correction in the middle while the words behind it still get better', () => {
+    const field = new Field('')
+    field.next('', 'Kann ich mit dem Bankberater sprechen, meine Karte wird abgelenkt')
+    const now = field.next('Kann ich mit dem Berater sprechen, meine Karte wird abgelenkt', 'Kann ich mit dem Bank berater sprechen? Meine Karte wird abgelehnt.')
+    expect(now).toBe('Kann ich mit dem Berater sprechen? Meine Karte wird abgelehnt.')
+    expect(field.next(now, 'Kann ich mit dem Bankberater sprechen? Meine Karte wird abgelehnt. Hallo')).toBe('Kann ich mit dem Berater sprechen? Meine Karte wird abgelehnt. Hallo')
+  })
+
+  it('neither repeats nor loses a word when the corrected one is split or joined later', () => {
+    const split = new Field('')
+    split.next('', 'Termin mit der Bankberaterin')
+    expect(split.next('Termin mit der Beraterin', 'Termin mit der Bank Beraterin am Montag')).toBe('Termin mit der Beraterin am Montag')
+    const join = new Field('')
+    join.next('', 'Ich gehe ins Güm')
+    expect(join.next('Ich gehe ins Gym', 'Ich gehe ins Günt und lerne')).toBe('Ich gehe ins Gym und lerne')
+  })
+
+  it('goes on behind words that were typed at the end', () => {
+    const field = new Field('')
+    field.next('', 'Zahnarzt')
+    expect(field.next('Zahnarzt um 5.', 'Zahnarzt. Danach Gym')).toBe('Zahnarzt um 5. Danach Gym')
+  })
+
+  it('keeps listening as before when only the text in front was changed', () => {
+    const field = new Field('Morgen:')
+    field.next('Morgen:', 'zahn')
+    expect(field.next('Übermorgen: zahn', 'Zahnarzt')).toBe('Übermorgen: Zahnarzt')
+    const word = new Field('')
+    word.next('', 'Arzt am')
+    expect(word.next('ZahnArzt am', 'Arzt am Montag')).toBe('ZahnArzt am Montag')
+  })
+
   it('can start a new line for everything that is said', () => {
     const field = new Field('Gym', '\n')
     const now = field.next('Gym', 'Zahnarzt am Donnerstag')
@@ -47,7 +79,10 @@ describe('the text field while dictating', () => {
   it('starts over when the field was emptied', () => {
     const field = new Field('')
     field.next('', 'Erster Satz.')
-    expect(field.next('', 'Erster Satz. Zweiter Satz.')).toBe('Zweiter Satz.')
+    expect(field.next('', 'Erster Satz! Zweiter Satz.')).toBe('Zweiter Satz.')
+    const half = new Field('')
+    half.next('', 'Ich habe mor')
+    expect(half.next('', 'Ich habe morgen Zeit')).toBe('Zeit')
   })
 })
 

@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { store } from '../../core/store'
 import { Field, linePerSentence } from '../../core/voice/dictation'
 import { problemOf, type VoiceProblem } from '../../core/voice/reducer'
@@ -19,6 +20,17 @@ function stop(voice: VoiceBridge, run: Run): void {
   voice.stopListening()
 }
 
+// Setzt React den Text neu, springt der Cursor ans Ende. Wer gerade mittendrin ausbessert, soll dort bleiben.
+function put(key: string, text: string): void {
+  const before = ui.draft(key).text
+  if (text === before) return
+  const field = globalThis.document?.activeElement as HTMLTextAreaElement | null
+  if (!before || field?.value !== before || field.selectionEnd === before.length) return ui.edit(key, { text })
+  const { selectionStart, selectionEnd } = field
+  flushSync(() => ui.edit(key, { text }))
+  field.setSelectionRange(selectionStart, selectionEnd)
+}
+
 async function listen(voice: VoiceBridge, run: Run): Promise<VoiceProblem | 'nothing' | null> {
   const { language, voiceName } = store.get().settings
   const { key } = run
@@ -31,7 +43,7 @@ async function listen(voice: VoiceBridge, run: Run): Promise<VoiceProblem | 'not
   }
   const list = key === PLAN
   const field = new Field(ui.draft(key).text, list ? '\n' : ' ')
-  const write = (heard: string) => ui.edit(key, { text: field.next(ui.draft(key).text, list ? linePerSentence(heard) : heard.replace(/\n/g, ' ')) })
+  const write = (heard: string) => put(key, field.next(ui.draft(key).text, list ? linePerSentence(heard) : heard.replace(/\n/g, ' ')))
   const onPhase = (mic: boolean, writing: boolean) => void (running === run && ui.set({ dictation: { key, mic, writing } }))
   const heard = await voice.listen({ language, continuous: true, onPartial: write, onPhase })
   write(heard)
