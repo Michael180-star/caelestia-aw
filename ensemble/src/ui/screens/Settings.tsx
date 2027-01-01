@@ -282,16 +282,11 @@ function VoiceSection() {
         <Slider value={s.voiceRate} min={0.6} max={1.6} step={0.1} onChange={(voiceRate) => set({ voiceRate })} format={(v) => `${v.toFixed(1)}×`} />
       </Row>
       {pack && (
-        <>
-          <Row label={t('settings.voiceRecognition')}>
-            <Segmented value={s.voiceFast ? 'fast' : 'accurate'} onChange={(v) => set({ voiceFast: v === 'fast' })} options={[{ value: 'fast', label: t('settings.voiceFast') }, { value: 'accurate', label: t('settings.voiceAccurate') }]} />
-          </Row>
-          <Row
-            label={t('settings.voicePack')}
-            hint={pack.state === 'ready' ? t('settings.voicePackReady') : pack.state === 'downloading' ? t('voice.downloading', { percent }) : pack.state === 'error' ? t('voice.downloadFailed', { error: plainError(t, pack.error ?? '') }) : t('settings.voicePackMissing', { size: megabytes(pack.size) })}
-            onClick={pack.state === 'missing' || pack.state === 'error' ? prepare : undefined}
-          />
-        </>
+        <Row
+          label={t('settings.voicePack')}
+          hint={pack.state === 'ready' ? t('settings.voicePackReady') : pack.state === 'downloading' ? t('voice.downloading', { percent }) : pack.state === 'error' ? t('voice.downloadFailed', { error: plainError(t, pack.error ?? '') }) : t('settings.voicePackMissing', { size: megabytes(pack.size) })}
+          onClick={pack.state === 'missing' || pack.state === 'error' ? prepare : undefined}
+        />
       )}
       {status.speak && <Row label={t('settings.voiceTest')} onClick={() => void voice.speak(t('settings.voiceSample'), { language: s.language, rate: s.voiceRate, voice: s.voiceName }).catch(() => undefined)} />}
     </Section>

@@ -62,7 +62,6 @@ export function defaultSettings(language: Settings['language']): Settings {
     voiceReadReplies: false,
     voiceRate: 1,
     voiceName: '',
-    voiceFast: false,
     taskBudgetUsd: 5,
     routineBudgetUsd: 2,
     notify: { ...NOTIFY },

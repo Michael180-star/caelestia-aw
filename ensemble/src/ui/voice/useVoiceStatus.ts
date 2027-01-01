@@ -7,8 +7,7 @@ const NONE: VoiceStatus = { listen: false, speak: false, voices: [] }
 export function useVoiceStatus(voice: VoiceBridge | undefined) {
   const language = useEnsemble((s) => s.settings.language)
   const name = useEnsemble((s) => s.settings.voiceName)
-  const fast = useEnsemble((s) => s.settings.voiceFast)
-  const want = useMemo(() => ({ language, voice: name, fast }), [language, name, fast])
+  const want = useMemo(() => ({ language, voice: name }), [language, name])
   const [status, setStatus] = useState<VoiceStatus | null>(null)
   useEffect(() => {
     if (!voice) return

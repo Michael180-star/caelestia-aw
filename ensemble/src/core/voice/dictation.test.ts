@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Field, linePerSentence, sentences, Transcript } from './dictation'
+import { Field, linePerSentence, sentences } from './dictation'
 
 describe('the text field while dictating', () => {
   it('puts what was heard behind the text that is there', () => {
@@ -90,49 +90,5 @@ describe('a line for every sentence', () => {
     ['Um 7.30 laufen', 'Um 7.30 laufen'],
   ])('%s', (text, lines) => {
     expect(linePerSentence(text)).toBe(lines)
-  })
-})
-
-describe('writing down on the PC', () => {
-  const audio = (n: number) => new Float32Array(n)
-  const setup = (write: (n: number) => Promise<string>) => {
-    const seen: [string, boolean][] = []
-    return { seen, transcript: new Transcript((a) => write(a.length), (text, busy) => seen.push([text, busy])) }
-  }
-
-  it('writes one sentence after the other, in order, and tells when it is busy', async () => {
-    const running: number[] = []
-    let most = 0
-    const { seen, transcript } = setup(async (n) => {
-      running.push(n)
-      most = Math.max(most, running.length)
-      await new Promise((r) => setTimeout(r, n === 1 ? 20 : 1))
-      running.pop()
-      return `Satz ${n}.`
-    })
-    transcript.add(audio(1))
-    transcript.add(audio(2))
-    transcript.add(audio(0))
-    expect(await transcript.finish()).toBe('Satz 1.\nSatz 2.')
-    expect(most).toBe(1)
-    expect(seen).toEqual([['', true], ['', true], ['Satz 1.', true], ['Satz 1.\nSatz 2.', false]])
-  })
-
-  it('starts a sentence with a capital letter after a full stop', async () => {
-    const said = ['Zahnarzt um 15 Uhr.', 'und dann ins Gym', 'oder lernen?', 'übermorgen Test.']
-    const { transcript } = setup(async (n) => said[n - 1])
-    said.forEach((_, i) => transcript.add(audio(i + 1)))
-    expect(await transcript.finish()).toBe('Zahnarzt um 15 Uhr.\nUnd dann ins Gym\noder lernen?\nÜbermorgen Test.')
-  })
-
-  it('loses no sentence because another one failed', async () => {
-    const some = setup(async (n) => (n === 1 ? Promise.reject(new Error('kaputt')) : 'Gym'))
-    some.transcript.add(audio(1))
-    some.transcript.add(audio(2))
-    expect(await some.transcript.finish()).toBe('Gym')
-    const none = setup(async () => Promise.reject(new Error('kaputt')))
-    none.transcript.add(audio(1))
-    await expect(none.transcript.finish()).rejects.toThrow('kaputt')
-    expect(await setup(async () => '').transcript.finish()).toBe('')
   })
 })

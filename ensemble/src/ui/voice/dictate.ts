@@ -20,10 +20,10 @@ function stop(voice: VoiceBridge, run: Run): void {
 }
 
 async function listen(voice: VoiceBridge, run: Run): Promise<VoiceProblem | 'nothing' | null> {
-  const { language, voiceFast: fast, voiceName } = store.get().settings
+  const { language, voiceName } = store.get().settings
   const { key } = run
   voice.stopSpeaking()
-  const status = await voice.status({ language, fast, voice: voiceName })
+  const status = await voice.status({ language, voice: voiceName })
   if (run.stopped) return null
   if (!status.listen) {
     if (status.download) ui.set({ dictateSetup: key })
@@ -33,7 +33,7 @@ async function listen(voice: VoiceBridge, run: Run): Promise<VoiceProblem | 'not
   const field = new Field(ui.draft(key).text, list ? '\n' : ' ')
   const write = (heard: string) => ui.edit(key, { text: field.next(ui.draft(key).text, list ? linePerSentence(heard) : heard.replace(/\n/g, ' ')) })
   const onPhase = (mic: boolean, writing: boolean) => void (running === run && ui.set({ dictation: { key, mic, writing } }))
-  const heard = await voice.listen({ language, fast, continuous: true, onPartial: write, onPhase })
+  const heard = await voice.listen({ language, continuous: true, onPartial: write, onPhase })
   write(heard)
   return heard || run.quiet ? null : 'nothing'
 }

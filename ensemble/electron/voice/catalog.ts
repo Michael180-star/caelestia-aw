@@ -25,40 +25,35 @@ type Row = [file: string, size: number, sha256: string]
 
 const hf = (repo: string, rev: string, path: string, [file, size, sha256]: Row): VoiceFile => ({ url: `https://huggingface.co/${repo}/resolve/${rev}/${file}`, path, size, sha256 })
 
-const WHISPER = {
-  accurate: {
-    repo: 'onnx-community/whisper-small',
-    rev: '36050c46d777d46dc4b5f43f6d90574fc38f8732',
-    files: [
-      ['config.json', 2227, '457854d452f17661e197d74aee12b8e74fb75ba30ebfaa7426d0d61ea1e08a18'],
-      ['generation_config.json', 3893, 'f538b28220c6a6d6f1af1458d4141cacb4ef4963df3de98a19490440c412ddf0'],
-      ['preprocessor_config.json', 339, 'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d'],
-      ['tokenizer.json', 2480466, '27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566'],
-      ['tokenizer_config.json', 282683, '2a4c4281cf9f51ac6ccc406fdc711a087afe6530f671fa7b80953edc498275ce'],
-      ['onnx/encoder_model.onnx', 352825870, 'b37cd6625dc36f9178ec7539a1876b9680ea26a910097e092be39dc766320c7b'],
-      ['onnx/decoder_model_merged_quantized.onnx', 156750845, 'ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9'],
-    ] as Row[],
+const EAR = {
+  de: {
+    rev: '9d8149b20626fcaad3590166a11b46079c709bb1',
+    files: {
+      encoder: ['encoder.int8.onnx', 63834398, '94158da36ca18f9c8fb0c36094a52c01d1fa5f0ca1f97f20539ff66ea96b7bf5'],
+      decoder: ['decoder.onnx', 13733600, '0658e7637e2ff649219771ba575fc07f389506fb8d793ce40f145aae1a1a67e9'],
+      joiner: ['joiner.int8.onnx', 1628001, '485f603ce6abd47c24d8d1460cd321df940f8cd19cc9e6fef7e3143970ff5e47'],
+      tokens: ['tokens.txt', 21572, 'f9cf66a227bd4a2a6fe9bc6618de28fc90da1af2513994dcc9a563db2ff62c2e'],
+    },
   },
-  fast: {
-    repo: 'onnx-community/whisper-base',
-    rev: '27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c',
-    files: [
-      ['config.json', 2243, 'f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b'],
-      ['generation_config.json', 3832, '61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0'],
-      ['preprocessor_config.json', 339, 'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d'],
-      ['tokenizer.json', 2480466, '27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566'],
-      ['tokenizer_config.json', 282682, '2e036e4dbacfdeb7242c7d4ec4149f4a16e86026048f94d1637e3a8ee9c6a573'],
-      ['onnx/encoder_model.onnx', 82468078, 'a9f3b752833b49e880dec91ee5b6d936112be7c3ea07c221024ba493439f46fe'],
-      ['onnx/decoder_model_merged_quantized.onnx', 53693315, 'fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b'],
-    ] as Row[],
+  en: {
+    rev: '8f42fbdd60a15d4ed36df49b37322de204d4058f',
+    files: {
+      encoder: ['encoder.int8.onnx', 63834398, '9c82d8d9d8cf6fc7377df6254888208f66ffef330815109b9692cfe762f6be99'],
+      decoder: ['decoder.int8.onnx', 2132870, '38e6f0c5732a846c1063dd127b2357603693d92200f2fc1bc5a94097ae793ef4'],
+      joiner: ['joiner.int8.onnx', 2693519, 'a06e5673e0348647afc8b6fdd3e892bdfa5522f6fc9e36f22dbb7c3b4ee56ce9'],
+      tokens: ['tokens.txt', 43879, 'b3dccad9f3e6f492c76e189dd3d01086126e47ad5d41537ba2c12e6c73243630'],
+    },
   },
-}
+} satisfies Record<string, { rev: string; files: Record<string, Row> }>
 
-export const whisperModel = (fast: boolean) => WHISPER[fast ? 'fast' : 'accurate'].repo
+export const EAR_PARTS = ['encoder', 'decoder', 'joiner', 'tokens'] as const
 
-export function whisperFiles(fast: boolean): VoiceFile[] {
-  const { repo, rev, files } = WHISPER[fast ? 'fast' : 'accurate']
-  return files.map((row) => hf(repo, rev, `whisper/${repo}/${row[0]}`, row))
+const tongue = (language: string) => (language === 'en' ? 'en' : 'de')
+
+export function earFiles(language: string): VoiceFile[] {
+  const lang = tongue(language)
+  const { rev, files } = EAR[lang]
+  return EAR_PARTS.map((part) => hf(`csukuangfj/sherpa-onnx-tiny-asr-zipformer-${lang}-int8`, rev, `ear/${lang}/${part}.${part === 'tokens' ? 'txt' : 'onnx'}`, files[part] as Row))
 }
 
 const VOICES_REV = '375a0fe641dea077c2a47b4e9a056d6da521eed3'
@@ -85,7 +80,7 @@ const DEFAULT_VOICE = { de: 'de_DE-thorsten-medium', en: 'en_US-lessac-medium' }
 export const voiceList = (): VoiceInfo[] => VOICES.map(({ id, name, lang }) => ({ id, name, lang }))
 
 export function voiceFor({ language, voice }: Pick<VoiceWant, 'language' | 'voice'>): PiperVoice {
-  const lang = language === 'en' ? 'en' : 'de'
+  const lang = tongue(language)
   return VOICES.find((v) => v.id === voice && v.lang.startsWith(lang)) ?? VOICES.find((v) => v.id === DEFAULT_VOICE[lang])!
 }
 
@@ -103,7 +98,7 @@ export function piperArchive(platform: string, arch: string): PiperArchive | nul
 }
 
 export function plan(want: VoiceWant, archive: PiperArchive | null, has: (f: VoiceFile) => boolean, piperReady: boolean): Plan {
-  const files = [...whisperFiles(want.fast), ...(archive ? voiceFor(want).files : [])].filter((f) => !has(f))
+  const files = [...earFiles(want.language), ...(archive ? voiceFor(want).files : [])].filter((f) => !has(f))
   const missing = archive && !piperReady ? archive : null
   return { files, archive: missing, size: files.reduce((n, f) => n + f.size, missing?.size ?? 0) }
 }

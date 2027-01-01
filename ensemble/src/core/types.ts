@@ -419,7 +419,6 @@ export interface Settings {
   voiceReadReplies: boolean
   voiceRate: number
   voiceName: string
-  voiceFast: boolean
   taskBudgetUsd: number
   routineBudgetUsd: number
   notify: Record<NotifyKind, boolean>

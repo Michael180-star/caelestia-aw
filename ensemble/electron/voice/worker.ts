@@ -1,27 +1,53 @@
-import { Whisper } from './whisper'
+import { readFile } from 'node:fs/promises'
+import { InferenceSession } from 'onnxruntime-node'
+import type { Piece } from '../../src/core/voice/words'
+import { readEntry } from './archive'
+import { Asr, readTokens, type Net } from './asr'
 
-export interface TranscribeJob {
+export type EarPart = 'encoder' | 'decoder' | 'joiner' | 'tokens'
+export type EarModel = Record<EarPart, { path: string; inside?: string }>
+
+export interface HearJob {
   id: number
-  dir: string
   audio: Float32Array
-  model: string
-  language: string
+  model: EarModel
 }
 
-export interface TranscribeResult {
+export interface HearResult {
   id: number
-  text?: string
+  pieces?: Piece[]
   error?: string
 }
 
-const whisper = new Whisper()
+const OPTIONS: InferenceSession.SessionOptions = { intraOpNumThreads: 2, interOpNumThreads: 1, enableCpuMemArena: false }
+
 const port = process.parentPort
+let now: { key: string; asr: Promise<Asr> } | null = null
+let queue: Promise<unknown> = Promise.resolve()
+
+async function load(model: EarModel): Promise<Asr> {
+  const [encoder, decoder, joiner, tokens] = await Promise.all([model.encoder, model.decoder, model.joiner, model.tokens].map(({ path, inside }) => (inside ? readEntry(path, inside) : readFile(path))))
+  const nets = await Promise.all([encoder, decoder, joiner].map((net) => InferenceSession.create(net, OPTIONS)))
+  const [e, d, j] = nets as unknown as Net[]
+  return new Asr({ encoder: e, decoder: d, joiner: j }, readTokens(tokens.toString('utf8')))
+}
+
+function ear(model: EarModel): Promise<Asr> {
+  const key = JSON.stringify(model)
+  if (now?.key !== key) {
+    const mine = (now = { key, asr: load(model) })
+    mine.asr.catch(() => now === mine && (now = null))
+  }
+  return now!.asr
+}
 
 port.on('message', ({ data }) => {
-  const { id, dir, audio, model, language } = data as TranscribeJob
-  const reply = (r: TranscribeResult) => port.postMessage(r)
-  whisper.transcribe(dir, audio, model, language).then(
-    (text) => reply({ id, text }),
-    (e: unknown) => reply({ id, error: e instanceof Error ? e.message : String(e) }),
-  )
+  const { id, audio, model } = data as HearJob
+  const reply = (r: HearResult) => port.postMessage(r)
+  queue = queue
+    .then(async () => (await ear(model)).hear(audio))
+    .then(
+      (pieces) => reply({ id, pieces }),
+      (e: unknown) => reply({ id, error: e instanceof Error ? e.message : String(e) }),
+    )
 })

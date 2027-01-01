@@ -52,7 +52,7 @@ export const INVOKE = [
   'local:tool-result',
   'voice:status',
   'voice:prepare',
-  'voice:transcribe',
+  'voice:hear',
   'voice:speak',
   'codex:status',
   'codex:install',

@@ -51,38 +51,3 @@ export async function sentences(listen: (onPartial: (text: string) => void) => P
   }
   return all()
 }
-
-export class Transcript {
-  private said: string[] = []
-  private queue: Promise<void> = Promise.resolve()
-  private open = 0
-  private failure: unknown = null
-
-  constructor(
-    private write: (audio: Float32Array) => Promise<string>,
-    private changed: (text: string, busy: boolean) => void,
-  ) {}
-
-  add(audio: Float32Array): void {
-    if (!audio.length) return
-    this.open++
-    this.changed(this.text, true)
-    this.queue = this.queue
-      .then(() => this.write(audio))
-      .then(
-        (text) => void (text && this.said.push(text)),
-        (e: unknown) => void (this.failure ??= e),
-      )
-      .then(() => this.changed(this.text, --this.open > 0))
-  }
-
-  async finish(): Promise<string> {
-    await this.queue
-    if (this.failure && !this.said.length) throw this.failure
-    return this.text
-  }
-
-  private get text(): string {
-    return this.said.reduce((all, next) => `${all}\n${/[.!?]$/.test(all) ? next[0].toUpperCase() : next[0]}${next.slice(1)}`.trim(), '')
-  }
-}

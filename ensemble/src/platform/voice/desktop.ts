@@ -1,8 +1,9 @@
 import type { DesktopApi } from '../../../electron/channels'
-import { Transcript } from '../../core/voice/dictation'
+import { follow } from '../../core/voice/follow'
+import type { Piece } from '../../core/voice/words'
 import type { VoiceBridge, VoiceStatus } from '../types'
 import { browserVoice } from './browser'
-import { record, type Recording } from './record'
+import { microphone } from './microphone'
 
 interface Speech {
   sampleRate: number
@@ -11,7 +12,7 @@ interface Speech {
 
 export function desktopVoice(api: DesktopApi): VoiceBridge {
   const system = browserVoice(false)
-  let recording: Recording | null = null
+  let finish: (() => void) | null = null
   let ctx: AudioContext | null = null
   let playing: AudioBufferSourceNode | null = null
   let turn = 0
@@ -38,28 +39,19 @@ export function desktopVoice(api: DesktopApi): VoiceBridge {
     status: (want) => api.invoke('voice:status', want) as Promise<VoiceStatus>,
     prepare: (want) => api.invoke('voice:prepare', want) as Promise<VoiceStatus>,
     onStatus: (cb) => api.on('voice:status', (s: VoiceStatus) => cb(s)),
-    async listen({ language, fast, continuous, onPartial, onPhase }) {
-      recording?.stop()
-      const write = (audio: Float32Array) => api.invoke('voice:transcribe', audio, { language, fast }) as Promise<string>
-      let mic = true
-      const transcript = new Transcript(write, (text, busy) => {
-        onPhase?.(mic, busy)
-        if (text) onPartial(text)
-      })
-      const rec = (recording = record(() => onPhase?.(true, false), continuous ? (audio) => transcript.add(audio) : undefined))
-      // Ohne Ton lädt nur das Modell, dann steht der erste Satz schneller da.
-      void write(new Float32Array(0)).catch(() => undefined)
-      try {
-        const rest = await rec.done
-        mic = false
+    async listen({ language, continuous, onPartial, onPhase }) {
+      finish?.()
+      const hear = (audio: Float32Array) => api.invoke('voice:hear', audio, language) as Promise<Piece[]>
+      const ear = follow(microphone(hear, () => onPhase?.(true, false)), { continuous, onText: onPartial })
+      const stop = (finish = () => {
         onPhase?.(false, true)
-        transcript.add(rest)
-        return await transcript.finish()
-      } finally {
-        if (recording === rec) recording = null
-      }
+        ear.stop()
+      })
+      return ear.said.finally(() => {
+        if (finish === stop) finish = null
+      })
     },
-    stopListening: () => recording?.stop(),
+    stopListening: () => finish?.(),
     async speak(text, { language, rate, voice }) {
       const at = turn
       const speech = (await api.invoke('voice:speak', text, { language, voice, rate }).catch(() => null)) as Speech | null

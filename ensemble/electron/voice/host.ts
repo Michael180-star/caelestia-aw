@@ -1,17 +1,19 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, rm, stat } from 'node:fs/promises'
+import type { Piece } from '../../src/core/voice/words'
 import type { VoiceStatus, VoiceWant } from '../../src/platform/types'
-import { piperArchive, plan, voiceFor, voiceList, whisperFiles, whisperModel, type PiperArchive, type Plan, type VoiceFile } from './catalog'
+import { listEntries } from './archive'
+import { EAR_PARTS, earFiles, piperArchive, plan, voiceFor, voiceList, type PiperArchive, type Plan, type VoiceFile } from './catalog'
 import { fetchFile, local, unpack, type Fetcher } from './download'
 import { Piper } from './piper'
 import type { Speech } from './wav'
-import type { TranscribeJob, TranscribeResult } from './worker'
+import type { EarModel, EarPart, HearJob, HearResult } from './worker'
 
 const IDLE = 10 * 60_000
 const TICK = 250
 
 export interface VoiceWorker {
-  postMessage(job: TranscribeJob): void
-  on(event: 'message', cb: (r: TranscribeResult) => void): unknown
+  postMessage(job: HearJob): void
+  on(event: 'message', cb: (r: HearResult) => void): unknown
   on(event: 'exit', cb: () => void): unknown
   kill(): unknown
 }
@@ -21,6 +23,7 @@ export interface HostDeps {
   tmp: string
   platform: string
   arch: string
+  phoneApp: string
   fetch: Fetcher
   fork(): VoiceWorker
   emit(s: VoiceStatus): void
@@ -33,7 +36,7 @@ export interface SpeakRequest {
 }
 
 interface Pending {
-  resolve(text: string): void
+  resolve(pieces: Piece[]): void
   reject(e: Error): void
 }
 
@@ -48,6 +51,8 @@ export class VoiceHost {
   private n = 0
   private idle: ReturnType<typeof setTimeout> | undefined
   private piper: Piper | null = null
+  private packed: Promise<Set<string>> | null = null
+  private tidied = false
 
   constructor(private d: HostDeps) {
     this.archive = piperArchive(d.platform, d.arch)
@@ -58,7 +63,7 @@ export class VoiceHost {
     const state = this.job ? 'downloading' : !p.size ? 'ready' : this.error ? 'error' : 'missing'
     const progress = this.job ? (this.total ? this.loaded / this.total : 0) : state === 'ready' ? 1 : 0
     return {
-      listen: !p.files.some((f) => f.path.startsWith('whisper/')),
+      listen: !p.files.some((f) => f.path.startsWith('ear/')),
       speak: true,
       voices: this.archive ? voiceList() : [],
       download: { state, progress, error: state === 'error' ? this.error : null, size: this.job ? this.total : p.size },
@@ -73,16 +78,19 @@ export class VoiceHost {
     return s
   }
 
-  async transcribe(audio: Float32Array, want: Pick<VoiceWant, 'language' | 'fast'>): Promise<string> {
-    if (!(await this.present(whisperFiles(want.fast)))) throw new Error('unavailable')
+  async hear(audio: Float32Array, language: string): Promise<Piece[]> {
+    const model = await this.model(language)
+    if (!model) throw new Error('unavailable')
     const worker = this.spawn()
     clearTimeout(this.idle)
     const id = ++this.n
     try {
-      return await new Promise<string>((resolve, reject) => {
+      const pieces = await new Promise<Piece[]>((resolve, reject) => {
         this.pending.set(id, { resolve, reject })
-        worker.postMessage({ id, dir: local(this.d.dir, 'whisper'), audio, model: whisperModel(want.fast), language: want.language })
+        worker.postMessage({ id, audio, model })
       })
+      this.tidy()
+      return pieces
     } finally {
       this.pending.delete(id)
       if (!this.pending.size) this.idle = setTimeout(() => this.stopWorker(), IDLE)
@@ -124,9 +132,28 @@ export class VoiceHost {
   }
 
   private async plan(want: VoiceWant): Promise<Plan> {
-    const files = [...whisperFiles(want.fast), ...voiceFor(want).files]
-    const there = await this.there(files)
-    return plan(want, this.archive, (f) => there.has(f.path), await this.piperReady())
+    const files = [...earFiles(want.language), ...voiceFor(want).files]
+    const [there, packed] = await Promise.all([this.there(files), this.inside()])
+    return plan(want, this.archive, (f) => there.has(f.path) || packed.has(`assets/${f.path}`), await this.piperReady())
+  }
+
+  private async model(language: string): Promise<EarModel | null> {
+    const files = earFiles(language)
+    const packed = await this.inside()
+    const ours = files.every((f) => packed.has(`assets/${f.path}`))
+    if (!ours && !(await this.present(files))) return null
+    return Object.fromEntries(EAR_PARTS.map((part, i) => [part, ours ? { path: this.d.phoneApp, inside: `assets/${files[i].path}` } : { path: local(this.d.dir, files[i].path) }])) as Record<EarPart, EarModel[EarPart]>
+  }
+
+  private inside(): Promise<Set<string>> {
+    return (this.packed ??= listEntries(this.d.phoneApp))
+  }
+
+  // Bis 0.8 lagen hier bis zu 700 MB Whisper, die niemand mehr braucht.
+  private tidy(): void {
+    if (this.tidied) return
+    this.tidied = true
+    void rm(local(this.d.dir, 'whisper'), { recursive: true, force: true }).catch(() => undefined)
   }
 
   private async there(files: VoiceFile[]): Promise<Set<string>> {
@@ -146,10 +173,10 @@ export class VoiceHost {
   private spawn(): VoiceWorker {
     if (this.worker) return this.worker
     const worker = this.d.fork()
-    worker.on('message', ({ id, text, error }) => {
+    worker.on('message', ({ id, pieces, error }) => {
       const job = this.pending.get(id)
       if (error !== undefined) job?.reject(new Error(error))
-      else job?.resolve(text ?? '')
+      else job?.resolve(pieces ?? [])
     })
     worker.on('exit', () => {
       if (this.worker === worker) this.worker = null

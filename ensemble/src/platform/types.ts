@@ -228,12 +228,10 @@ export interface VoiceStatus {
 export interface VoiceWant {
   language: string
   voice: string
-  fast: boolean
 }
 
 export interface ListenOptions {
   language: string
-  fast: boolean
   continuous?: boolean
   onPartial(text: string): void
   onPhase?(mic: boolean, writing: boolean): void

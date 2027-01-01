@@ -191,11 +191,14 @@ const files = diskFiles(join(app.getPath('userData'), 'files'))
 
 const runs = new LocalRuns((runId: string, e: RunEvent) => send('local:event', runId, e), callTool, outputDir, files.folder, logins, codex)
 
+const phoneApp = () => (app.isPackaged ? join(process.resourcesPath, 'phone', 'Ensemble.apk') : join(app.getAppPath(), 'android/app/build/outputs/apk/release/app-release.apk'))
+
 const voice = new VoiceHost({
   dir: join(app.getPath('userData'), 'voice'),
   tmp: app.getPath('temp'),
   platform: process.platform,
   arch: process.arch,
+  phoneApp: phoneApp(),
   fetch: (url) => net.fetch(url),
   fork: () => utilityProcess.fork(join(import.meta.dirname, 'voice-worker.mjs'), [], { serviceName: 'Ensemble Sprache' }),
   emit: (s) => send('voice:status', s),
@@ -205,7 +208,6 @@ function handle(channel: InvokeChannel, fn: (...args: never[]) => unknown) {
   ipcMain.handle(channel, (_e, ...args) => (fn as (...a: unknown[]) => unknown)(...args))
 }
 
-const phoneApp = () => (app.isPackaged ? join(process.resourcesPath, 'phone', 'Ensemble.apk') : join(app.getAppPath(), 'android/app/build/outputs/apk/release/app-release.apk'))
 const phoneFile = `Ensemble-${app.getVersion()}.apk`
 const phone = new PhoneShare(phoneFile, () => readFile(phoneApp()).catch(() => null), { send: request, upload })
 
@@ -277,7 +279,7 @@ function registerIpc() {
   handle('local:tool-result', (id: string, text: string) => pendingTools.get(id)?.(text))
   handle('voice:status', (want: VoiceWant) => voice.status(want))
   handle('voice:prepare', (want: VoiceWant) => voice.prepare(want))
-  handle('voice:transcribe', (audio: Float32Array, want: VoiceWant) => voice.transcribe(audio, want))
+  handle('voice:hear', (audio: Float32Array, language: string) => voice.hear(audio, language))
   handle('voice:speak', (text: string, req: SpeakRequest) => voice.speak(text, req))
   handle('codex:status', () => codexPkg.status())
   handle('codex:install', () => codexPkg.install())
