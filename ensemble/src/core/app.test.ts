@@ -370,7 +370,19 @@ describe('app', () => {
     expect(routines.brief.runOn).toBe('auto')
     expect(routines.checkin.enabled).toBe(false)
     expect(routines.own.runOn).toBe('cloud')
-    expect(migrations).toEqual(['repo-routines'])
+    expect(migrations).toEqual(['repo-routines', 'task-effort'])
+  })
+
+  it.each([
+    ['max', 'max'],
+    ['low', 'low'],
+    ['high', 'medium'],
+    [undefined, 'medium'],
+  ])('a thinking level of %s chosen in an older version becomes %s', async (effort, taskEffort) => {
+    store.set((s) => ({ settings: { ...s.settings, ...(effort ? { effort } : {}), updatedAt: 5 } }))
+    app = new Ensemble(platform(), text)
+    await app.start()
+    expect(store.get().settings).toMatchObject({ taskEffort, updatedAt: 5 })
   })
 })
 
@@ -1147,10 +1159,10 @@ describe('background check on the phone', () => {
       device: store.get().deviceId,
       routines: { pro: 'sk-ant-oat01-routine' },
       prompts: { brief: builtinPrompt('brief', 'Alex'), checkin: builtinPrompt('checkin', 'Alex'), week: builtinPrompt('week', 'Alex') },
-      texts: { taskDone: 'Fertig: {title}', needsYou: 'needsYou', reply: 'reply', plan: { open: 'planOpen', start: 'planStart' } },
+      texts: { taskDone: 'Fertig: {title}', needsYou: 'needsYou', needs: 'cloudNeedsSoon', reply: 'reply', plan: { open: 'planOpen', start: 'planStart' } },
       seen: ['job-1'],
     })
-    expect(configs[0]!.system).toContain('Die aktuelle Zeit liefert dir `date`')
+    expect(configs[0]!.system).toContain('steht bei jeder Nachricht dabei')
     expect(configs[0]!.chatgpt).toContain('Du bist ChatGPT')
     expect(store.get().usage.gone).toBeUndefined()
   })

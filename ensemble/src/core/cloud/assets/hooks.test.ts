@@ -70,6 +70,27 @@ describe('the job comes with the first message', () => {
   })
 })
 
+describe('the plan', () => {
+  it('is looked up by the run when the device could not send it along', async () => {
+    const day = (ahead: number) => new Date(Date.now() + ahead * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' })
+    const item = (id: string, title: string, ahead: number) => ({ id, title, day: day(ahead), part: null, time: null, minutes: null, kind: 'todo', fixed: false, by: 'me', doneAt: null, createdAt: 1, updatedAt: 1 })
+    w.deviceWrite({
+      'state/plan/2027-01.json': JSON.stringify([item('p1', 'Zahnarzt', 0), item('p2', 'Ausflug', 20)]),
+      'state/tasks/t1.json': JSON.stringify({ id: 't1', title: 'Referat', status: 'needs-you', updatedAt: 1 }),
+      'state/routines.json': JSON.stringify([{ id: 'brief', title: 'Morgen-Brief', enabled: true, schedule: { type: 'daily', time: '07:00', days: [1] } }]),
+    })
+    const { s, parts } = await openRun(w, 'd1', { j1: job('j1', { look: true }), j2: job('j2', { look: true }), j3: job('j3') })
+    const text = parts.join('\n')
+    for (const part of ['(heute):\n- [p1] Zahnarzt', '[t1] Referat (braucht den Menschen)', '[brief] Morgen-Brief']) expect(text).toContain(part)
+    expect(text).not.toContain('Ausflug')
+    expect(text.match(/Jetzt ist/g)).toHaveLength(1)
+    const second = await s.stop('Ein ruhiger Tag.')
+    expect(second?.reason).toContain('Prompt j2')
+    expect(second?.reason).not.toContain('Zahnarzt')
+    expect((await s.stop('Immer noch.'))?.reason).not.toContain('Zahnarzt')
+  })
+})
+
 describe('what the session hears about itself', () => {
   it('is short for a mere test, and complete for the first real job after it', async () => {
     const { s, parts } = await openRun(w, 'g1', { j1: job('j1', { kind: 'probe' }), j2: job('j2') })

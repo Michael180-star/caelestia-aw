@@ -32,6 +32,8 @@ const TEXT = {
   checked: 'note.checked',
   cloudLost: 'note.cloudLost',
   cloudLostChat: 'note.cloudLostChat',
+  cloudNeeds: 'note.cloudNeeds',
+  cloudNeedsSoon: 'note.cloudNeedsSoon',
   gptWorking: 'note.gptWorking',
   gptSilent: 'note.gptSilent',
   gptHelper: 'note.gptHelper',

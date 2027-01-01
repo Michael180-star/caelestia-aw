@@ -42,6 +42,13 @@ export function git(cwd: string, ...args: string[]): string {
   return res.stdout.trim()
 }
 
+function put(root: string, files: Files): void {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
+}
+
 export function cloudWorld(files: Files) {
   const root = mkdtempSync(join(tmpdir(), 'ensemble-cloud-'))
   const [origin, device, session, state, bin] = ['origin.git', 'device', 'session', 'tmp', 'bin'].map((name) => join(root, name))
@@ -52,10 +59,7 @@ export function cloudWorld(files: Files) {
 
   const deviceWrite = (changes: Files) => {
     if (git(device, 'ls-remote', 'origin', 'main')) git(device, 'pull', '-q', 'origin', 'main')
-    for (const [path, text] of Object.entries(changes)) {
-      mkdirSync(dirname(join(device, path)), { recursive: true })
-      writeFileSync(join(device, path), text)
-    }
+    put(device, changes)
     git(device, 'add', '-A')
     git(device, 'commit', '-q', '-m', 'ensemble: cloud')
     git(device, 'push', '-q', 'origin', 'main')
@@ -98,6 +102,7 @@ export function cloudWorld(files: Files) {
     session,
     env,
     deviceWrite,
+    sessionWrite: (changes: Files) => put(session, changes),
     cloud,
     run,
     github,

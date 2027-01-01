@@ -3,11 +3,13 @@ import { initialState, store } from '../store'
 import { account, usage } from '../testkit'
 import { createGitHub } from '../github/api'
 import { FakeGitHub } from '../github/fake'
+import { cloudFiles } from '../github/setup'
 import { RepoSync } from '../github/sync'
 import { storeHost } from '../sync/host'
 import { CloudHub, ResumeGone, type CloudApply } from './hub'
 import { FireError } from './fire'
-import type { CloudJob, RunResult, RunStep, RunTool } from './protocol'
+import { SETTINGS_FILE, settingsFor } from './gear'
+import type { CloudJob, RunAlive, RunResult, RunStep, RunTool } from './protocol'
 
 const T0 = Date.parse('2026-12-19T10:00:00Z')
 const MIN = 60_000
@@ -15,7 +17,7 @@ const acc = account({ id: 'pro', cloud: { routineId: 'trig_pro', startsPerDay: 5
 const gpt = account({ id: 'gpt', kind: 'chatgpt', cloud: { testedAt: 1 } })
 
 function recorder() {
-  const log = { steps: [] as [string, RunStep, boolean][], tools: [] as [string, RunTool][], outputs: [] as string[][], results: [] as [string, RunResult][], accounts: [] as (string | undefined)[], started: [] as [string, number][], settled: [] as string[], late: [] as string[][], lost: [] as string[], takeOver: [] as string[], gone: [] as string[] }
+  const log = { steps: [] as [string, RunStep, boolean][], tools: [] as [string, RunTool][], outputs: [] as string[][], results: [] as [string, RunResult][], accounts: [] as (string | undefined)[], started: [] as [string, number][], settled: [] as string[], late: [] as string[][], lost: [] as string[], why: [] as (string | undefined)[], takeOver: [] as string[], gone: [] as string[] }
   const apply: CloudApply = {
     started: (job, at) => void log.started.push([job.id, at]),
     step: (job, step, running) => void log.steps.push([job.id, step, running]),
@@ -23,8 +25,8 @@ function recorder() {
     output: (_job, file) => void log.outputs.push([file.id, file.name, file.path]),
     result: (job, result, info) => void (log.results.push([job.id, result]), log.accounts.push(info?.account)),
     settled: (id, _run, status, late) => void (log.settled.push(`${id}:${status}`), log.late.push(late)),
-    lost: (id) => (log.lost.push(id), true),
-    takeOver: (job) => (log.takeOver.push(job.id), true),
+    lost: (id, _run, why) => (log.lost.push(id), log.why.push(why), true),
+    takeOver: (job, _run, why) => (log.takeOver.push(job.id), log.why.push(why), true),
     gone: (id) => void log.gone.push(id),
   }
   return { log, apply }
@@ -49,7 +51,7 @@ let clock = T0
 const job = (id: string, kind: CloudJob['kind'] = 'task'): Omit<CloudJob, 'run'> => ({ id, kind, title: 'Recherche', prompt: 'Mach es', system: 'System', threadId: 'main', taskId: kind === 'task' ? `t-${id}` : undefined, origin: 'pc', createdAt: clock })
 const branchOf = (fires: string[], i = 0) => /zweig=(\S+)/.exec(fires[i])![1]
 
-function cloudPush(fake: FakeGitHub, run: string, files: Record<string, unknown>, alive: Partial<{ current: string | null; until: number | null; done: string[]; ended: boolean }> = {}) {
+function cloudPush(fake: FakeGitHub, run: string, files: Record<string, unknown>, alive: Partial<RunAlive> = {}) {
   const content: Record<string, string> = { 'alive.json': JSON.stringify({ run, at: clock, until: null, current: null, done: [], ended: false, ...alive }) }
   for (const [path, value] of Object.entries(files)) content[path] = typeof value === 'string' ? value : JSON.stringify(value)
   fake.write(content, `claude/ensemble-${run}`, { orphan: !fake.head(`claude/ensemble-${run}`), message: 'ensemble: cloud', date: clock })
@@ -87,9 +89,9 @@ describe('cloud hub', () => {
     expect(again).toMatchObject({ run: first.run, fired: false })
     expect(fires).toHaveLength(1)
     expect(fake.files()[`cloud/inbox/${first.run}/j2.json`]).toBeTruthy()
-    await expect(hub.dispatch({ job: job('j3', 'chat'), account: acc, keepAliveMin: 10, resume: first.run })).rejects.toBeInstanceOf(ResumeGone)
-    const queued = await hub.dispatch({ job: job('j4'), account: acc, keepAliveMin: 10 })
+    const queued = await hub.dispatch({ job: job('j3'), account: acc, keepAliveMin: 10 })
     expect(queued).toMatchObject({ run: first.run, fired: false })
+    await expect(hub.dispatch({ job: job('j4', 'chat'), account: acc, keepAliveMin: 10, resume: first.run })).rejects.toBeInstanceOf(ResumeGone)
   })
 
   it('blocks the account on 429 until Retry-After and marks a bad token', async () => {
@@ -322,6 +324,148 @@ describe('cloud hub', () => {
     await hub.collect()
     expect(fake.head(`claude/ensemble-${d.run}`)).toBeNull()
     expect(log.takeOver).toEqual([])
+  })
+})
+
+describe('cloud hub that saves tokens', () => {
+  type Alive = Partial<RunAlive>
+  const open: Alive = { until: T0 + 90 * MIN }
+  const gearIn = (fake: FakeGitHub) => (['lean', 'links', 'all'] as const).find((gear) => fake.files()[SETTINGS_FILE] === settingsFor(gear))
+
+  async function world(first: Partial<Parameters<CloudHub['dispatch']>[0]> = {}) {
+    const w = setup()
+    w.fake.write({ ...cloudFiles(), [SETTINGS_FILE]: settingsFor('lean') })
+    const send = (id: string, over: Partial<Parameters<CloudHub['dispatch']>[0]> = {}) => w.hub.dispatch({ job: job(id, 'chat'), account: acc, keepAliveMin: 45, gear: 'lean', ...over })
+    const { run } = await send('j1', first)
+    const answer = async (alive: Alive = {}, result: Partial<RunResult> = {}) => {
+      cloudPush(w.fake, run, { 'out/j1/result.json': { status: 'done', text: 'Hallo', at: clock, ...result } }, { done: ['j1'], gear: 'lean', rest: clock, ...open, ...alive })
+      await w.hub.collect()
+    }
+    return { ...w, send, run, answer }
+  }
+
+  it('a run gets what its job needs, and nothing is taken from one that is still starting', async () => {
+    const { fake, hub, run, send } = await world()
+    expect([gearIn(fake), JSON.parse(fake.files()[`cloud/runs/${run}.json`]).gear]).toEqual(['lean', 'lean'])
+    const links = await send('j2', { gear: 'links' })
+    expect([links.fired, gearIn(fake)]).toEqual([true, 'links'])
+    const third = await send('j3', { fresh: true })
+    expect([third.fired, gearIn(fake), JSON.parse(fake.files()[`cloud/runs/${third.run}.json`]).gear]).toEqual([true, 'links', 'links'])
+    for (const id of [links.run, third.run]) cloudPush(fake, id, {}, { current: 'j2', gear: 'links' })
+    await hub.collect()
+    await send('j4', { fresh: true })
+    expect(gearIn(fake)).toBe('lean')
+  })
+
+  it('a job that needs connections joins only a run that has them', async () => {
+    const { run, send, answer } = await world()
+    await answer()
+    expect((await send('j2', { gear: 'links' })).run).not.toBe(run)
+    const rich = await world({ gear: 'links' })
+    await rich.answer({ gear: 'links' })
+    expect((await rich.send('j2', { gear: 'links' })).run).toBe(rich.run)
+  })
+
+  it('looks at the runs before it decides', async () => {
+    const { fake, fires, run, answer } = await world()
+    await answer()
+    const { apply } = recorder()
+    const repo = new RepoSync(createGitHub({ repo: fake.repo, token: fake.token, fetch: fake.fetch }), storeHost(), 'main')
+    const other = new CloudHub({ repo: () => repo, fetch, token: async () => 'sk-ant-oat01-test', apply, now: () => clock })
+    expect((await other.dispatch({ job: job('j2', 'chat'), account: acc, keepAliveMin: 45, gear: 'lean' })).run).toBe(run)
+    expect(fires).toHaveLength(1)
+  })
+
+  it('a waiting run without a sign of life gets no more work', async () => {
+    const { hub, run, send, answer } = await world()
+    await answer()
+    clock += 6 * MIN
+    await hub.collect()
+    expect((await send('j2')).run).not.toBe(run)
+  })
+
+  it('a job that a waiting run does not take moves on to another one', async () => {
+    const { fake, hub, log, run, send, answer } = await world()
+    await answer()
+    clock += MIN
+    expect((await send('j2')).run).toBe(run)
+    clock += MIN
+    cloudPush(fake, run, {}, { ...open, done: ['j1'], gear: 'lean', rest: T0 })
+    await hub.collect()
+    expect(log.lost).toEqual([])
+    clock += 1.5 * MIN
+    await hub.collect()
+    expect([log.lost, log.why]).toEqual([['j2'], ['deaf']])
+    expect(fake.files()[`cloud/inbox/${run}/j2.moved`]).toBe('{}')
+    expect((await send('j2')).run).not.toBe(run)
+  })
+
+  it('a long conversation gone cold is left behind while starts are left', async () => {
+    const heavy = { tokens: 60_000 }
+    const one = await world()
+    await one.answer(heavy)
+    clock += 2 * MIN
+    expect((await one.send('j2', { resume: one.run })).run).toBe(one.run)
+    const two = await world()
+    await two.answer(heavy)
+    clock += 5 * MIN
+    cloudPush(two.fake, two.run, {}, { ...open, ...heavy, done: ['j1'], rest: clock - 5 * MIN })
+    await two.hub.collect()
+    await expect(two.send('j2', { resume: two.run })).rejects.toBeInstanceOf(ResumeGone)
+    const last = { ...acc, cloud: { routineId: 'trig_pro', startsPerDay: 3 } }
+    expect((await two.send('j2', { resume: two.run, account: last })).run).toBe(two.run)
+  })
+
+  it('a task does not drag a long conversation along', async () => {
+    const { run, send, answer } = await world()
+    await answer({ tokens: 60_000 })
+    expect((await send('j2', { job: job('j2') })).run).not.toBe(run)
+  })
+
+  it('a chat joins a run that only answers chats instead of starting another, but never waits for a task', async () => {
+    const { run, send } = await world()
+    expect((await send('j2')).run).toBe(run)
+    expect((await send('j3', { resume: run })).run).toBe(run)
+    const busy = await world({ job: job('j1') })
+    expect((await busy.send('j2')).run).not.toBe(busy.run)
+  })
+
+  it('a limit in the middle of a job pauses the account and hands the job back at once', async () => {
+    const { fake, fires, hub, log, run, send } = await world()
+    await send('j2')
+    cloudPush(fake, run, {}, { current: 'j1', gear: 'lean', limit: { text: "You've hit your limit", resetsAt: clock + 90 * MIN } })
+    await hub.collect()
+    await hub.collect()
+    expect([log.lost, log.why]).toEqual([['j1', 'j2'], ['limit', 'limit']])
+    expect(store.get().usage.pro.blockedUntil).toBe(clock + 90 * MIN)
+    expect(fake.files()[`cloud/inbox/${run}/j1.moved`]).toBe('{}')
+    expect(hub.warm('pro')).toBe(false)
+    expect(fires).toHaveLength(1)
+  })
+
+  it('a run that ended in the middle of a job is lost at once', async () => {
+    const { fake, hub, log, run } = await world()
+    cloudPush(fake, run, {}, { current: 'j1', ended: true })
+    await hub.collect()
+    expect([log.lost, log.why]).toEqual([['j1'], [undefined]])
+  })
+
+  it('a job whose run turns out to lack connections goes on with them, without a word to the human', async () => {
+    const { hub, log, fake, run, answer } = await world()
+    await answer({}, { status: 'ask', needs: 'Gmail', text: 'Dafür brauche ich …' })
+    await hub.collect()
+    expect([log.lost, log.why, log.results, log.settled]).toEqual([['j1'], ['links'], [], []])
+    expect(fake.files()[`cloud/inbox/${run}/j1.moved`]).toBe('{}')
+    const rich = await world({ gear: 'links' })
+    await rich.answer({ gear: 'links' }, { status: 'ask', needs: 'Gmail', text: 'Dafür brauche ich …' })
+    expect([rich.log.lost, rich.log.results.map(([, r]) => r.needs), rich.log.settled]).toEqual([[], ['Gmail'], ['j1:ask']])
+  })
+
+  it('another device goes on with the connections when the one that asked is away', async () => {
+    store.set({ deviceId: 'phone' })
+    const { log, answer } = await world()
+    await answer({}, { status: 'ask', needs: 'Gmail', text: 'Dafür brauche ich …' })
+    expect([log.takeOver, log.why, log.results]).toEqual([['j1'], ['links'], []])
   })
 })
 

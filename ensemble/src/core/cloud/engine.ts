@@ -31,8 +31,9 @@ export class CloudEngine implements EngineAdapter {
     if (!run) {
       try {
         const sent = await this.hub.dispatch({
-          job: { id: req.jobId, kind: req.kind, title: req.title, prompt: req.prompt, system: req.system, threadId: req.threadId, taskId: req.taskId, routineId: req.routineId, origin: req.origin, createdAt: req.createdAt },
+          job: { id: req.jobId, kind: req.kind, title: req.title, prompt: req.prompt, system: req.system, threadId: req.threadId, taskId: req.taskId, routineId: req.routineId, origin: req.origin, createdAt: req.createdAt, state: req.state },
           account: req.account,
+          gear: req.gear,
           keepAliveMin: this.keepAliveMin(),
           resume: req.resume,
         })

@@ -3,7 +3,7 @@ import { Runner, type RunnerText } from './runner'
 import { around, availability, cloudReady, DEFAULT_CLOUD_STARTS, GITHUB_SECRET, loginRef, newAccount, onlyOn, pcOnline, renewals, routineSecret, sameLogin, usableHere } from './accounts'
 import { amendAccount, heartbeat, openJob, patchRoutine, patchSettings, removeAccount, setMemoryDoc, setUsage, upsertAccount, upsertRoutine, upsertThread } from './actions'
 import { builtinRoutines, MAIN_THREAD, mainThread } from './defaults'
-import type { Account, Attachment, Builtin, NotifyKind, Output } from './types'
+import type { Account, Attachment, Builtin, Effort, NotifyKind, Output } from './types'
 import { Files, fileUse } from './files'
 import { fingerprint, uid } from './ids'
 import { accepted, addCloudStart, applyUsageSnapshot, emptyUsage } from './limits'
@@ -24,6 +24,7 @@ import { allDocKeys, isProgress } from './sync/docs'
 import { storeHost } from './sync/host'
 import { LOOK_MS, Material } from './learn/material'
 import { CloudEngine } from './cloud/engine'
+import { gearFor } from './cloud/gear'
 import { ROUTINE_ID } from './cloud/fire'
 import { CloudHub, type CloudTest } from './cloud/hub'
 import { LocalEngine } from './local/adapter'
@@ -161,8 +162,8 @@ export class Ensemble {
         output: (job, file) => this.runner.cloudOutput(job, file),
         result: (job, result, info) => this.runner.cloudResult(job, result, info),
         settled: (jobId, run, status, late) => this.runner.cloudSettled(jobId, run, status, late),
-        lost: (jobId, run) => this.runner.cloudLost(jobId, run),
-        takeOver: (job, run) => this.runner.cloudTakeOver(job, this.hub.url(run)),
+        lost: (jobId, run, why) => this.runner.cloudLost(jobId, run, why),
+        takeOver: (job, run, why) => this.runner.cloudTakeOver(job, this.hub.url(run), why),
         gone: (jobId, run) => this.runner.cloudGone(jobId, run),
       },
     })
@@ -174,7 +175,7 @@ export class Ensemble {
         })
       : undefined
     this.runner = new Runner({
-      engines: { local: localEngine, cloud: new CloudEngine(this.hub, () => store.get().settings.cloudKeepAliveMin) },
+      engines: { local: localEngine, cloud: new CloudEngine(this.hub, () => store.get().settings.cloudOpenMin) },
       platform: this.platform.kind,
       secret: (id) => this.platform.secrets.get(id),
       notify: (kind, title, body, tag) => this.notify(kind, title, body, tag),
@@ -534,7 +535,7 @@ export class Ensemble {
       system: systemPrompt({ settings: s.settings, memory: renderForPrompt(s.memory), now: null, where: 'cloud' }),
       chatgpt: s.accounts.some((a) => a.kind === 'chatgpt' && cloudReady(a, {})) ? systemPrompt({ settings: s.settings, memory: renderForPrompt(s.memory), now: null, where: 'chatgpt' }) : undefined,
       prompts: { brief: builtinPrompt('brief', s.settings.name), checkin: builtinPrompt('checkin', s.settings.name), week: builtinPrompt('week', s.settings.name) },
-      texts: { taskDone: this.text('taskDone', { title: '{title}' }), needsYou: this.text('needsYou'), reply: this.text('reply'), plan: this.planTexts() },
+      texts: { taskDone: this.text('taskDone', { title: '{title}' }), needsYou: this.text('needsYou'), needs: this.text('cloudNeedsSoon', { what: '{what}' }), reply: this.text('reply'), plan: this.planTexts() },
       seen: Object.values(s.cloudSeen).flatMap((x) => x.results),
     }
   }
@@ -714,7 +715,8 @@ export class Ensemble {
     if (!account || !this.repo || (account.kind !== 'chatgpt' && !account.cloud)) throw new Error(this.text('noCloud'))
     const now = Date.now()
     const job = { id: uid('probe'), kind: 'probe' as const, title: 'Test', prompt: probePrompt(), system: '', threadId: MAIN_THREAD, origin: store.get().deviceId, createdAt: now }
-    const { url } = await this.hub.dispatch({ job, account, keepAliveMin: 0, fresh: true })
+    const gear = gearFor('', { thrifty: store.get().settings.thrifty })
+    const { url } = await this.hub.dispatch({ job, account, keepAliveMin: 0, fresh: true, gear })
     void this.sync()
     return url
   }
@@ -894,6 +896,10 @@ export class Ensemble {
         if (!stale && !builtinCloud && !untouchedCheckin) continue
         upsertRoutine({ ...rest, runOn: builtinCloud ? 'auto' : r.runOn, enabled: untouchedCheckin ? false : r.enabled })
       }
+    })
+    run('task-effort', () => {
+      const { effort } = store.get().settings as { effort?: Effort }
+      if (effort && effort !== 'high') store.set((s) => ({ settings: { ...s.settings, taskEffort: effort } }))
     })
   }
 }

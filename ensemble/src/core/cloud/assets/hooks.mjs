@@ -81,7 +81,7 @@ export async function brief(state, job, again = '') {
   if (teach) out.push(rules(state), '')
   if (job.system && (teach || job.system !== state.system)) out.push('## Anweisungen von Ensemble', '', job.system, '')
   if (teach) out.push(toolbox(state), '')
-  if (job.kind !== 'probe') out.push(...situation(state, job, !!again))
+  if (job.kind !== 'probe') out.push(...(await situation(state, job, !!again)))
   out.push(head(job), '', unpack(state, job.prompt), ...guides(job))
   if (job.kind === 'task' && (again || !state.shared) && (await partner(state))) {
     out.push('', '## ChatGPT hilft mit', `Größere, klar abgegrenzte Teile (Recherche, Vergleiche, Entwürfe, Auswertungen) gibst du gleich am Anfang ab: Schreib alles, was ChatGPT dafür wissen muss, in eine Datei, dann ${state.me} chatgpt <datei> "kurzer Titel". Arbeite am Rest weiter und mach nichts doppelt. Bist du damit fertig, beende deine Nachricht: Ensemble wartet für dich und gibt dir die Antwort von ChatGPT. Prüf sie, bevor du sie übernimmst.`)

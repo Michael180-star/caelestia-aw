@@ -17,7 +17,7 @@ const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
 export function Mascots() {
   const frequency = useEnsemble((s) => s.settings.mascots)
   const motionLevel = useEnsemble((s) => s.settings.motion)
-  const effort = useEnsemble((s) => s.settings.effort)
+  const effort = useEnsemble((s) => s.settings.taskEffort)
   const working = useEnsemble((s) => Object.values(s.jobs).some((j) => j.state === 'running'))
   const paused = useEnsemble((s) => Object.values(s.jobs).some((j) => j.state === 'waiting'))
   const quietFrom = useEnsemble((s) => s.settings.quietFrom)

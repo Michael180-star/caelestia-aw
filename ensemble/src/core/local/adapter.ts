@@ -15,10 +15,11 @@ interface Handler {
 
 export class LocalEngine implements EngineAdapter {
   private handlers = new Map<string, Handler>()
+  private told = new Map<string, string>()
 
   constructor(
     private bridge: LocalBridge,
-    private deps: { settings(): Settings; connectors(): Connector[]; ready(): boolean },
+    private deps: { settings(): Settings; connectors(): Connector[]; ready(): boolean; now?(): number },
   ) {
     bridge.onEvent((runId, e) => {
       this.handlers.get(runId)?.emit(e)
@@ -34,17 +35,27 @@ export class LocalEngine implements EngineAdapter {
     return this.deps.ready()
   }
 
+  private message({ prompt, state, resume }: EngineStart, timeZone: string): string {
+    const clock = new Date(this.deps.now?.() ?? Date.now()).toLocaleString('de-AT', { dateStyle: 'full', timeStyle: 'short', timeZone })
+    const news = state && !(resume && this.told.get(resume) === state) ? `\n\n${state}` : ''
+    return `<ensemble>\nJetzt ist ${clock}.${news}\n</ensemble>\n\n${prompt}`
+  }
+
   async start(req: EngineStart, emit: Handler['emit'], onTool: Handler['onTool']): Promise<EngineRun> {
     const runId = uid('run')
     const s = this.deps.settings()
-    this.handlers.set(runId, { emit, onTool, threadId: req.threadId, taskId: req.taskId })
+    const hear = (e: RunEvent) => {
+      if (e.type === 'session' && req.state) this.told.set(e.sessionId, req.state)
+      emit(e)
+    }
+    this.handlers.set(runId, { emit: hear, onTool, threadId: req.threadId, taskId: req.taskId })
     const started = await this.bridge
       .start({
         runId,
         kind: req.account.kind === 'api' ? 'api' : 'subscription',
         secret: req.secret,
         login: loginRef(req.account),
-        prompt: req.prompt,
+        prompt: this.message(req, s.timezone),
         resume: req.resume,
         budgetUsd: req.account.kind === 'api' ? req.budgetUsd : null,
         model: req.model,

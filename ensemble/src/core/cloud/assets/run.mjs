@@ -267,10 +267,25 @@ function clock(state) {
   }
 }
 
-export function situation(state, job, always) {
-  const fresh = job.state && (always || job.state !== state.stand)
-  state.stand = job.state ?? state.stand
-  return [clock(state), ...(fresh ? [job.state] : []), '']
+export async function askPlan(state, name, input = {}) {
+  const paths = [
+    ...['state/series.json', 'state/streak.json', 'state/routines.json', 'state/learn/subjects.json', 'memory/lernen.md', '.ensemble/LERNEN.md'],
+    ...['state/plan', 'state/feeds', 'state/tasks', 'state/learn/sets', 'state/learn/progress'].flatMap((dir) => list(state, dir).map((n) => `${dir}/${n}`)),
+  ]
+  const texts = readMany(state, paths)
+  const { timezone } = settings(state)
+  if (timezone) process.env.TZ = timezone
+  const plan = await import('./plan.mjs')
+  return plan[name](Object.fromEntries(paths.map((path, n) => [path, texts[n]])), input)
+}
+
+const lookUp = (state) => askPlan(state, 'stand').then(({ text }) => text, () => undefined)
+
+export async function situation(state, job, always) {
+  const text = job.state ?? (job.look ? await lookUp(state) : undefined)
+  const fresh = text && (always || text !== state.stand)
+  state.stand = text ?? state.stand
+  return [clock(state), ...(fresh ? [text] : []), '']
 }
 
 export function open(run, payload) {

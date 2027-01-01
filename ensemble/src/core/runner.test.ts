@@ -3,6 +3,7 @@ import { initialState, store } from './store'
 import { cloudBubbleId, planExecution, Runner, SessionGone, type CloudView, type EngineAdapter, type EngineStart, type Plan, type PlanContext, type RunnerDeps } from './runner'
 import { account, login, usage } from './testkit'
 import { approvalFor } from './activity'
+import { addPlan } from './plan/actions'
 import { appendMessage, createTask, patchMessage, patchSettings, patchTask, upsertJob, upsertRoutine, upsertThread } from './actions'
 import { mainThread } from './defaults'
 import { continuePrompt, handOverPrompt, verifyPrompt, voicePrompt } from './prompts'
@@ -1103,6 +1104,134 @@ describe('cloud work', () => {
     expect(cloud.starts).toHaveLength(3)
     expect(cloud.starts[2].jobId).toBe(work.jobId)
     expect(store.get().jobs[chat.jobId].state).toBe('done')
+  })
+
+  it('thinks as hard as set for tasks, and on medium for chats and routines', async () => {
+    const { runner, cloud } = phone()
+    patchSettings({ taskEffort: 'max' })
+    runner.startTask(createTask({ title: 'Bericht', goal: 'Schreiben' }).id)
+    runner.send('main', 'Hallo')
+    await flush()
+    expect(cloud.starts.map((s) => [s.kind, s.effort])).toEqual([['task', 'max'], ['chat', 'medium']])
+  })
+
+  describe('takes along what it needs', () => {
+    const says = (key: string, vars?: Record<string, string>) => [key, ...Object.values(vars ?? {})].join(' ')
+    const begin = async (runner: Runner, title: string, goal: string) => {
+      const task = createTask({ title, goal })
+      runner.startTask(task.id)
+      await flush()
+      return task.id
+    }
+
+    it('connections only for work that sounds like them, everything when saving is off', async () => {
+      const { runner, cloud } = phone()
+      await begin(runner, 'Chemie', 'Erklär mir Ionenbindungen')
+      await begin(runner, 'Post', 'Fass meine neuen Mails zusammen')
+      patchSettings({ thrifty: false })
+      await begin(runner, 'Physik', 'Erklär mir Kräfte')
+      expect(cloud.starts.map((s) => s.gear)).toEqual(['lean', 'links', 'all'])
+    })
+
+    it('the plan only when the words ask for it, and the time in no instruction', async () => {
+      const { runner, cloud } = phone()
+      addPlan({ title: 'Zahnarzt', day: '2026-12-11', time: '15:00' })
+      await begin(runner, 'Chemie', 'Erklär mir Ionenbindungen')
+      await begin(runner, 'Überblick', 'Was steht heute an?')
+      expect(cloud.starts[0].state).toBeUndefined()
+      expect(cloud.starts[1].state).toContain('15:00: Zahnarzt')
+      expect(cloud.starts[1].state).not.toContain('10:00')
+      at(clock + 5 * 60_000)
+      await begin(runner, 'Morgen', 'Was steht morgen an?')
+      expect(cloud.starts[2].state).toContain('Zahnarzt')
+      expect(cloud.starts[2].system).toBe(cloud.starts[0].system)
+      expect(cloud.starts[0].system).not.toMatch(/Jetzt ist|10:00|`date`/)
+    })
+
+    it('work that turns out to lack connections starts again with them, remembers it and does not count as lost', async () => {
+      const { runner, cloud } = phone()
+      const id = await begin(runner, 'Rechnung', 'Such die Rechnung vom Mai')
+      const { jobId } = cloud.starts[0]
+      cloud.emit({ type: 'session', sessionId: 'r1' })
+      expect(runner.cloudLost(jobId, 'r1', 'links')).toBe(true)
+      await flush()
+      expect(cloud.starts[1]).toMatchObject({ jobId, gear: 'links' })
+      expect(cloud.starts[1].resume).toBeUndefined()
+      expect(store.get().tasks[id]).toMatchObject({ links: true, status: 'running' })
+      cloud.emit({ type: 'session', sessionId: 'r2' })
+      runner.cloudLost(jobId, 'r2')
+      await flush()
+      expect(cloud.starts[2]).toMatchObject({ jobId, gear: 'links' })
+      expect(store.get().tasks[id].status).toBe('running')
+    })
+
+    it('a routine keeps the connections it needed once', async () => {
+      const { runner, cloud } = phone()
+      upsertRoutine({ id: 'r', title: 'Rechnungen', prompt: 'Such offene Rechnungen', runOn: 'auto', enabled: true, threadId: 'main', lastRunAt: null, createdAt: clock, updatedAt: clock, schedule: { type: 'daily', time: '22:00', days: [1] } })
+      runner.runRoutine('r')
+      await flush()
+      cloud.emit({ type: 'session', sessionId: 'r1' })
+      runner.cloudLost(cloud.starts[0].jobId, 'r1', 'links')
+      await flush()
+      runner.runRoutine('r')
+      await flush()
+      expect(cloud.starts.map((s) => s.gear)).toEqual(['lean', 'links', 'links'])
+    })
+
+    it('a connection that is missing at claude.ai is named in plain words', async () => {
+      const { runner, cloud } = phone({ text: says })
+      const id = await begin(runner, 'Rechnung', 'Such die Rechnung in Notion')
+      runner.cloudResult(cloudJob(cloud.starts[0], 'r1'), { status: 'ask', needs: 'Notion', text: 'Dafür brauche ich …', at: clock }, null)
+      expect(store.get().tasks[id].status).toBe('needs-you')
+      expect(Object.values(store.get().messages).find((m) => m.kind === 'question')?.text).toBe('cloudNeeds Notion')
+      runner.send('main', 'Was steht in meinem Postfach?')
+      await flush()
+      const chat = cloud.starts.at(-1)!
+      runner.cloudResult(cloudJob(chat, 'r2'), { status: 'ask', needs: 'Gmail', text: 'Dafür brauche ich …', at: clock }, null)
+      expect(store.get().messages[cloudBubbleId(chat.jobId)]).toMatchObject({ text: 'cloudNeeds Gmail', pending: false })
+    })
+
+    it('a limit in the cloud pauses the work until it resets', async () => {
+      const { runner, cloud } = phone()
+      const id = await begin(runner, 'Recherche', 'Flüge')
+      const { jobId } = cloud.starts[0]
+      for (const run of ['r1', 'r2']) {
+        cloud.emit({ type: 'session', sessionId: run })
+        store.set({ usage: { pro: usage({ blockedUntil: clock + HOUR }) } })
+        runner.cloudLost(jobId, run, 'limit')
+        await flush()
+        expect(store.get().tasks[id]).toMatchObject({ status: 'waiting', waitUntil: clock + HOUR })
+        at(clock + HOUR)
+        runner.tick()
+        await flush()
+      }
+      expect(cloud.starts).toHaveLength(3)
+      expect(store.get().tasks[id].status).toBe('running')
+    })
+
+    it('another device goes on with what a run handed back, chats too', async () => {
+      const { runner, cloud } = phone()
+      const task = createTask({ title: 'Rechnung', goal: 'Such die Rechnung vom Mai', status: 'running' })
+      const from = { run: 'r9', title: '', system: '', threadId: 'main', origin: 'pc', createdAt: clock - HOUR }
+      appendMessage({ id: cloudBubbleId('j-chat'), threadId: 'main', role: 'assistant', text: '', pending: true, jobId: 'j-chat' })
+      runner.cloudTakeOver({ ...from, id: 'j-pc', kind: 'task', prompt: 'x', taskId: task.id }, null, 'links')
+      runner.cloudTakeOver({ ...from, id: 'j-chat', kind: 'chat', prompt: 'Und im April?' }, null, 'links')
+      await flush()
+      expect(cloud.starts.map((s) => [s.taskId, s.gear])).toEqual([[task.id, 'links'], [undefined, 'links']])
+      expect(cloud.starts[1].prompt).toContain('Und im April?')
+      expect(store.get().messages[cloudBubbleId('j-chat')].deletedAt).toBe(clock)
+      expect(Object.values(store.get().messages).filter((m) => m.kind === 'error')).toEqual([])
+    })
+
+    it('a waiting run helps only work that it can do', async () => {
+      const view: CloudView = { warm: (_, need) => need === 'lean', known: () => true, collected: true }
+      const { runner, cloud } = phone({ cloud: view })
+      store.set({ usage: { pro: usage({ cloudStarts: { phone: { day: '2026-12-11', count: 5 } } }) } })
+      const post = await begin(runner, 'Post', 'Fass meine neuen Mails zusammen')
+      await begin(runner, 'Chemie', 'Erklär mir Ionenbindungen')
+      expect(cloud.starts.map((s) => s.title)).toEqual(['Chemie'])
+      expect(store.get().tasks[post].status).toBe('waiting')
+    })
   })
 
   it('quitting the PC hands its open work to the cloud with what is done so far', async () => {

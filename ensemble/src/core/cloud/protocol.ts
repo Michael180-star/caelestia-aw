@@ -1,7 +1,8 @@
-import type { OutputKind } from '../types'
+import type { OutputKind, TokenUse } from '../types'
 import type { TreeEntry } from '../github/api'
 
 export type CloudJobKind = 'chat' | 'task' | 'routine' | 'probe'
+export type Gear = 'lean' | 'links' | 'all'
 
 export interface CloudJob {
   id: string
@@ -15,6 +16,10 @@ export interface CloudJob {
   routineId?: string
   origin: string
   createdAt: number
+  state?: string
+  look?: boolean
+  sentAt?: number
+  gear?: Gear
 }
 
 export interface RunInfo {
@@ -26,6 +31,7 @@ export interface RunInfo {
   sessionId?: string
   sessionUrl?: string
   pr?: number
+  gear?: Gear
 }
 
 export interface RunAlive {
@@ -35,6 +41,10 @@ export interface RunAlive {
   current: string | null
   done: string[]
   ended: boolean
+  gear?: Gear
+  tokens?: number
+  rest?: number | null
+  limit?: { text: string; resetsAt: number | null }
 }
 
 export interface RunStep {
@@ -56,6 +66,8 @@ export interface RunResult {
   at: number
   notes?: number
   silent?: { account: string; url: string }
+  usage?: TokenUse
+  needs?: string
 }
 
 export interface RunFile {

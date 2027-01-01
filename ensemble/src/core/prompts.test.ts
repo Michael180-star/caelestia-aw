@@ -18,6 +18,22 @@ describe('system prompt', () => {
     for (const tool of ['remember', 'forget', 'update_settings']) expect(cloud).toContain(tool)
   })
 
+  it('leaves out the time, so that it stays the same from message to message', () => {
+    for (const where of ['pc', 'cloud'] as const) {
+      const at = (now: string) => systemPrompt({ settings: { ...defaultSettings('de'), name: 'Alex', timezone: 'Europe/Vienna' }, memory: '', now: Date.parse(now), where, dirs: where === 'pc' ? dirs : undefined })
+      expect(at('2026-12-28T09:00:00Z')).toBe(at('2026-12-29T17:30:00Z'))
+      expect(at('2026-12-28T09:00:00Z')).toContain('steht bei jeder Nachricht dabei (Zeitzone Europe/Vienna)')
+    }
+    expect(prompt('pc')).toContain('<ensemble>')
+  })
+
+  it('leaves it to the cloud run to say how its tools and questions work', () => {
+    const cloud = prompt('cloud')
+    for (const part of ['cloud.mjs', 'ask_user', '`date`', '<ensemble>']) expect(cloud).not.toContain(part)
+    expect(cloud).toContain('wie es beim Auftrag steht')
+    expect(prompt('pc')).toContain('ask_user')
+  })
+
   it('says how files get into a new task', () => {
     for (const where of ['pc', 'cloud'] as const) expect(prompt(where)).toContain('nenn sie im Ziel mit ihrem Namen')
   })

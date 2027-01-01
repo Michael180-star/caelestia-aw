@@ -129,10 +129,12 @@ export function Settings() {
         <Row label={t('settings.model')}>
           <Select value={currentModel(s.model)} onChange={(model) => set({ model })} options={MODELS.map((m) => ({ value: m, label: modelName(m) }))} />
         </Row>
-        <div className="row-item row-item--stack">
-          <span className="row-item__label">{t('settings.effort')}</span>
-          <Segmented<Effort> value={s.effort} onChange={(effort) => set({ effort })} options={EFFORTS.map((e) => ({ value: e, label: t(`effort.${e}`) }))} />
-        </div>
+        <Row label={t('settings.effort')} hint={t('settings.effortHint')} stack>
+          <Segmented<Effort> value={s.taskEffort} onChange={(taskEffort) => set({ taskEffort })} options={EFFORTS.map((e) => ({ value: e, label: t(`effort.${e}`) }))} />
+        </Row>
+        <Row label={t('settings.thrifty')} hint={t('settings.thriftyHint')}>
+          <Toggle on={s.thrifty} onChange={(thrifty) => set({ thrifty })} />
+        </Row>
         <Row label={t('settings.tone')}>
           <Select<SettingsT['tone']>
             value={s.tone}

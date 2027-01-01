@@ -8,6 +8,7 @@ import { RepoSync } from '../core/github/sync'
 import type { SyncHost } from '../core/sync/host'
 import { notificationId } from '../core/ids'
 import { QUIET } from '../core/prompts'
+import { settingsFor } from '../core/cloud/gear'
 import { feed, item, lesson, series } from '../core/plan/testkit'
 import { account, usage } from '../core/testkit'
 import { utcDay } from '../core/time'
@@ -23,7 +24,7 @@ const HOUR = 60 * MIN
 const now = new Date('2026-12-21T07:05:00').getTime()
 const due = new Date('2026-12-21T07:00:00').getTime()
 const DEVICE = 'dev_phone'
-const SETTINGS = { onboarded: true, pauseAll: false, quietFrom: '22:00', quietTo: '06:30', workWhere: 'auto', distribution: 'subscriptions-first', cloudKeepAliveMin: 10, notify: { 'needs-you': true, plan: true, done: true, brief: true, checkin: false, limit: true } }
+const SETTINGS = { onboarded: true, pauseAll: false, quietFrom: '22:00', quietTo: '06:30', workWhere: 'auto', distribution: 'subscriptions-first', notify: { 'needs-you': true, plan: true, done: true, brief: true, checkin: false, limit: true } }
 const noHost: SyncHost = { synced: () => ({}), dirty: () => [], build: () => null, apply: () => undefined, removed: () => undefined, markSynced: () => undefined }
 
 let source = ''
@@ -65,7 +66,7 @@ function config(gh: FakeGitHub, over: Partial<BackgroundConfig> = {}): Backgroun
     system: 'SYSTEM',
     chatgpt: 'GPT-SYSTEM',
     prompts: { brief: 'BRIEF', checkin: 'CHECKIN', week: 'WEEK' },
-    texts: { taskDone: 'Fertig: {title}', needsYou: 'Braucht dich', reply: 'Neue Antwort', plan: { open: 'Noch {left}, dann {n} Tage', start: 'Noch {left}, dann geht es los' } },
+    texts: { taskDone: 'Fertig: {title}', needsYou: 'Braucht dich', needs: 'Brauche {what}', reply: 'Neue Antwort', plan: { open: 'Noch {left}, dann {n} Tage', start: 'Noch {left}, dann geht es los' } },
     seen: [],
     ...over,
   }
@@ -134,7 +135,7 @@ describe('background runner', () => {
     const run = runOf(p.fired[0].text)
     const files = gh.files()
     expect(JSON.parse(files[`claims/${utcDay(due)}/routine-brief-${due}.json`])).toMatchObject({ device: `${DEVICE}:bg` })
-    expect(JSON.parse(files[`cloud/runs/${run}.json`])).toEqual({ run, account: 'pro', device: DEVICE, firedAt: now, keepAliveMin: 10, sessionId: 'sess_1', sessionUrl: 'https://claude.ai/code/sess_1' })
+    expect(JSON.parse(files[`cloud/runs/${run}.json`])).toEqual({ run, account: 'pro', device: DEVICE, firedAt: now, keepAliveMin: 45, sessionId: 'sess_1', sessionUrl: 'https://claude.ai/code/sess_1' })
     expect(JSON.parse(files[`cloud/inbox/${run}/${jobId('brief', due)}.json`])).toEqual({
       id: jobId('brief', due),
       run,
@@ -146,6 +147,9 @@ describe('background runner', () => {
       routineId: 'brief',
       origin: DEVICE,
       createdAt: now,
+      sentAt: now,
+      gear: 'lean',
+      look: true,
     })
 
     vi.setSystemTime(now + 15 * MIN)
@@ -153,6 +157,59 @@ describe('background runner', () => {
     expect(p.fired).toHaveLength(1)
     const app = new RepoSync(createGitHub({ repo: gh.repo, token: gh.token, fetch: gh.fetch }), noHost, 'main')
     expect(await app.claim(`routine-brief-${due}`, due, DEVICE)).toBe(false)
+  })
+
+  describe('equips the session for what is due', () => {
+    const PATH = '.claude/settings.json'
+    const mails = routine({ id: 'post', title: 'Post', builtin: undefined, prompt: 'Fass meine neuen Mails zusammen' })
+    const news = routine({ id: 'news', title: 'Nachrichten', builtin: undefined, prompt: 'Such Neues über Raumfahrt' })
+    const run = async (over: Parameters<typeof repo>[0], text: string | null) => {
+      const gh = repo(over)
+      if (text !== null) gh.write({ [PATH]: text })
+      const p = phone(gh)
+      await p.configure(config(gh))
+      await p.check()
+      expect(p.fired).toHaveLength(1)
+      const id = runOf(p.fired[0].text)
+      const files = gh.files()
+      const jobs = Object.entries(files).filter(([path]) => path.startsWith(`cloud/inbox/${id}/`)).map(([, text]) => JSON.parse(text))
+      return { settings: files[PATH], info: JSON.parse(files[`cloud/runs/${id}.json`]), jobs }
+    }
+
+    it('with connections only when one of the routines needs them', async () => {
+      const lean = await run({ routines: [news] }, settingsFor('links'))
+      expect([lean.settings, lean.info.gear]).toEqual([settingsFor('lean'), 'lean'])
+      expect(lean.jobs).toMatchObject([{ gear: 'lean' }])
+      expect(lean.jobs[0]).not.toHaveProperty('look')
+      const links = await run({ routines: [news, mails] }, settingsFor('lean'))
+      expect([links.settings, links.info.gear]).toEqual([settingsFor('links'), 'links'])
+      expect(links.jobs.map((j) => j.gear).sort()).toEqual(['lean', 'links'])
+      expect((await run({ routines: [{ ...news, links: true }] }, settingsFor('lean'))).settings).toBe(settingsFor('links'))
+      expect((await run({ routines: [news], settings: { thrifty: false } }, settingsFor('lean'))).settings).toBe(settingsFor('all'))
+    })
+
+    it('but never touches settings that are not from Ensemble', async () => {
+      for (const text of ['{"model":"claude-opus-5-6"}', null]) {
+        const { settings, info } = await run({ routines: [mails] }, text)
+        expect(settings ?? null).toBe(text)
+        expect(info).not.toHaveProperty('gear')
+      }
+    })
+
+    it('and keeps it open as long as set', async () => {
+      expect((await run({ settings: { cloudOpenMin: 20 } }, null)).info.keepAliveMin).toBe(20)
+    })
+  })
+
+  it('says which connection is missing, and that opening the app is enough', async () => {
+    const gh = repo({ pcSeen: now - MIN })
+    inbox(gh, 'r1', 'job-a')
+    inbox(gh, 'r1', 'job-b', { kind: 'chat', routineId: undefined })
+    for (const id of ['job-a', 'job-b']) finish(gh, 'r1', id, { status: 'ask', needs: 'Gmail', text: 'Dafür brauche ich …' })
+    const p = phone(gh)
+    await p.configure(config(gh))
+    await p.check()
+    expect(p.shown.map((n) => [n.title, n.body])).toEqual([['Braucht dich', 'Brauche Gmail'], ['Braucht dich', 'Brauche Gmail']])
   })
 
   it('leaves routines to an online PC, to pause and to routines bound to the PC', async () => {

@@ -144,7 +144,7 @@ function Connected({ name, onChange }: { name: string; onChange: () => void }) {
 function WorkPlace() {
   const t = useT()
   const where = useEnsemble((s) => s.settings.workWhere)
-  const awake = useEnsemble((s) => s.settings.cloudKeepAliveMin)
+  const awake = useEnsemble((s) => s.settings.cloudOpenMin)
   const { ready, total } = useCloudCount()
   const gap = useCloudGap()
   const accounts = total === 0 ? t('sync.noSubscription') : ready ? t('accounts.cloudLine', { n: ready, m: total }) : t(gap ? 'accounts.cloudLineNoToken' : 'accounts.cloudLineNone')
@@ -166,7 +166,7 @@ function WorkPlace() {
       <Section title={t('sync.cloud')} note={t('sync.awakeHint')}>
         <Row label={t('sync.cloudAccounts')} hint={accounts} onClick={() => ui.set({ screen: 'accounts' })} />
         <Row label={t('sync.awake')}>
-          <Slider value={awake} min={0} max={30} step={5} onChange={(cloudKeepAliveMin) => patchSettings({ cloudKeepAliveMin })} format={(n) => t('sync.minutes', { n })} />
+          <Slider value={awake} min={5} max={90} step={5} onChange={(cloudOpenMin) => patchSettings({ cloudOpenMin })} format={(n) => t('sync.minutes', { n })} />
         </Row>
       </Section>
     </>

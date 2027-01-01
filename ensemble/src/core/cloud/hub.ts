@@ -7,9 +7,11 @@ import { addCloudStart, cloudStartsToday, emptyUsage } from '../limits'
 import { nextUtcMidnight } from '../time'
 import { uid } from '../ids'
 import { gitBlobSha, GitHubError, missingRight, type PullComment } from '../github/api'
+import { equip } from '../github/setup'
 import type { RepoSync } from '../github/sync'
 import { GPT_PREFIX, HELPER_PREFIX, isGpt, order, readAnswer, RUN as GPT_RUN, stateText } from './chatgpt'
 import { FireError, fireRoutine } from './fire'
+import { serves } from './gear'
 import { closeOrder, openOrder, publishAnswer } from './pulls'
 import { learnLines } from '../learn/text'
 import {
@@ -26,6 +28,7 @@ import {
   runOf,
   RUN_PREFIX,
   type CloudJob,
+  type Gear,
   type RunAlive,
   type RunInfo,
   type RunJobTree,
@@ -34,6 +37,8 @@ import {
   type RunTool,
 } from './protocol'
 
+export type HandBack = 'limit' | 'links' | 'deaf'
+
 export interface CloudApply {
   started(job: CloudJob, at: number): void
   step(job: CloudJob, step: RunStep, running: boolean): void
@@ -41,8 +46,8 @@ export interface CloudApply {
   output(job: CloudJob, file: { id: string; name: string; path: string }): void
   result(job: CloudJob, result: RunResult, info: RunInfo | null): void
   settled(jobId: string, run: string, status: RunResult['status'], late: string[]): void
-  lost(jobId: string, run: string): boolean
-  takeOver(job: CloudJob, run: string): boolean
+  lost(jobId: string, run: string, why?: HandBack): boolean
+  takeOver(job: CloudJob, run: string, why?: HandBack): boolean
   gone(jobId: string, run: string): void
 }
 
@@ -58,6 +63,7 @@ export interface DispatchRequest {
   job: Omit<CloudJob, 'run'>
   account: Account
   keepAliveMin: number
+  gear?: Gear
   resume?: string
   fresh?: boolean
 }
@@ -96,10 +102,17 @@ interface RunView {
   started: number | null
   comments: PullComment[]
   commentsEtag: string | null
+  deafAt: number | null
 }
 
 const MINUTE = 60_000
 const WAKE_MARGIN_MS = 90_000
+const FRESH_MS = 10_000
+const ALIVE_MS = 5 * MINUTE
+const DEAF_MS = 2 * MINUTE
+const COLD_MS = 4.5 * MINUTE
+const LIMIT_MS = 15 * MINUTE
+const HEAVY_TOKENS = 40_000
 const START_GRACE_MS = 10 * MINUTE
 const STALE_MS = 30 * MINUTE
 const IDLE_GRACE_MS = 3 * MINUTE
@@ -126,6 +139,7 @@ export class CloudHub {
   private reported = new Set<string>()
   private written = new Map<string, { at: number; text: string }[]>()
   private collecting: Promise<void> | null = null
+  private collectedAt = 0
   collected = false
 
   constructor(private deps: HubDeps) {}
@@ -156,14 +170,14 @@ export class CloudHub {
     return last ? { since: last.v.info!.firedAt, url: last.v.info!.sessionUrl ?? null, started: last.v.started !== null } : null
   }
 
-  warm(accountId: string): boolean {
-    return this.queueable(accountId, this.now()).length > 0
+  warm(accountId: string, need: Gear = 'lean'): boolean {
+    return this.queueable(accountId, need, this.now()).length > 0
   }
 
   private view(run: string): RunView {
     let v = this.runs.get(run)
     if (!v) {
-      v = { run, info: null, infoSha: null, committed: false, jobs: new Map(), jobShas: new Map(), marks: new Set(), head: null, pushedAt: null, aliveSha: null, alive: null, tree: {}, started: null, comments: [], commentsEtag: null }
+      v = { run, info: null, infoSha: null, committed: false, jobs: new Map(), jobShas: new Map(), marks: new Set(), head: null, pushedAt: null, aliveSha: null, alive: null, tree: {}, started: null, comments: [], commentsEtag: null, deafAt: null }
       this.runs.set(run, v)
     }
     return v
@@ -183,7 +197,7 @@ export class CloudHub {
 
   private idle(v: RunView, now: number): boolean {
     const a = v.alive
-    return !!a && !a.ended && a.current === null && a.until !== null && a.until - now > WAKE_MARGIN_MS && this.openJobs(v).length === 0 && now - this.lastPush(v) < STALE_MS
+    return !!a && !a.ended && a.current === null && a.until !== null && a.until - now > WAKE_MARGIN_MS && this.openJobs(v).length === 0 && now - this.lastPush(v) < ALIVE_MS
   }
 
   private starting(v: RunView, now: number): boolean {
@@ -196,8 +210,26 @@ export class CloudHub {
     return !!a && !a.ended && !expired && (a.current !== null || this.openJobs(v).length > 0) && now - this.lastPush(v) < STALE_MS
   }
 
-  private queueable(accountId: string, now: number): RunView[] {
-    const mine = [...this.runs.values()].filter((v) => v.info?.account === accountId && !v.info.pr)
+  private gear(v: RunView): Gear {
+    return v.alive?.gear ?? v.info?.gear ?? 'all'
+  }
+
+  private deaf(v: RunView, job: CloudJob, now: number): boolean {
+    const a = v.alive
+    return !!a && !a.ended && a.current === null && typeof a.rest === 'number' && job.sentAt !== undefined && now - Math.max(job.sentAt, a.rest) > DEAF_MS
+  }
+
+  private tooLong(v: RunView, kind: CloudJob['kind'], now: number): boolean {
+    const { tokens = 0, rest } = v.alive ?? {}
+    return tokens > HEAVY_TOKENS && (kind === 'task' || now - (rest ?? now) > COLD_MS)
+  }
+
+  private chatting(v: RunView): boolean {
+    return this.openJobs(v).every((id) => v.jobs.get(id)!.kind === 'chat')
+  }
+
+  private queueable(accountId: string, need: Gear, now: number): RunView[] {
+    const mine = [...this.runs.values()].filter((v) => v.info?.account === accountId && !v.info.pr && !v.alive?.limit && (v.deafAt === null || this.lastPush(v) > v.deafAt) && serves(this.gear(v), need))
     const rank = (v: RunView) => (this.idle(v, now) ? 0 : this.starting(v, now) ? 1 : this.busy(v, now) ? 2 : 3)
     return mine.filter((v) => rank(v) < 3).sort((a, b) => rank(a) - rank(b))
   }
@@ -205,34 +237,38 @@ export class CloudHub {
   async dispatch(req: DispatchRequest): Promise<Dispatched> {
     const repo = this.deps.repo()
     if (!repo) throw new Error('no repository')
+    if (req.account.kind === 'chatgpt') return this.order(repo, req, this.now())
+    if (!req.fresh && this.now() - this.collectedAt > FRESH_MS) {
+      await repo.pull()
+      await this.collect().catch(() => undefined)
+    }
     const now = this.now()
-    if (req.account.kind === 'chatgpt') return this.order(repo, req, now)
-    if (req.resume) {
-      const v = this.runs.get(req.resume)
-      if (!v || v.info?.account !== req.account.id || !this.idle(v, now)) throw new ResumeGone()
-      await this.enqueue(repo, v, req)
-      return { run: v.run, url: v.info?.sessionUrl ?? null, fired: false }
-    }
-    const options = req.fresh ? [] : this.queueable(req.account.id, now)
-    const idle = options.find((v) => this.idle(v, now))
-    if (idle) {
-      await this.enqueue(repo, idle, req)
-      return { run: idle.run, url: idle.info?.sessionUrl ?? null, fired: false }
-    }
-    const usage = store.get().usage[req.account.id]
-    const left = (req.account.cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS) - cloudStartsToday(usage, now)
+    const { id, cloud } = req.account
+    const { kind } = req.job
+    const usage = store.get().usage[id]
+    const left = (cloud?.startsPerDay ?? DEFAULT_CLOUD_STARTS) - cloudStartsToday(usage, now)
     const blockedUntil = usage?.cloudBlockedUntil && usage.cloudBlockedUntil > now ? usage.cloudBlockedUntil : null
-    const queue = options[0]
-    if (queue && (left <= 0 || blockedUntil || req.job.kind !== 'chat')) {
-      await this.enqueue(repo, queue, req)
-      return { run: queue.run, url: queue.info?.sessionUrl ?? null, fired: false }
+    const choosy = left > 1 && !blockedUntil
+    const options = req.fresh ? [] : this.queueable(id, req.gear ?? 'lean', now).filter((v) => !choosy || !this.tooLong(v, kind, now))
+    const join = (v: RunView) => this.idle(v, now) || (kind === 'chat' && this.chatting(v))
+    if (req.resume) {
+      const v = options.find((x) => x.run === req.resume)
+      if (!v || !join(v)) throw new ResumeGone()
+      return this.join(repo, v, req)
     }
+    const next = options.find(join) ?? (left <= 0 || blockedUntil || kind !== 'chat' ? options[0] : undefined)
+    if (next) return this.join(repo, next, req)
     if (blockedUntil) throw new FireError(429, 'cloud blocked', blockedUntil)
     if (left <= 0) {
-      setUsage(req.account.id, (u) => ({ ...u, cloudBlockedUntil: nextUtcMidnight(now), cloudCheckedAt: now }), emptyUsage())
+      setUsage(id, (u) => ({ ...u, cloudBlockedUntil: nextUtcMidnight(now), cloudCheckedAt: now }), emptyUsage())
       throw new FireError(429, 'no cloud starts left today', nextUtcMidnight(now))
     }
     return this.fire(repo, req, now)
+  }
+
+  private async join(repo: RepoSync, v: RunView, req: DispatchRequest): Promise<Dispatched> {
+    await this.enqueue(repo, v, req)
+    return { run: v.run, url: v.info?.sessionUrl ?? null, fired: false }
   }
 
   private async fire(repo: RepoSync, req: DispatchRequest, now: number): Promise<Dispatched> {
@@ -242,6 +278,8 @@ export class CloudHub {
       setUsage(req.account.id, (u) => ({ ...u, cloudError: 'token', cloudCheckedAt: now }), emptyUsage())
       throw new FireError(401, 'routine token missing')
     }
+    const starting = [...this.runs.values()].filter((v) => !v.info?.pr && this.starting(v, now))
+    const gear = await equip(repo, req.gear ?? 'lean', starting.map((v) => this.gear(v)))
     const run = uid('r')
     let fired
     try {
@@ -256,7 +294,7 @@ export class CloudHub {
     }
     setUsage(req.account.id, (u) => addCloudStart(u, now, store.get().deviceId), emptyUsage())
     const v = this.view(run)
-    v.info = { run, account: req.account.id, device: store.get().deviceId, firedAt: now, keepAliveMin: req.keepAliveMin, sessionId: fired.sessionId ?? undefined, sessionUrl: fired.url ?? undefined }
+    v.info = { run, account: req.account.id, device: store.get().deviceId, firedAt: now, keepAliveMin: req.keepAliveMin, sessionId: fired.sessionId ?? undefined, sessionUrl: fired.url ?? undefined, gear }
     await this.enqueue(repo, v, req)
     return { run, url: fired.url, fired: true }
   }
@@ -294,7 +332,7 @@ export class CloudHub {
   }
 
   private async enqueue(repo: RepoSync, v: RunView, req: DispatchRequest): Promise<void> {
-    const job: CloudJob = { ...req.job, run: v.run }
+    const job: CloudJob = { ...req.job, run: v.run, gear: req.gear, sentAt: this.now() }
     const changes = [{ path: jobPath(v.run, job.id), content: JSON.stringify(job, null, 2) }]
     if (!v.committed && v.info) changes.push({ path: runInfoPath(v.run), content: JSON.stringify(v.info, null, 2) })
     await repo.commit(changes, 'ensemble: cloud')
@@ -379,6 +417,7 @@ export class CloudHub {
     }
     for (const sha of [...this.blobs.keys()]) if (!live.has(sha)) this.blobs.delete(sha)
     this.collected = true
+    this.collectedAt = now
     if (failure) throw failure
   }
 
@@ -511,6 +550,10 @@ export class CloudHub {
         }
         this.markSeen(v.run, (x) => ({ ...x, files: [...x.files, key] }))
       }
+      if (result?.needs && !ignored && job.gear !== 'links' && !serves(this.gear(v), 'links')) {
+        await this.handBack(repo, v, job, 'links')
+        continue
+      }
       if (result) {
         if (won && result.silent) this.cloudState(result.silent.account, this.now(), { cloudBlockedUntil: result.at + GPT_PAUSE_MS })
         if (won) this.deps.apply.result(job, result, v.info)
@@ -531,7 +574,8 @@ export class CloudHub {
     for (const v of [...this.runs.values()]) {
       const a = v.alive
       const silent = v.head !== null && now - this.lastPush(v) > STALE_MS
-      const expired = !!a && (a.ended || (a.current === null && a.until !== null && now > a.until + IDLE_GRACE_MS))
+      const over = !!a && (a.ended || !!a.limit || (a.current === null && a.until !== null && now > a.until + IDLE_GRACE_MS))
+      if (a?.limit) this.pause(v, a.limit.resetsAt ?? a.at + LIMIT_MS, now)
       for (const [id, job] of v.jobs) {
         const gone = `gone:${v.run}/${id}`
         if (job.origin !== device || !v.marks.has(`${id}.moved`) || this.reported.has(gone)) continue
@@ -540,26 +584,38 @@ export class CloudHub {
       }
       for (const id of this.openJobs(v)) {
         const job = v.jobs.get(id)!
-        const key = `${v.run}/${id}`
-        const mine = job.origin === device
-        if (this.reported.has(key) || (!mine && !this.away(job.origin, now))) continue
         const sent = v.info?.firedAt ?? job.createdAt
         const pr = v.info?.pr
         const neverStarted = !v.head && now - (pr ? (v.started ?? sent) : sent) > (!pr ? START_GRACE_MS : v.started ? GPT_ANSWER_MS : GPT_START_MS)
-        if (!neverStarted && !silent && !(expired && a?.current !== id)) continue
-        this.reported.add(key)
-        try {
-          if (!(await repo.claim(`cloud-lost-${id}`, job.createdAt, device))) continue
-          if (pr) this.cloudState(v.info!.account, now, { cloudBlockedUntil: now + GPT_PAUSE_MS })
-          if (!(mine ? this.deps.apply.lost(id, v.run) : this.deps.apply.takeOver(job, v.run))) {
-            this.reported.delete(key)
-            continue
-          }
-          await this.moved(v.run, id)
-        } catch {
-          this.reported.delete(key)
-        }
+        const deaf = this.deaf(v, job, now)
+        if (!neverStarted && !silent && !over && !deaf) continue
+        if (deaf) v.deafAt = this.lastPush(v)
+        await this.handBack(repo, v, job, a?.limit ? 'limit' : deaf ? 'deaf' : undefined)
       }
+    }
+  }
+
+  private pause(v: RunView, until: number, now: number): void {
+    const key = `limit:${v.run}`
+    if (this.reported.has(key) || !v.info || until <= now) return
+    this.reported.add(key)
+    setUsage(v.info.account, (u) => ({ ...u, blockedUntil: Math.max(u.blockedUntil ?? 0, until), checkedAt: now }), emptyUsage())
+  }
+
+  private async handBack(repo: RepoSync, v: RunView, job: CloudJob, why?: HandBack): Promise<void> {
+    const now = this.now()
+    const device = store.get().deviceId
+    const key = `${v.run}/${job.id}`
+    const mine = job.origin === device
+    if (this.reported.has(key) || (!mine && !this.away(job.origin, now))) return
+    this.reported.add(key)
+    try {
+      if (!(await repo.claim(`cloud-lost-${job.id}`, job.createdAt, device))) return
+      if (v.info?.pr) this.cloudState(v.info.account, now, { cloudBlockedUntil: now + GPT_PAUSE_MS })
+      if (mine ? this.deps.apply.lost(job.id, v.run, why) : this.deps.apply.takeOver(job, v.run, why)) await this.moved(v.run, job.id)
+      else this.reported.delete(key)
+    } catch {
+      this.reported.delete(key)
     }
   }
 

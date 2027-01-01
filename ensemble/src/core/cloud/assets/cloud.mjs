@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
-import { HERE, HOME, TMP, POLL_MS, BEAT_MS, WAIT_MS, STALE_MS, MAX_FILE, sleep, json, print, die, git, retry, grab, release, locked, load, save, fetchBase, show, settings, readMany, list, unpack, pack, setFile, bump, push, inboxDir, pending, news, head, situation, open, take, keepAlive, end, close, toolSpecs, addStep, github, partner, pushOrder, dropOrders, replyTo, finish } from './run.mjs'
+import { HERE, HOME, TMP, POLL_MS, BEAT_MS, WAIT_MS, STALE_MS, MAX_FILE, sleep, json, print, die, git, retry, grab, release, locked, load, save, fetchBase, show, settings, readMany, list, unpack, pack, setFile, bump, push, inboxDir, pending, news, head, askPlan, situation, open, take, keepAlive, end, close, toolSpecs, addStep, github, partner, pushOrder, dropOrders, replyTo, finish } from './run.mjs'
 import { brief, hook } from './hooks.mjs'
 
 const ID = /^[A-Za-z0-9_-]+$/
@@ -16,7 +16,7 @@ async function instructions(state, job) {
     save(state)
     out.push('## Systemanweisungen (gelten für diesen ganzen Lauf, bis neue kommen)', job.system, '')
   }
-  out.push(...situation(state, job, true), '## Auftrag', unpack(state, job.prompt), '', '## So meldest du dich')
+  out.push(...(await situation(state, job, true)), '## Auftrag', unpack(state, job.prompt), '', '## So meldest du dich')
   out.push(`- Zwischenschritt zeigen: node .ensemble/cloud.mjs progress ${job.id} "kurzer Satz"`)
   out.push(`- Ensemble-Werkzeug: node .ensemble/cloud.mjs tool ${job.id} <name> '<json>'  (Liste: node .ensemble/cloud.mjs tools)`)
   out.push(`- Datei für den Menschen: node .ensemble/cloud.mjs file ${job.id} <pfad>`)
@@ -121,18 +121,6 @@ function listRoutines(state) {
   const text = show(state, 'state/routines.json')
   const routines = text ? JSON.parse(text) : []
   return JSON.stringify(routines.filter((r) => !r.deletedAt).map((r) => ({ id: r.id, title: r.title, enabled: r.enabled, schedule: r.schedule, prompt: r.prompt })))
-}
-
-async function askPlan(state, name, input) {
-  const paths = [
-    ...['state/series.json', 'state/streak.json', 'state/learn/subjects.json', 'memory/lernen.md', '.ensemble/LERNEN.md'],
-    ...['state/plan', 'state/feeds', 'state/learn/sets', 'state/learn/progress'].flatMap((dir) => list(state, dir).map((n) => `${dir}/${n}`)),
-  ]
-  const texts = readMany(state, paths)
-  const { timezone } = settings(state)
-  if (timezone) process.env.TZ = timezone
-  const plan = await import('./plan.mjs')
-  return plan[name](Object.fromEntries(paths.map((path, n) => [path, texts[n]])), input)
 }
 
 function addFile(state, id, path, name) {

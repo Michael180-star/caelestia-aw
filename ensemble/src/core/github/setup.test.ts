@@ -3,6 +3,7 @@ import { createGitHub } from './api'
 import { FakeGitHub } from './fake'
 import { RepoSync } from './sync'
 import { storeHost } from '../sync/host'
+import { AGENTS, SETTINGS_FILE, settingsFor } from '../cloud/gear'
 import { compareStamps, installCloudFiles, newRepoUrl, tokenUrl } from './setup'
 
 describe('setup links', () => {
@@ -28,16 +29,29 @@ describe('cloud files', () => {
     await installCloudFiles(gh, new RepoSync(gh, storeHost(), 'main'))
     return fake.files()
   }
-  const hook = (settings: string) => JSON.parse(settings).hooks.PostToolUse[0].hooks[0].command
 
-  it('lets every step of a cloud session count as a sign of life', async () => {
-    expect(hook((await install({ 'README.md': 'Daten' }))['.claude/settings.json'])).toBe('node "$CLAUDE_PROJECT_DIR/.ensemble/cloud.mjs" beat')
+  it('brings along everything the worker loads and the agents its settings name', async () => {
+    const files = await install({ 'README.md': 'Daten' })
+    const loaded = Object.entries(files).flatMap(([path, text]) => (path.endsWith('.mjs') ? [...text.matchAll(/(?:from |import\()'\.\/(\w+\.mjs)'/g)].map((m) => `.ensemble/${m[1]}`) : []))
+    expect(new Set(loaded)).toEqual(new Set(['run', 'hooks', 'plan', 'team', 'page'].map((name) => `.ensemble/${name}.mjs`)))
+    for (const path of [...loaded, '.ensemble/cloud.mjs', '.ensemble/LERNEN.md', '.ensemble/tools.json', ...Object.keys(AGENTS)]) expect(files[path]).toBeTruthy()
+    expect(files[SETTINGS_FILE]).toBe(settingsFor('lean'))
+    expect(files['.ensemble/CLOUD.md']).toContain('.ensemble/ABLAUF.md')
+    expect(files['.ensemble/ABLAUF.md']).toContain('cloud.mjs start')
   })
 
-  it('keeps settings of the person and renews its own', async () => {
+  it('keeps settings of the person and the gear of a run, and renews its own from an older version', async () => {
     const own = '{ "permissions": { "allow": ["Bash(ls)"] } }\n'
-    expect((await install({ 'README.md': 'Daten', '.claude/settings.json': own }))['.claude/settings.json']).toBe(own)
-    const old = JSON.stringify({ hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: 'node .ensemble/cloud.mjs beat' }] }] } })
-    expect(hook((await install({ 'README.md': 'Daten', '.claude/settings.json': old }))['.claude/settings.json'])).toContain('$CLAUDE_PROJECT_DIR')
+    expect((await install({ 'README.md': 'Daten', [SETTINGS_FILE]: own }))[SETTINGS_FILE]).toBe(own)
+    expect((await install({ 'README.md': 'Daten', [SETTINGS_FILE]: settingsFor('links') }))[SETTINGS_FILE]).toBe(settingsFor('links'))
+    for (const command of ['node .ensemble/cloud.mjs beat', 'node "$CLAUDE_PROJECT_DIR/.ensemble/cloud.mjs" beat', 'node "$CLAUDE_PROJECT_DIR/.ensemble/cloud.mjs" hook tool']) {
+      const old = JSON.stringify({ hooks: { PostToolUse: [{ hooks: [{ type: 'command', command }] }] } })
+      expect((await install({ 'README.md': 'Daten', [SETTINGS_FILE]: old }))[SETTINGS_FILE]).toBe(settingsFor('lean'))
+    }
+  })
+
+  it('leaves the files of a newer version alone', async () => {
+    const files = await install({ '.ensemble/VERSION': '1 99.0.0\n', '.ensemble/cloud.mjs': 'neuer' })
+    expect(files).toEqual({ '.ensemble/VERSION': '1 99.0.0\n', '.ensemble/cloud.mjs': 'neuer' })
   })
 })

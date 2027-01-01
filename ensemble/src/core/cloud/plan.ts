@@ -1,4 +1,4 @@
-import type { Feed, PlanItem, PlanSeries } from '../types'
+import type { Feed, PlanItem, PlanSeries, Routine, Task } from '../types'
 import { readSet } from '../learn/format'
 import type { LearnState, Reviews } from '../learn/progress'
 import { checkedText, guideText, learningText, learnLines } from '../learn/text'
@@ -6,6 +6,7 @@ import type { StudySet, StudySubject } from '../learn/types'
 import { changePlan } from '../plan/change'
 import { planText } from '../plan/text'
 import type { PlanState } from '../plan/view'
+import { standing } from '../standing'
 
 type Docs = Record<string, string | null>
 type Input = Record<string, unknown>
@@ -42,6 +43,14 @@ function learnState(docs: Docs): LearnState {
 export function list_plan(docs: Docs, input: Input): Answer {
   const s = learnState(docs)
   return { text: planText(s, Date.now(), input, learnLines(s, Date.now())), queue: false }
+}
+
+export function stand(docs: Docs): Answer {
+  const { read, under } = reader(docs)
+  const now = Date.now()
+  const tasks = byId(under('state/tasks/').flatMap((path) => read<Task | null>(path, null) ?? []))
+  const s = { ...learnState(docs), tasks, routines: byId(read<Routine[]>('state/routines.json', [])) }
+  return { text: standing(s, now, { learning: learnLines(s, now) }), queue: false }
 }
 
 export function change_plan(docs: Docs, input: Input): Answer {

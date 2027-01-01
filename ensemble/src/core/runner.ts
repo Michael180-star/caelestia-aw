@@ -1,6 +1,8 @@
 import type { Account, AccountUsage, Activity, Attachment, Device, Distribution, Effort, Engine, Job, JobState, Message, NotifyKind, PermissionLevel, RunEvent, Task, ToolCall, WorkWhere } from './types'
-import type { CloudJob, RunInfo, RunResult, RunStep, RunTool } from './cloud/protocol'
+import type { CloudJob, Gear, RunInfo, RunResult, RunStep, RunTool } from './cloud/protocol'
+import type { HandBack } from './cloud/hub'
 import { fileKind } from './cloud/protocol'
+import { gearFor } from './cloud/gear'
 import { isGpt, UNREADABLE } from './cloud/chatgpt'
 import { HAND_OVER } from './activity'
 import { cloudReady, executorFor, pcOnline, pickAccount, sooner, usableFor, usableHere, type Wait } from './accounts'
@@ -28,6 +30,8 @@ import { currentModel } from './defaults'
 import { builtinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
 import { firstParagraph, parseReply } from './brief'
 import { handleTool, refusals } from './tools'
+import { needsStanding, standing } from './standing'
+import { learnLines } from './learn/text'
 
 export interface EngineStart {
   jobId: string
@@ -50,6 +54,8 @@ export interface EngineStart {
   origin: string
   createdAt: number
   executor?: Account | null
+  gear: Gear
+  state?: string
 }
 
 export interface EngineRun {
@@ -71,10 +77,10 @@ export class SessionGone extends Error {
 
 export class Requeue extends Error {}
 
-export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou' | 'checking' | 'checked' | 'cloudLost' | 'cloudLostChat' | 'gptWorking' | 'gptSilent' | 'gptHelper' | 'gptLost' | 'gptLostChat' | 'gptUnread' | 'gptRefused'
+export type RunnerText = 'paused' | 'pausedBody' | 'approval' | 'handOver' | 'action' | 'taskDone' | 'budget' | 'budgetBody' | 'needsYou' | 'checking' | 'checked' | 'cloudLost' | 'cloudLostChat' | 'cloudNeeds' | 'cloudNeedsSoon' | 'gptWorking' | 'gptSilent' | 'gptHelper' | 'gptLost' | 'gptLostChat' | 'gptUnread' | 'gptRefused'
 
 export interface CloudView {
-  warm(accountId: string): boolean
+  warm(accountId: string, need: Gear): boolean
   known(run: string): boolean
   readonly collected: boolean
 }
@@ -448,7 +454,7 @@ export class Runner {
     patchTask(taskId, (t) => ({ steps: upsertActivity(t.steps, { ...step, label: ok ? this.deps.text('checked') : step.label, status: ok ? 'done' : 'error' }) }))
   }
 
-  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'createdAt' | 'pin' | 'voice'>>, drive = true): Job {
+  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'createdAt' | 'pin' | 'voice' | 'links' | 'whole'>>, drive = true): Job {
     const now = this.now()
     const job: Job = { id: uid('j'), state: 'pending', waitUntil: null, attempts: 0, origin: store.get().deviceId, createdAt: now, updatedAt: now, ...input }
     upsertJob(job)
@@ -456,9 +462,30 @@ export class Runner {
     return job
   }
 
+  private subject(job: Job) {
+    const s = store.get()
+    const task = job.taskId ? s.tasks[job.taskId] : undefined
+    const routine = job.routineId ? s.routines[job.routineId] : undefined
+    return { task, routine, text: [task?.title, task?.goal, routine?.title, job.prompt, job.notes].filter(Boolean).join('\n') }
+  }
+
+  private gear(job: Job): Gear {
+    const { task, routine, text } = this.subject(job)
+    return gearFor(text, { thrifty: store.get().settings.thrifty, links: job.links || task?.links || routine?.links })
+  }
+
+  private state(job: Job, account: Account): string | undefined {
+    const { routine, text } = this.subject(job)
+    if (account.kind === 'chatgpt' || (!routine?.builtin && !needsStanding(text))) return undefined
+    const s = store.get()
+    const now = this.now()
+    return standing(s, now, { learning: learnLines(s, now) })
+  }
+
   private context(job: Job): PlanContext {
     const s = store.get()
     const now = this.now()
+    const gear = this.gear(job)
     const recentRuns: Record<string, number> = {}
     for (const j of Object.values(s.jobs)) if (j.accountId && now - j.createdAt < RECENT_MS) recentRuns[j.accountId] = (recentRuns[j.accountId] ?? 0) + 1
     return {
@@ -467,7 +494,7 @@ export class Runner {
       distribution: s.settings.distribution,
       now,
       usable: (engine, a) => usableFor(engine, a, s),
-      warm: (a) => this.deps.cloud?.warm(a.id) ?? false,
+      warm: (a) => this.deps.cloud?.warm(a.id, gear) ?? false,
       standIn: s.settings.standIn,
       recentRuns,
       engines: (['local', 'cloud'] as Engine[]).filter((e) => {
@@ -557,6 +584,7 @@ export class Runner {
       return { prompt: `${task ? taskPrompt(task, job.prompt) : job.prompt}\n\n${verifyPrompt()}${notes}` }
     }
     if (job.engine === engine && job.sessionId) return { resume: job.sessionId, prompt: continuePrompt() + notes }
+    if (job.whole) return { prompt: job.prompt + notes }
     if (job.kind === 'chat') {
       const last = s.threads[job.threadId]?.sessions[engine]
       const session = last && !isGpt(last.sessionId) ? last : undefined
@@ -631,8 +659,10 @@ export class Runner {
           checkpoint: own ? job.checkpoint : undefined,
           budgetUsd: job.kind === 'routine' ? s.settings.routineBudgetUsd : s.settings.taskBudgetUsd,
           system: systemPrompt({ settings: s.settings, memory: this.deps.memory(), now: this.now(), where: engine === 'local' ? 'pc' : account.kind === 'chatgpt' ? 'chatgpt' : 'cloud', dirs: engine === 'local' ? this.deps.dirs : undefined }),
+          gear: this.gear(job),
+          state: this.state(job, account),
           model: currentModel(job.kind === 'task' ? s.settings.model : s.settings.chatModel),
-          effort: s.settings.effort,
+          effort: job.kind === 'task' ? s.settings.taskEffort : 'medium',
           permission: s.settings.permission,
           threadId: job.threadId,
           taskId: job.taskId,
@@ -997,7 +1027,8 @@ export class Runner {
     addOutput({ id: file.id, name: file.name, kind: fileKind(file.name), where: { type: 'repo', path: file.path }, taskId: job.taskId })
   }
 
-  cloudResult(job: CloudJob, result: RunResult, info: RunInfo | null): void {
+  cloudResult(job: CloudJob, answer: RunResult, info: RunInfo | null): void {
+    const result = answer.needs ? { ...answer, text: this.deps.text('cloudNeeds', { what: answer.needs }) } : answer
     const s = store.get()
     const now = this.now()
     const prefix = `cloud-${job.id}-`
@@ -1045,16 +1076,31 @@ export class Runner {
     if (notes && job.taskId) this.startTask(job.taskId, notes)
   }
 
-  cloudLost(jobId: string, run: string): boolean {
+  private connect(job: Pick<Job, 'taskId' | 'routineId'>): void {
+    const s = store.get()
+    if (job.taskId && s.tasks[job.taskId]) patchTask(job.taskId, { links: true })
+    if (job.routineId && s.routines[job.routineId]) patchRoutine(job.routineId, { links: true })
+  }
+
+  cloudLost(jobId: string, run: string, why?: HandBack): boolean {
     const job = store.get().jobs[jobId]
     if (!job?.cloud || !OPEN.has(job.state) || job.cloud.run !== run) return true
     const entry = this.release(jobId)
     const redo = job.cloud.redo ?? 0
     const url = job.cloud.url ?? ''
-    if (redo < 1) {
-      if (isGpt(run)) this.problem(job.threadId, jobId, this.deps.text('gptSilent', { url }))
+    if (why === 'links') this.connect(job)
+    if (why || redo < 1) {
+      if (!why && isGpt(run)) this.problem(job.threadId, jobId, this.deps.text('gptSilent', { url }))
       this.forget(job, 'cloud', run)
-      patchJob(jobId, { state: 'pending', engine: undefined, sessionId: undefined, checkpoint: undefined, cloud: { ...job.cloud, run: '', redo: redo + 1 }, notes: this.undelivered(jobId, entry) })
+      patchJob(jobId, {
+        state: 'pending',
+        engine: undefined,
+        sessionId: undefined,
+        checkpoint: undefined,
+        cloud: { ...job.cloud, run: '', redo: why ? redo : redo + 1 },
+        links: job.links || why === 'links' || undefined,
+        notes: this.undelivered(jobId, entry),
+      })
       void this.drive(jobId)
       return true
     }
@@ -1066,14 +1112,18 @@ export class Runner {
     return true
   }
 
-  cloudTakeOver(job: CloudJob, url: string | null): boolean {
+  cloudTakeOver(job: CloudJob, url: string | null, why?: HandBack): boolean {
+    if (why === 'links') this.connect(job)
     const s = store.get()
     const task = job.taskId ? s.tasks[job.taskId] : undefined
     const routine = job.routineId ? s.routines[job.routineId] : undefined
     const bubble = s.messages[cloudBubbleId(job.id)]
     if (job.kind === 'task' && task && !task.deletedAt && (task.status === 'running' || task.status === 'queued' || task.status === 'waiting')) this.startTask(task.id)
     else if (job.kind === 'routine' && routine && !routine.deletedAt && (routine.lastRunAt ?? 0) <= job.createdAt) this.runRoutine(routine.id)
-    else if (job.kind === 'chat' && bubble?.pending) {
+    else if (job.kind === 'chat' && bubble?.pending && why) {
+      this.closeBubble(bubble.id)
+      this.enqueue({ kind: 'chat', threadId: job.threadId, prompt: job.prompt, whole: true, links: why === 'links' || undefined })
+    } else if (job.kind === 'chat' && bubble?.pending) {
       patchMessage(bubble.id, { pending: false })
       appendMessage({ threadId: job.threadId, role: 'event', kind: 'error', text: this.deps.text(isGpt(job.run) ? 'gptLostChat' : 'cloudLostChat', { url: url ?? '' }), jobId: job.id })
     }

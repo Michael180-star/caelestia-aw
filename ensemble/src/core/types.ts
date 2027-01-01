@@ -44,6 +44,14 @@ export interface Spend {
   monthUsd: number
 }
 
+export interface TokenUse {
+  input: number
+  cacheRead: number
+  cacheWrite: number
+  output: number
+  calls: number
+}
+
 export interface AccountUsage {
   fiveHour: LimitWindow | null
   weekly: LimitWindow | null
@@ -180,6 +188,7 @@ export interface Task {
   cancelledAt?: number
   files?: Attachment[]
   learn?: string
+  links?: boolean
   deletedAt?: number
 }
 
@@ -200,6 +209,7 @@ export interface Routine {
   builtin?: Builtin
   threadId: string
   lastRunAt: number | null
+  links?: boolean
   createdAt: number
   updatedAt: number
   deletedAt?: number
@@ -296,6 +306,8 @@ export interface Job {
   holder?: string
   phase?: 'verify' | 'verifying'
   cloud?: { run: string; account: string; url?: string; redo?: number }
+  links?: boolean
+  whole?: boolean
   voice?: boolean
   createdAt: number
   updatedAt: number
@@ -372,7 +384,7 @@ export interface Settings {
   mascots: MascotFrequency
   model: string
   chatModel: string
-  effort: Effort
+  taskEffort: Effort
   instructions: string
   tone: 'warm' | 'neutral' | 'terse'
   length: 'short' | 'normal' | 'long'
@@ -392,7 +404,8 @@ export interface Settings {
   distribution: Distribution
   workWhere: WorkWhere
   verifyTasks: boolean
-  cloudKeepAliveMin: number
+  cloudOpenMin: number
+  thrifty: boolean
   executor: boolean
   executorFallback: 'claude' | 'wait'
   standIn: boolean

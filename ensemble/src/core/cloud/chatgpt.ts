@@ -148,11 +148,11 @@ export const setupMessage = (repo: string) =>
 
 const STATUS: Partial<Record<TaskStatus, string>> = { queued: 'startet gleich', running: 'läuft', 'needs-you': 'braucht den Menschen', waiting: 'wartet auf ein Limit', saved: 'gespeichert, nicht gestartet' }
 
-export function stateText(s: GptState, now: number, learning: string[] = []): string {
+export function stateText(s: GptState, now: number, learning: string[] = [], days = PLAN_DAYS): string {
   const tasks = Object.values(s.tasks).filter((t) => !t.deletedAt && STATUS[t.status]).sort((a, b) => b.updatedAt - a.updatedAt)
   const routines = Object.values(s.routines).filter((r) => !r.deletedAt)
   const section = (title: string, lines: string[]) => (lines.length ? `\n\n${title}:\n${lines.slice(0, LIST_MAX).join('\n')}` : '')
-  return `${planText(s, now, { days: PLAN_DAYS }, learning)}${section('Offene Aufgaben', tasks.map((t) => `- [${t.id}] ${t.title} (${STATUS[t.status]})`))}${section(
+  return `${planText(s, now, { days }, learning)}${section('Offene Aufgaben', tasks.map((t) => `- [${t.id}] ${t.title} (${STATUS[t.status]})`))}${section(
     'Routinen',
     routines.map((r) => `- [${r.id}] ${r.title}${r.enabled ? '' : ' (pausiert)'}: ${JSON.stringify(r.schedule)}`),
   )}`
