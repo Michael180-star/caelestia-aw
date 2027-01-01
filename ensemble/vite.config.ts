@@ -13,7 +13,7 @@ const runner: Plugin = {
   },
 }
 
-const cloudHelper = (name: 'plan' | 'team'): Plugin => {
+const cloudHelper = (name: 'plan' | 'team' | 'page'): Plugin => {
   const id = `virtual:cloud-${name}`
   return {
     name: `ensemble-cloud-${name}`,
@@ -30,7 +30,7 @@ const onlyWoff2: Plugin = {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), runner, onlyWoff2, cloudHelper('plan'), cloudHelper('team')],
+  plugins: [react(), runner, onlyWoff2, cloudHelper('plan'), cloudHelper('team'), cloudHelper('page')],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: { outDir: 'dist', target: 'es2023', chunkSizeWarningLimit: 2000 },
   server: { port: 5173, strictPort: true },
