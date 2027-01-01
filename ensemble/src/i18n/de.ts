@@ -308,6 +308,8 @@ export const de = {
   'act.app.see_screen': 'Schaut auf den Bildschirm',
   'act.app.hand_over': 'Übergibt an dich',
   'act.app.reload_extensions': 'Lädt Erweiterungen neu',
+  'act.app.load_extensions': 'Holt Verbindungen und Erweiterungen dazu',
+  'act.app.read_page': 'Liest eine Webseite',
   'act.app.ausfuehren': 'Gibt ChatGPT einen Auftrag',
   'act.chatgpt': 'ChatGPT: {what}',
   'act.browser': 'Im Browser',

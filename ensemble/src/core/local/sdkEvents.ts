@@ -1,4 +1,4 @@
-import type { RunEvent } from '../types'
+import type { RunEvent, TokenUse } from '../types'
 import { describeTool } from '../activity'
 import { normalizeRateLimit, type RawRateLimit } from '../limits'
 
@@ -6,11 +6,22 @@ interface SdkMapState {
   costUsd: number
   resetsAt: number | null
   tools: Set<string>
+  calls: Set<string>
+  size: number
 }
 
 export function newSdkState(costUsd = 0): SdkMapState {
-  return { costUsd, resetsAt: null, tools: new Set() }
+  return { costUsd, resetsAt: null, tools: new Set(), calls: new Set(), size: 0 }
 }
+
+interface RawUse {
+  input_tokens?: number
+  cache_read_input_tokens?: number
+  cache_creation_input_tokens?: number
+  output_tokens?: number
+}
+
+const readUse = (u: RawUse, calls: number): TokenUse => ({ input: u.input_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, output: u.output_tokens ?? 0, calls })
 
 export function isFinal(e: RunEvent): boolean {
   return e.type === 'done' || e.type === 'error' || e.type === 'limit-hit' || e.type === 'budget'
@@ -22,7 +33,8 @@ type Sdk = {
   subtype?: string
   session_id?: string
   error?: string
-  message?: { content?: Block[] | string }
+  message?: { id?: string; content?: Block[] | string; usage?: RawUse }
+  usage?: RawUse
   event?: { type?: string; delta?: { type?: string; text?: string } }
   rate_limit_info?: RawRateLimit
   total_cost_usd?: number
@@ -51,6 +63,11 @@ export function mapSdkMessage(raw: unknown, s: SdkMapState, now: number): RunEve
       const text = blocks.filter((b) => b.type === 'text' && b.text?.trim()).map((b) => b.text).join('')
       if (m.error && FATAL_ERRORS.has(m.error)) return [{ type: 'error', message: text || m.error, account: m.error }]
       if (m.parent_tool_use_id) return []
+      if (m.message?.id && m.message.usage) {
+        const { input, cacheRead, cacheWrite } = readUse(m.message.usage, 1)
+        s.calls.add(m.message.id)
+        s.size = input + cacheRead + cacheWrite
+      }
       const out: RunEvent[] = []
       if (text) out.push({ type: 'text', text })
       for (const b of blocks) {
@@ -78,6 +95,8 @@ export function mapSdkMessage(raw: unknown, s: SdkMapState, now: number): RunEve
       const spent = total - (total < s.costUsd ? 0 : s.costUsd)
       if (spent > 0) out.push({ type: 'cost', usd: spent })
       s.costUsd = total
+      if (m.usage && s.size) out.push({ type: 'tokens', use: readUse(m.usage, s.calls.size), size: s.size })
+      s.calls.clear()
       if (m.api_error_status === 429) return [...out, { type: 'limit-hit', resetsAt: s.resetsAt }]
       if (m.subtype === 'error_max_budget_usd') return [...out, { type: 'budget' }]
       if (m.subtype === 'success' && !m.is_error) return [...out, { type: 'done', text: m.result ?? '' }]

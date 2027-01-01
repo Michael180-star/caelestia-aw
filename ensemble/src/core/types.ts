@@ -1,3 +1,6 @@
+import type { Gear } from './cloud/protocol'
+import type { SessionMark } from './session'
+
 export type Engine = 'local' | 'cloud'
 export type AccountKind = 'subscription' | 'api' | 'chatgpt'
 export type WorkWhere = 'auto' | 'pc' | 'cloud'
@@ -145,6 +148,7 @@ export interface ThreadSession {
   sessionId: string
   accountId: string
   seenAt: number
+  mark?: SessionMark
 }
 
 export interface Thread {
@@ -183,7 +187,7 @@ export interface Task {
   costUsd: number
   steps: Activity[]
   waitUntil?: number | null
-  session?: { engine: Engine; sessionId: string; accountId: string; url?: string }
+  session?: { engine: Engine; sessionId: string; accountId: string; url?: string; mark?: SessionMark }
   startedAt?: number
   cancelledAt?: number
   files?: Attachment[]
@@ -308,6 +312,7 @@ export interface Job {
   cloud?: { run: string; account: string; url?: string; redo?: number }
   links?: boolean
   whole?: boolean
+  again?: boolean
   voice?: boolean
   createdAt: number
   updatedAt: number
@@ -347,6 +352,7 @@ export type RunEvent =
   | { type: 'output'; output: Omit<Output, 'id' | 'createdAt' | 'updatedAt'> }
   | { type: 'budget' }
   | { type: 'cost'; usd: number }
+  | { type: 'tokens'; use: TokenUse; size: number; gear?: Gear }
   | { type: 'rate-limit'; info: RateLimitInfo }
   | { type: 'limit-hit'; resetsAt: number | null; account?: string }
   | { type: 'usage'; account: string; snapshot: UsageSnapshot }

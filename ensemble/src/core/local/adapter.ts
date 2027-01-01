@@ -61,6 +61,7 @@ export class LocalEngine implements EngineAdapter {
         model: req.model,
         effort: req.effort,
         permission: req.permission,
+        gear: req.gear,
         system: req.system,
         folders: s.folders,
         plugins: s.plugins,

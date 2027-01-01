@@ -14,8 +14,12 @@ export async function fingerprint(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-export function notificationId(tag: string): number {
+function hash31(text: string): number {
   let hash = 0
-  for (let i = 0; i < tag.length; i++) hash = (hash * 31 + tag.charCodeAt(i)) | 0
-  return Math.abs(hash) % 2_000_000_000
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) | 0
+  return hash
 }
+
+export const notificationId = (tag: string): number => Math.abs(hash31(tag)) % 2_000_000_000
+
+export const markOf = (text: string): string => `${text.length.toString(36)}-${(hash31(text) >>> 0).toString(36)}`

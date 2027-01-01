@@ -2,7 +2,7 @@ import type { Account, AccountUsage, Activity, Attachment, Device, Distribution,
 import type { CloudJob, Gear, RunInfo, RunResult, RunStep, RunTool } from './cloud/protocol'
 import type { HandBack } from './cloud/hub'
 import { fileKind } from './cloud/protocol'
-import { gearFor } from './cloud/gear'
+import { gearFor, richest } from './cloud/gear'
 import { isGpt, UNREADABLE } from './cloud/chatgpt'
 import { HAND_OVER } from './activity'
 import { cloudReady, executorFor, pcOnline, pickAccount, sooner, usableFor, usableHere, type Wait } from './accounts'
@@ -24,14 +24,15 @@ import {
   upsertJob,
 } from './actions'
 import { store } from './store'
-import { uid } from './ids'
+import { markOf, uid } from './ids'
 import { filesIn, withFiles } from './attachments'
 import { currentModel } from './defaults'
-import { builtinPrompt, continuePrompt, handOverPrompt, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
+import { builtinPrompt, continuePrompt, handOverPrompt, passed, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
 import { firstParagraph, parseReply } from './brief'
 import { handleTool, refusals } from './tools'
 import { needsStanding, standing } from './standing'
 import { learnLines } from './learn/text'
+import { isWarm, keepSession, type SessionMark } from './session'
 
 export interface EngineStart {
   jobId: string
@@ -123,6 +124,8 @@ export interface PlanContext {
 
 const RELAY_PATIENCE_MS = 2 * 60_000
 const RECENT_MS = 7 * 86_400_000
+const SMALL = { chat: 14_000, task: 30_000, routine: 14_000 }
+const UNKNOWN = 1_000_000
 const OPEN = new Set<JobState>(['pending', 'running', 'waiting'])
 
 export const cloudBubbleId = (jobId: string) => `msg-cloud-${jobId}`
@@ -182,6 +185,8 @@ interface Running {
   answered: Set<string>
   stopped: boolean
   placing: boolean
+  gear: Gear
+  size?: number
 }
 
 export class Runner {
@@ -234,6 +239,7 @@ export class Runner {
     const task = store.get().tasks[taskId]
     if (!task || task.deletedAt) return
     const fresh = task.status === 'saved'
+    const again = task.status === 'done' || undefined
     const prompt = fresh ? '' : withFiles(message, files)
     if (fresh && message) patchTask(taskId, { goal: `${task.goal}\n\n${message}` })
     if (files.length) patchTask(taskId, { files: [...(task.files ?? []), ...files] })
@@ -245,7 +251,7 @@ export class Runner {
       return this.addNote(active, prompt)
     }
     patchTask(taskId, { status: 'queued', waitUntil: null, startedAt: this.now() })
-    this.enqueue({ kind: 'task', threadId: task.threadId, taskId, prompt })
+    this.enqueue({ kind: 'task', threadId: task.threadId, taskId, prompt, again })
   }
 
   runRoutine(routineId: string): void {
@@ -454,7 +460,7 @@ export class Runner {
     patchTask(taskId, (t) => ({ steps: upsertActivity(t.steps, { ...step, label: ok ? this.deps.text('checked') : step.label, status: ok ? 'done' : 'error' }) }))
   }
 
-  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'createdAt' | 'pin' | 'voice' | 'links' | 'whole'>>, drive = true): Job {
+  private enqueue(input: Pick<Job, 'kind' | 'threadId' | 'prompt'> & Partial<Pick<Job, 'taskId' | 'routineId' | 'createdAt' | 'pin' | 'voice' | 'links' | 'whole' | 'again'>>, drive = true): Job {
     const now = this.now()
     const job: Job = { id: uid('j'), state: 'pending', waitUntil: null, attempts: 0, origin: store.get().deviceId, createdAt: now, updatedAt: now, ...input }
     upsertJob(job)
@@ -570,12 +576,30 @@ export class Runner {
       .sort((a, b) => b.createdAt - a.createdAt)[0]
   }
 
-  private conversation(job: Job, engine: Engine): { resume?: string; prompt: string } {
-    const turn = this.turn(job, engine)
+  private system(engine: Engine, account: Account): string {
+    const where = engine === 'local' ? 'pc' : account.kind === 'chatgpt' ? 'chatgpt' : 'cloud'
+    return systemPrompt({ settings: store.get().settings, memory: this.deps.memory(), now: this.now(), where, dirs: engine === 'local' ? this.deps.dirs : undefined })
+  }
+
+  private keeps(job: Job, engine: Engine, account: Account, mark: SessionMark | undefined): boolean {
+    if (engine !== 'local' || !store.get().settings.thrifty) return true
+    return keepSession(mark, { now: this.now(), account: account.id, gear: this.gear(job), system: markOf(this.system(engine, account)), small: SMALL[job.kind] })
+  }
+
+  private loaded(job: Job, engine: Engine, account: Account, resume: string | undefined): Gear {
+    const wanted = this.gear(job)
+    const s = store.get()
+    const known = [job.taskId ? s.tasks[job.taskId]?.session : undefined, s.threads[job.threadId]?.sessions.local]
+    const mark = engine === 'local' && resume ? known.find((x) => x?.sessionId === resume)?.mark : undefined
+    return mark && isWarm(mark, this.now(), account.id) ? richest([wanted, mark.gear]) : wanted
+  }
+
+  private conversation(job: Job, engine: Engine, account: Account): { resume?: string; prompt: string } {
+    const turn = this.turn(job, engine, account)
     return job.voice ? { ...turn, prompt: `${turn.prompt}\n\n${voicePrompt()}` } : turn
   }
 
-  private turn(job: Job, engine: Engine): { resume?: string; prompt: string } {
+  private turn(job: Job, engine: Engine, account: Account): { resume?: string; prompt: string } {
     const notes = job.notes ? `\n\n${job.notes}` : ''
     const s = store.get()
     const task = job.taskId ? s.tasks[job.taskId] : undefined
@@ -587,12 +611,13 @@ export class Runner {
     if (job.whole) return { prompt: job.prompt + notes }
     if (job.kind === 'chat') {
       const last = s.threads[job.threadId]?.sessions[engine]
-      const session = last && !isGpt(last.sessionId) ? last : undefined
+      const session = last && !isGpt(last.sessionId) && this.keeps(job, engine, account, last.mark) ? last : undefined
       const missed = this.threadMessages(job.threadId).filter((m) => m.createdAt < job.createdAt && (!session || m.createdAt > session.seenAt))
       const context = transcript(missed, !!session, new Set(s.accounts.filter((a) => a.kind === 'chatgpt').map((a) => a.id)))
       return { resume: session?.sessionId, prompt: (context ? `${context}\n\n${job.prompt}` : job.prompt) + notes }
     }
-    if (task?.session?.engine === engine && !isGpt(task.session.sessionId)) return { resume: task.session.sessionId, prompt: (job.prompt || continuePrompt()) + notes }
+    const own = task?.session?.engine === engine && !isGpt(task.session.sessionId) ? task.session : undefined
+    if (own && (!job.again || this.keeps(job, engine, account, own.mark))) return { resume: own.sessionId, prompt: (job.prompt || continuePrompt()) + notes }
     return { prompt: (task ? taskPrompt(task, job.prompt, this.question(task)) : job.prompt) + notes }
   }
 
@@ -615,7 +640,7 @@ export class Runner {
   private async launch(job: Job, engine: Engine, account: Account, executor: Account | null = null): Promise<void> {
     const adapter = this.deps.engines[engine]!
     const s = store.get()
-    const { resume, prompt } = this.conversation(job, engine)
+    const { resume, prompt } = this.conversation(job, engine, account)
     const own = resume !== undefined && resume === job.sessionId
     let bubble = this.bubble(job)
     if (engine === 'cloud' && bubble && bubble.id !== cloudBubbleId(job.id)) {
@@ -637,6 +662,7 @@ export class Runner {
       answered: new Set(),
       stopped: false,
       placing: false,
+      gear: this.loaded(job, engine, account, resume),
     }
     this.running.set(job.id, entry)
     const attach = this.reattach.delete(job.id) && own
@@ -658,8 +684,8 @@ export class Runner {
           attach,
           checkpoint: own ? job.checkpoint : undefined,
           budgetUsd: job.kind === 'routine' ? s.settings.routineBudgetUsd : s.settings.taskBudgetUsd,
-          system: systemPrompt({ settings: s.settings, memory: this.deps.memory(), now: this.now(), where: engine === 'local' ? 'pc' : account.kind === 'chatgpt' ? 'chatgpt' : 'cloud', dirs: engine === 'local' ? this.deps.dirs : undefined }),
-          gear: this.gear(job),
+          system: this.system(engine, account),
+          gear: entry.gear,
           state: this.state(job, account),
           model: currentModel(job.kind === 'task' ? s.settings.model : s.settings.chatModel),
           effort: job.kind === 'task' ? s.settings.taskEffort : 'medium',
@@ -762,7 +788,7 @@ export class Runner {
         break
       case 'text':
         if (e.delta) {
-          setLive(jobId, { text: (store.get().live[jobId]?.text ?? '') + e.text })
+          if (job.phase !== 'verifying') setLive(jobId, { text: (store.get().live[jobId]?.text ?? '') + e.text })
           break
         }
         entry.text = entry.text ? `${entry.text}\n\n${e.text}` : e.text
@@ -791,6 +817,10 @@ export class Runner {
         if (job.taskId) patchTask(job.taskId, (t) => ({ costUsd: t.costUsd + e.usd }))
         if (entry.account.kind === 'api') setUsage(entry.account.id, (u) => addSpend(u, e.usd, now, store.get().deviceId), emptyUsage())
         break
+      case 'tokens':
+        entry.size = e.size
+        entry.gear = e.gear ?? entry.gear
+        break
       case 'rate-limit':
         setUsage(entry.account.id, (u) => applyRateLimit(u, e.info, now), emptyUsage())
         break
@@ -808,7 +838,7 @@ export class Runner {
         if (store.get().usage[entry.account.id]?.error) setUsage(entry.account.id, accepted, emptyUsage())
         const text = job.kind === 'task' ? e.text || entry.text : entry.text || e.text
         if (this.verifies(job, entry)) this.check(jobId, text)
-        else this.finish(jobId, text)
+        else this.finish(jobId, job.phase === 'verifying' && passed(text) ? '' : text)
         break
       }
       case 'error':
@@ -886,12 +916,19 @@ export class Runner {
     this.running.delete(jobId)
     setLive(jobId, null)
     if (entry) entry.stopped = true
-    if (entry?.session && job?.kind === 'chat') {
-      const session = store.get().threads[job.threadId]?.sessions[entry.engine]
-      if (session?.sessionId === entry.session) setThreadSession(job.threadId, entry.engine, { ...session, seenAt: this.now() })
-    }
+    if (entry?.session && job) this.remember(job, entry)
     queueMicrotask(() => this.tick())
     return entry
+  }
+
+  private remember(job: Job, entry: Running): void {
+    const at = this.now()
+    const local = entry.engine === 'local'
+    const mark = (before: SessionMark | undefined) =>
+      local ? { mark: { at, size: entry.size ?? before?.size ?? UNKNOWN, gear: entry.gear, account: entry.account.id, system: markOf(this.system(entry.engine, entry.account)) } } : {}
+    const session = store.get().threads[job.threadId]?.sessions[entry.engine]
+    if (job.kind === 'chat' && session?.sessionId === entry.session) setThreadSession(job.threadId, entry.engine, { ...session, seenAt: at, ...mark(session.mark) })
+    if (job.taskId && local) patchTask(job.taskId, (t) => (t.session?.sessionId === entry.session ? { session: { ...t.session, ...mark(t.session.mark) } } : {}))
   }
 
   private stopJob(jobId: string): void {

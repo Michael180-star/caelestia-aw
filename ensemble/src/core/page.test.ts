@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageLinks, pageText, readable } from './page'
+import { pageAnswer, pageLinks, pageText, readable } from './page'
 
 const frame = (main: string) => `<!doctype html><html><head><title>Der  Titel &amp; mehr</title><style>p{color:red}</style></head><body>
 <header><a href="/">Start</a></header><nav><ul><li><a href="/a">Menü eins</a></li></ul></nav>
@@ -51,5 +51,31 @@ describe('readable page', () => {
   it('lists links with full addresses, each once', () => {
     const html = '<a href="/a?x=1&amp;y=2">Erster <b>Link</b></a><a href="/a?x=1&amp;y=2">noch einmal</a><a href="#oben">hoch</a><a href="mailto:x@example.test">Mail</a><a href="https://other.test/"><img src="x"></a>'
     expect(pageLinks(html, 'https://example.test/tief/')).toEqual([{ text: 'Erster Link', url: 'https://example.test/a?x=1&y=2' }])
+  })
+})
+
+describe('what came back for an address', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text)
+  const url = 'https://example.test/x'
+
+  it('is a page, its links or plain text', () => {
+    expect(pageAnswer(bytes('<title>T</title><p>Hallo</p><a href="/b">Mehr</a>'), 'text/html; charset=utf-8', url, '')).toBe(`T\n${url}\n\nHallo\n\nMehr`)
+    expect(pageAnswer(bytes('<a href="/b">Mehr</a>'), 'text/html', url, 'links')).toBe('Mehr: https://example.test/b')
+    expect(pageAnswer(bytes('<p>nichts</p>'), '', url, 'links')).toBe('Keine Links gefunden.')
+    expect(pageAnswer(bytes('{"a":1}'), 'application/json', url, '')).toBe(`${url}\n\n{"a":1}`)
+  })
+
+  it('reads the letters as the page says', () => {
+    expect(pageAnswer(Uint8Array.from([0x3c, 0x70, 0x3e, 0xfc]), 'text/html; charset=iso-8859-1', url, '')).toContain('ü')
+    expect(pageAnswer(Uint8Array.from([...bytes('<meta charset="windows-1252"><p>'), 0x80]), 'text/html', url, '')).toContain('€')
+    expect(pageAnswer(bytes('<p>ü'), 'text/html; charset=gibt-es-nicht', url, '')).toContain('ü')
+  })
+
+  it('goes on where the last piece ended', () => {
+    expect(pageAnswer(bytes('abcdef'), 'text/plain', url, '3')).toBe(`${url}\n\ndef`)
+  })
+
+  it('says nothing when it is a file', () => {
+    expect(pageAnswer(bytes('%PDF'), 'application/pdf', url, '')).toBeNull()
   })
 })

@@ -173,3 +173,25 @@ export function pageLinks(html: string, base: string): PageLink[] {
   }
   return [...found].map(([url, text]) => ({ text, url }))
 }
+
+function letters(raw: Uint8Array, type: string): string {
+  const named = /charset=["']?([\w-]+)/i.exec(type) ?? /charset=["']?([\w-]+)/i.exec(new TextDecoder('latin1').decode(raw.subarray(0, 2048)))
+  try {
+    return new TextDecoder(named?.[1] ?? 'utf-8').decode(raw)
+  } catch {
+    return new TextDecoder().decode(raw)
+  }
+}
+
+export function pageAnswer(raw: Uint8Array, type: string, url: string, part: string): string | null {
+  const isPage = !type || /html/i.test(type)
+  if (!isPage && !/^text\/|json|xml|javascript|csv|yaml/i.test(type)) return null
+  const text = letters(raw, type)
+  if (part === 'links') return pageLinks(text, url).map((l) => `${l.text}: ${l.url}`).join('\n') || 'Keine Links gefunden.'
+  const from = Number(part) || 0
+  return isPage ? pageText(text, url, from) : piece(text, [url], from)
+}
+
+export function fileEnding(type: string, url: string): string {
+  return /\.[a-z0-9]{1,5}$/i.exec(new URL(url).pathname)?.[0] ?? `.${/\/([a-z0-9]+)/i.exec(type)?.[1] ?? 'bin'}`
+}

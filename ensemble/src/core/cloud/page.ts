@@ -1,1 +1,1 @@
-export { pageLinks, pageText, piece } from '../page'
+export { fileEnding, pageAnswer } from '../page'

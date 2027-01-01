@@ -310,6 +310,8 @@ export const en: Record<Key, string> = {
   'act.app.see_screen': 'Looking at the screen',
   'act.app.hand_over': 'Handing over to you',
   'act.app.reload_extensions': 'Reloading extensions',
+  'act.app.load_extensions': 'Bringing in connections and extensions',
+  'act.app.read_page': 'Reading a web page',
   'act.app.ausfuehren': 'Handing a job to ChatGPT',
   'act.chatgpt': 'ChatGPT: {what}',
   'act.browser': 'In the browser',

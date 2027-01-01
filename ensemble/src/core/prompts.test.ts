@@ -89,4 +89,15 @@ describe('transcript', () => {
     const lines = transcript([say('user', 'Hallo'), say('assistant', 'Hi', 'a'), say('assistant', 'Servus', 'g'), say('assistant', 'Alt')], false, new Set(['g']))
     expect(lines).toContain('Mensch: Hallo\nClaude: Hi\nChatGPT: Servus\nClaude: Alt')
   })
+
+  it('keeps the last exchange long and everything before it short', () => {
+    const say = (role: Message['role'], text: string) => ({ id: text, threadId: 't', role, text, createdAt: 1, updatedAt: 1 }) as Message
+    const long = (from: string, to: string, n: number) => `${from} ${'bla '.repeat(n)}${to}`
+    const text = transcript([say('user', 'Uralt'), ...Array.from({ length: 20 }, (_, i) => say('assistant', long(`Alt ${i}`, `Ende ${i}`, 400))), say('user', long('Frage', 'Fragenende', 300)), say('assistant', long('Antwort', 'Schluss', 3000))])
+    expect(text.length).toBeLessThan(9000)
+    expect(text).toMatch(/Claude: Antwort bla [^]* … [^]* bla Schluss$/)
+    expect(text).toContain(long('Frage', 'Fragenende', 300))
+    expect(text).toMatch(/Claude: Alt 19 bla [^]* … [^]* bla Ende 19\n/)
+    expect(text).not.toContain('Uralt')
+  })
 })

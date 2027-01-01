@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, extname, join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { HERE, HOME, TMP, POLL_MS, BEAT_MS, WAIT_MS, STALE_MS, MAX_FILE, sleep, json, print, die, git, retry, grab, release, locked, load, save, fetchBase, show, settings, readMany, list, unpack, pack, setFile, bump, push, inboxDir, pending, news, head, askPlan, situation, open, take, keepAlive, end, close, toolSpecs, addStep, github, partner, pushOrder, dropOrders, replyTo, finish } from './run.mjs'
 import { brief, hook } from './hooks.mjs'
 
@@ -146,7 +146,7 @@ const over = (args, status, ok) =>
 async function web(address = '', part = '') {
   const url = URL.canParse(address) ? new URL(address) : null
   if (!url || !/^https?:$/.test(url.protocol)) die('Das ist keine Webadresse. Sie beginnt mit https://.')
-  const { pageLinks, pageText, piece } = await import('./page.mjs')
+  const { fileEnding, pageAnswer } = await import('./page.mjs')
   const dir = join(TMP, 'ensemble-web')
   const file = join(dir, createHash('sha256').update(url.href).digest('hex').slice(0, 16))
   mkdirSync(dir, { recursive: true })
@@ -159,24 +159,12 @@ async function web(address = '', part = '') {
     writeFileSync(`${file}.json`, json({ type: type.toLowerCase(), final }))
   }
   const { type, final } = JSON.parse(readFileSync(`${file}.json`, 'utf8'))
-  const raw = existsSync(file) ? readFileSync(file) : Buffer.alloc(0)
-  const isPage = !type || /html/.test(type)
-  if (!isPage && !/^text\/|json|xml|javascript|csv|yaml/.test(type)) {
-    const ending = /^\.[a-z0-9]{1,5}$/i.test(extname(new URL(final).pathname)) ? extname(new URL(final).pathname) : `.${/\/([a-z0-9]+)/.exec(type)?.[1] ?? 'bin'}`
-    renameSync(file, `${file}${ending}`)
-    rmSync(`${file}.json`)
-    return print(`Das ist keine Seite, sondern eine Datei (${type}). Öffne sie mit Read: ${file}${ending}`)
-  }
-  const named = /charset=["']?([\w-]+)/.exec(type) ?? /charset=["']?([\w-]+)/i.exec(raw.subarray(0, 2048).toString('latin1'))
-  let text
-  try {
-    text = new TextDecoder(named?.[1] ?? 'utf-8').decode(raw)
-  } catch {
-    text = raw.toString('utf8')
-  }
-  const from = Number(part) || 0
-  if (part === 'links') return print(pageLinks(text, final).map((l) => `${l.text}: ${l.url}`).join('\n') || 'Keine Links gefunden.')
-  print(isPage ? pageText(text, final, from) : piece(text, [final], from))
+  const answer = pageAnswer(existsSync(file) ? readFileSync(file) : Buffer.alloc(0), type, final, part)
+  if (answer !== null) return print(answer)
+  const path = `${file}${fileEnding(type, final)}`
+  renameSync(file, path)
+  rmSync(`${file}.json`)
+  print(`Das ist keine Seite, sondern eine Datei (${type}). Öffne sie mit Read: ${path}`)
 }
 
 const commands = {

@@ -1,3 +1,4 @@
+import type { Gear } from '../core/cloud/protocol'
 import type { Listing, Place, TeamsProblem } from '../core/learn/teams'
 import type { ReminderText } from '../core/plan/remind'
 import type { Builtin, Connector, Device, PermissionLevel, RunEvent, ToolCall, ToolSpec, UsageSnapshot } from '../core/types'
@@ -13,6 +14,7 @@ export interface LocalRunRequest {
   model: string
   effort: string
   permission: PermissionLevel
+  gear: Gear
   system: string
   folders: string[]
   plugins: string[]

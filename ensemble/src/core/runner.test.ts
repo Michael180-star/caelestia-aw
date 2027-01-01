@@ -957,6 +957,24 @@ describe('cloud work', () => {
     expect(notes).toContain('done')
   })
 
+  it('a passed check keeps the summary that was there', async () => {
+    const { runner, local } = setup()
+    const task = createTask({ title: 'Bericht', goal: 'Schreiben' })
+    runner.startTask(task.id)
+    await flush()
+    local.emit({ type: 'session', sessionId: 's1' })
+    local.emit({ type: 'done', text: 'Bericht steht.\n\nEr liegt unter Ensemble/Bericht.' })
+    await flush()
+    local.emit({ type: 'session', sessionId: 's1' })
+    local.emit({ type: 'text', text: 'PASS', delta: true })
+    expect(store.get().live[local.starts[1].jobId]?.text ?? '').toBe('')
+    local.emit({ type: 'text', text: '**PASST.**' })
+    local.emit({ type: 'done', text: '**PASST.**' })
+    await flush()
+    expect(store.get().tasks[task.id]).toMatchObject({ status: 'done', summary: 'Bericht steht.\n\nEr liegt unter Ensemble/Bericht.' })
+    expect(Object.values(store.get().messages).find((m) => m.kind === 'task-update')?.text).toBe('Bericht steht.')
+  })
+
   it('tasks think with the main model, chats answer with the chat model', async () => {
     patchSettings({ model: 'claude-fable-5-2', chatModel: 'claude-haiku-5-5' })
     const { runner, local } = setup()
@@ -1408,5 +1426,150 @@ describe('cloud work', () => {
         expect(cloud.starts.map((s) => s.account.id)).toEqual(standIn ? ['gpt'] : [])
       }
     })
+  })
+})
+
+describe('keeping talks small on the PC', () => {
+  const MIN = 60_000
+  const use = { input: 1, cacheRead: 2, cacheWrite: 3, output: 4, calls: 1 }
+  const words = ['Erzähl mir was über Säuren', 'Und Basen?', 'Danke, und jetzt Salze']
+  const wait = (ms: number) => vi.setSystemTime((clock += ms))
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    wait(0)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function answer(all: ReturnType<typeof setup>, session: string, text: string, size: number, gear: 'lean' | 'links' = 'lean') {
+    all.local.emit({ type: 'session', sessionId: session })
+    wait(1000)
+    all.local.emit({ type: 'text', text })
+    all.local.emit({ type: 'tokens', use, size, gear })
+    all.local.emit({ type: 'done', text })
+    await flush()
+  }
+
+  async function chat(over: Partial<RunnerDeps> = {}, size = 40_000, gear: 'lean' | 'links' = 'lean') {
+    upsertThread(mainThread(clock, 'Ensemble'))
+    const all = setup(over)
+    all.runner.send('main', words[0])
+    await flush()
+    await answer(all, 's1', 'Säuren geben Protonen ab.', size, gear)
+    const say = async (text: string) => {
+      all.runner.send('main', text)
+      await flush()
+      return all.local.starts.at(-1)!
+    }
+    return { ...all, say }
+  }
+
+  it('goes on in the same session while the last answer is fresh', async () => {
+    const { say } = await chat()
+    wait(2 * MIN)
+    expect(await say(words[1])).toMatchObject({ resume: 's1', prompt: words[1], gear: 'lean' })
+  })
+
+  it('starts fresh with a recap when a long talk went cold', async () => {
+    const all = await chat()
+    wait(10 * MIN)
+    const start = await all.say(words[1])
+    expect(start.resume).toBeUndefined()
+    expect(start.prompt).toBe(`Bisheriger Verlauf in diesem Kanal (zum Kontext):\nMensch: ${words[0]}\nClaude: Säuren geben Protonen ab.\n\n${words[1]}`)
+    await answer(all, 's2', 'Basen nehmen sie auf.', 9000)
+    wait(MIN)
+    expect((await all.say(words[2])).resume).toBe('s2')
+  })
+
+  it('goes on with a short talk even after a long break', async () => {
+    const { say } = await chat({}, 10_000)
+    wait(3 * HOUR)
+    expect(await say(words[1])).toMatchObject({ resume: 's1', prompt: words[1] })
+  })
+
+  it('starts fresh when a rule or the memory changed somewhere else, not when Claude changed it itself', async () => {
+    let memory = ''
+    const all = await chat({ memory: () => memory }, 9000)
+    memory = '- Mag Tee.'
+    expect((await all.say(words[1])).resume).toBeUndefined()
+    all.local.emit({ type: 'session', sessionId: 's2' })
+    memory = '- Mag Kaffee.'
+    await answer(all, 's2', 'Gemerkt.', 9000)
+    expect((await all.say(words[2])).resume).toBe('s2')
+  })
+
+  it('keeps what was loaded while the talk is warm, and travels light again afterwards', async () => {
+    const all = await chat({}, 30_000, 'links')
+    wait(MIN)
+    expect(await all.say(words[1])).toMatchObject({ resume: 's1', gear: 'links' })
+    await answer(all, 's1', 'Basen nehmen sie auf.', 31_000, 'links')
+    wait(30 * MIN)
+    expect(await all.say(words[2])).toMatchObject({ resume: undefined, gear: 'lean' })
+  })
+
+  it('goes on after an answer that broke off, as long as it is fresh', async () => {
+    const all = await chat()
+    await all.say(words[1])
+    const breakOff = async () => {
+      all.local.emit({ type: 'session', sessionId: 's1' })
+      all.local.emit({ type: 'error', message: 'Netz weg' })
+      wait(31_000)
+      all.runner.tick()
+      await flush()
+    }
+    await breakOff()
+    await breakOff()
+    expect(all.local.starts).toHaveLength(3)
+    expect((await all.say(words[2])).resume).toBe('s1')
+  })
+
+  it('always goes on when saving is switched off', async () => {
+    patchSettings({ thrifty: false })
+    const { say } = await chat()
+    wait(5 * HOUR)
+    expect(await say(words[1])).toMatchObject({ resume: 's1', gear: 'all' })
+  })
+
+  async function task(size: number, text = 'Bericht steht.') {
+    patchSettings({ verifyTasks: false })
+    const all = setup()
+    const made = createTask({ title: 'Bericht', goal: 'Schreib den Bericht.' })
+    all.runner.startTask(made.id)
+    await flush()
+    await answer(all, 't1', text, size)
+    const more = async (words: string) => {
+      all.runner.startTask(made.id, words)
+      await flush()
+      return all.local.starts.at(-1)!
+    }
+    return { ...all, id: made.id, more }
+  }
+
+  it('a wish for a finished task starts from its summary once the work is long cold', async () => {
+    const { more } = await task(50_000)
+    wait(HOUR)
+    const start = await more('Kürzer bitte')
+    expect(start.resume).toBeUndefined()
+    expect(start.prompt).toContain('Ziel: Schreib den Bericht.\n\nStand vom letzten Lauf: Bericht steht.')
+    expect(start.prompt).toContain('Neue Nachricht dazu: Kürzer bitte')
+  })
+
+  it('a small or fresh task just goes on', async () => {
+    const small = await task(25_000)
+    wait(HOUR)
+    expect(await small.more('Kürzer bitte')).toMatchObject({ resume: 't1', prompt: 'Kürzer bitte' })
+    const fresh = await task(80_000)
+    wait(MIN)
+    expect((await fresh.more('Kürzer bitte')).resume).toBe('t1')
+  })
+
+  it('a task that waits for an answer never loses its work', async () => {
+    const all = await task(80_000)
+    patchTask(all.id, { status: 'needs-you' })
+    wait(8 * HOUR)
+    expect((await all.more('Nimm die zweite')).resume).toBe('t1')
   })
 })

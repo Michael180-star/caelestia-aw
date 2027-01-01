@@ -157,8 +157,10 @@ export function taskPrompt(task: Task, message = '', question = ''): string {
 }
 
 export function verifyPrompt(): string {
-  return 'Prüf jetzt dein Ergebnis, bevor du fertig meldest: Geh das Ziel Punkt für Punkt durch und vergleiche es mit dem, was du abgeliefert hast. Fehlt etwas oder stimmt etwas nicht, erledige es jetzt. Schreib danach die endgültige Zusammenfassung: was du getan hast, was dabei herauskam und wo die Ergebnisse liegen.'
+  return 'Prüf jetzt dein Ergebnis, bevor du fertig meldest: Geh das Ziel Punkt für Punkt durch und vergleiche es mit dem, was du abgeliefert hast, auch mit den Dateien. Stimmt alles und fehlt nichts, antworte nur mit PASST; dann gilt deine letzte Zusammenfassung. Sonst erledige es jetzt und schreib danach die ganze Zusammenfassung neu: was du getan hast, was dabei herauskam und wo die Ergebnisse liegen.'
 }
+
+export const passed = (text: string) => /^[\s*_"„]*PASST\b/.test(text)
 
 export function probePrompt(): string {
   return 'Das ist nur ein Verbindungstest. Antworte mit dem einen Wort „Bereit“ und benutze keine Werkzeuge.'
@@ -183,14 +185,20 @@ export function continuePrompt(): string {
   return 'Mach dort weiter, wo du aufgehört hast. Die Unterbrechung kam von Ensemble (Limit, Budget oder ein Fehler), nicht von mir.'
 }
 
-export function transcript(messages: Message[], resumed = false, gpt: ReadonlySet<string> = new Set(), maxChars = 12000): string {
+const RECAP = 8000
+const LATEST = 4000
+const EARLIER = 600
+
+const cut = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max * 0.6).trimEnd()} … ${text.slice(-max * 0.4).trimStart()}`)
+
+export function transcript(messages: Message[], resumed = false, gpt: ReadonlySet<string> = new Set()): string {
   const lines: string[] = []
   let size = 0
   for (const m of [...messages].reverse()) {
-    const said = [m.text.trim(), m.files?.length ? `[${m.files.map(fileMark).join(', ')}]` : ''].filter(Boolean).join(' ')
-    if (m.role === 'event' || !said) continue
+    const said = m.role === 'event' ? '' : [cut(m.text.trim(), lines.length < 2 ? LATEST : EARLIER), m.files?.length ? `[${m.files.map(fileMark).join(', ')}]` : ''].filter(Boolean).join(' ')
+    if (!said) continue
     const line = `${m.role === 'user' ? 'Mensch' : m.accountId && gpt.has(m.accountId) ? 'ChatGPT' : 'Claude'}: ${said}`
-    if (size + line.length > maxChars) break
+    if (size + line.length > RECAP && lines.length > 1) break
     lines.unshift(line)
     size += line.length
   }

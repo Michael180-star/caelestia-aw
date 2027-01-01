@@ -1,7 +1,10 @@
+import { app, net } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { basename } from 'node:path'
-import { getSessionInfo, query, type CanUseTool, type EffortLevel, type McpServerConfig, type Options, type Query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { mkdtemp } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import { getSessionInfo, query, type CanUseTool, type EffortLevel, type McpServerConfig, type Options, type Query } from '@anthropic-ai/claude-agent-sdk'
 import { approvalFor, HAND_OVER } from '../../src/core/activity'
+import type { Gear } from '../../src/core/cloud/protocol'
 import { isFinal, mapSdkMessage, newSdkState } from '../../src/core/local/sdkEvents'
 import type { Connector, PermissionLevel, RunEvent, ToolCall, UsageSnapshot } from '../../src/core/types'
 import type { LocalRunRequest } from '../../src/platform/types'
@@ -9,44 +12,20 @@ import { CodexLimit, CodexLogin, type CodexHost, type DynamicTool, type StdioSer
 import { LOCKED_TOOLS, sandboxFor, toolSchema } from '../codex/map'
 import { desktopServers, ownPlugins } from '../pc'
 import { browserOutput, browserServer, claimProfile, findBrowser } from './browser'
-import { binary, claudeEnv } from './claude'
+import { binary, claudeEnv, claudeHome } from './claude'
 import { recordSpend, spentIn } from './costs'
 import type { Logins } from './logins'
-import { nativeTools } from './native'
+import { loadMoreTool, nativeTools } from './native'
+import { extensionsText, sessionOptions, type Kit } from './options'
+import { readPage } from './page'
 import { captureScreen } from './screen'
 import { withStudyFile } from './studyFile'
+import { surroundings } from './surroundings'
+import { Inbox, stages, type Talk } from './talk'
 import { ensembleServer } from './tools'
 
-class Inbox implements AsyncIterable<SDKUserMessage> {
-  private items: SDKUserMessage[] = []
-  private wake: (() => void) | null = null
-  private closed = false
-
-  push(text: string) {
-    if (this.closed) return
-    this.items.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null })
-    this.wake?.()
-  }
-
-  close() {
-    this.closed = true
-    this.wake?.()
-  }
-
-  async *[Symbol.asyncIterator]() {
-    for (;;) {
-      const next = this.items.shift()
-      if (next) yield next
-      else if (this.closed) return
-      else await new Promise<void>((resolve) => (this.wake = resolve))
-    }
-  }
-}
-
-interface Run {
-  inbox: Inbox
+interface Run extends Talk {
   abort: AbortController
-  held: string[]
   approvals: Map<string, (allow: boolean) => void>
   plugins: Set<string>
   query?: Query
@@ -85,7 +64,16 @@ async function connectorServers(list: Connector[]): Promise<Record<string, McpSe
   return Object.fromEntries(entries)
 }
 
-const ASK_FIRST = new Set(['forget', 'see_screen'])
+const ASK_FIRST = new Set(['forget', 'see_screen', 'read_page'])
+const SYSTEMS: Partial<Record<NodeJS.Platform, string>> = { linux: 'Linux', darwin: 'macOS', win32: 'Windows' }
+
+const place = (cwd: string, more: string[]) => {
+  const system = [SYSTEMS[process.platform] ?? process.platform, process.env.XDG_CURRENT_DESKTOP].filter(Boolean).join(', ')
+  return `Dein Arbeitsordner ist ${cwd} (${system}).${more.length ? ` Dazu gehören: ${more.join(', ')}.` : ''}`
+}
+
+let webDir: Promise<string> | null = null
+const webFiles = () => (webDir ??= mkdtemp(join(app.getPath('temp'), 'ensemble-web-')))
 
 const alwaysAsk: Options['hooks'] = {
   PreToolUse: [
@@ -125,6 +113,8 @@ function permissionOptions(level: PermissionLevel, ask: CanUseTool): Partial<Opt
   return { permissionMode: 'default', canUseTool: ask, hooks: level === 'ask-always' ? alwaysAsk : undefined }
 }
 
+const gearOf = (req: LocalRunRequest, full: boolean): Gear => (full ? (req.gear === 'all' ? 'all' : 'links') : 'lean')
+
 export class LocalRuns {
   private runs = new Map<string, Run>()
   private profiles = new Map<string, number>()
@@ -148,7 +138,15 @@ export class LocalRuns {
       setImmediate(() => this.emit(req.runId, { type: 'error', message: SIGNED_OUT, account: 'authentication_failed' }))
       return 'started'
     }
-    const run: Run = { inbox: new Inbox(), abort: new AbortController(), held: [], approvals: new Map(), plugins: new Set([...req.plugins, ...(await ownPlugins()).filter((p) => p.skillsOnly).map((p) => p.path)]) }
+    const run: Run = {
+      inbox: new Inbox(),
+      held: [],
+      more: false,
+      full: req.gear !== 'lean',
+      abort: new AbortController(),
+      approvals: new Map(),
+      plugins: new Set([...req.plugins, ...(await ownPlugins()).filter((p) => p.skillsOnly).map((p) => p.path)]),
+    }
     const ask: CanUseTool = (name, input, { toolUseID, signal }) =>
       new Promise((resolve) => {
         const answer = (allow: boolean) => {
@@ -166,40 +164,54 @@ export class LocalRuns {
       screen: req.screen && !exec,
       handOver: (instruction) => this.handOver(req.runId, run, instruction),
       reload: () => reload(run),
+      page: async (url, part) => readPage(url, part, { dir: await webFiles(), fetch: (to, init) => net.fetch(to, init) }),
       execute: exec ? (task) => this.execute(req, run, exec, { cwd, roots, task }) : undefined,
     })
     const executable = requireBinary()
-    const connectors = { ...(access.own ? await this.logins.servers(cwd) : {}), ...(await connectorServers(req.connectors)) }
     const base = await spentIn(req.resume)
     const found = req.browser ? await findBrowser() : null
-    const browser = req.browser && found?.ready && !(exec && mode?.browser) ? await browserServer(found, await this.claimProfile(req.runId), req.browser.visible) : null
-    const options: Options = {
-      pathToClaudeCodeExecutable: executable,
-      cwd,
-      additionalDirectories: [...(req.folders.length ? [...more, out] : []), await this.filesDir(), ...(browser ? [browserOutput()] : [])],
-      env: { ...claudeEnv(), ...access.env },
-      settingSources: ['user', 'project', 'local'],
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: [req.system, found && !found.ready ? NO_BROWSER : '', exec ? PLANNER : ''].filter(Boolean).join('\n\n') },
-      includePartialMessages: true,
-      resume: req.resume,
-      maxBudgetUsd: req.budgetUsd ?? undefined,
-      model: req.model,
-      effort: req.effort as EffortLevel,
-      ...permissionOptions(req.permission, ask),
-      allowedTools: [...req.tools, ...native].map((t) => t.name).filter((name) => !ASK_FIRST.has(name)).map((name) => `mcp__ensemble__${name}`),
-      disallowedTools: [...(exec ? LOCKED_TOOLS : req.terminal ? [] : ['Bash']), 'mcp__browser__browser_run_code_unsafe'],
-      mcpServers: {
-        ...connectors,
-        ensemble: ensembleServer(req.tools, (name, input) => this.ensembleTool(req.runId, cwd, name, input), native),
-        ...(browser ? { browser } : {}),
-      },
-      plugins: [...run.plugins].map((path) => ({ type: 'local', path })),
-      abortController: run.abort,
+    const browses = !!found?.ready && !(exec && mode?.browser)
+    const around = await surroundings(claudeHome().dir, [cwd, ...more])
+    const kit: Kit = {
+      system: req.system,
+      notes: [found && !found.ready ? NO_BROWSER : '', exec ? PLANNER : ''].filter(Boolean),
+      place: place(cwd, req.folders.length ? [...more, out] : []),
+      guides: around.guides,
+      rules: around.rules,
+      locked: exec ? LOCKED_TOOLS : req.terminal ? [] : ['Bash'],
+      servers: { ...(access.own ? await this.logins.servers(cwd) : {}), ...(await connectorServers(req.connectors)) },
+      plugins: [...run.plugins],
+    }
+    const offer = extensionsText({ browser: browses, servers: Object.keys(kit.servers), plugins: [...kit.plugins.map((path) => basename(path)), ...around.rules.plugins.map((id) => id.split('@')[0])], skills: around.skills })
+    const { hooks: asking, ...permission } = permissionOptions(req.permission, ask)
+    const folders = [...(req.folders.length ? [...more, out] : []), await this.filesDir(), await webFiles()]
+    const open = async (full: boolean) => {
+      const { env, hooks, mcpServers, ...session } = sessionOptions(gearOf(req, full), kit)
+      const browser = full && browses ? await browserServer(found, await this.claimProfile(req.runId), req.browser!.visible) : null
+      const tools = full ? native : [...native, loadMoreTool(offer, () => (run.more = true))]
+      const options: Options = {
+        pathToClaudeCodeExecutable: executable,
+        cwd,
+        additionalDirectories: [...folders, ...(browser ? [browserOutput()] : [])],
+        ...session,
+        env: { ...claudeEnv(), ...access.env, ...env },
+        includePartialMessages: true,
+        resume: run.session ?? req.resume,
+        maxBudgetUsd: req.budgetUsd ?? undefined,
+        model: req.model,
+        effort: req.effort as EffortLevel,
+        ...permission,
+        hooks: { ...asking, ...hooks },
+        allowedTools: [...req.tools, ...tools].map((t) => t.name).filter((name) => !ASK_FIRST.has(name)).map((name) => `mcp__ensemble__${name}`),
+        disallowedTools: [...kit.locked, 'mcp__browser__browser_run_code_unsafe'],
+        mcpServers: { ...mcpServers, ensemble: ensembleServer(req.tools, (name, input) => this.ensembleTool(req.runId, cwd, name, input), tools), ...(browser ? { browser } : {}) },
+        abortController: run.abort,
+      }
+      return (run.query = query({ prompt: run.inbox, options }))
     }
     this.runs.set(req.runId, run)
     run.inbox.push(req.prompt)
-    run.query = query({ prompt: run.inbox, options })
-    void this.consume(req.runId, run, run.query, base)
+    void this.consume(req, run, stages(run, open, run.abort.signal), base)
     return 'started'
   }
 
@@ -273,7 +285,8 @@ export class LocalRuns {
     return this.ask(runId, run, approvalFor(`handover-${randomUUID()}`, HAND_OVER, { instruction }, { label: 'app.hand_over', detail: instruction }))
   }
 
-  private async consume(runId: string, run: Run, messages: AsyncIterable<unknown>, base: number) {
+  private async consume(req: LocalRunRequest, run: Run, messages: AsyncIterable<unknown>, base: number) {
+    const { runId } = req
     const state = newSdkState(base)
     let finished = false
     const report = (message: string) => {
@@ -286,15 +299,20 @@ export class LocalRuns {
         if (type === 'result' && session_id && state.costUsd > 0) recordSpend(session_id, state.costUsd)
         for (const e of events) {
           if (e.type === 'session') run.session = e.sessionId
+          if (e.type === 'done' && run.more) {
+            run.inbox.close()
+            continue
+          }
           if (e.type === 'done' && run.held.length) {
             run.inbox.push(run.held.splice(0).join('\n\n'))
             continue
           }
           if (isFinal(e)) {
             finished = true
+            run.more = false
             run.inbox.close()
           }
-          this.emit(runId, e)
+          this.emit(runId, e.type === 'tokens' ? { ...e, gear: gearOf(req, run.full) } : e)
         }
       }
       report('Claude Code wurde unerwartet beendet.')

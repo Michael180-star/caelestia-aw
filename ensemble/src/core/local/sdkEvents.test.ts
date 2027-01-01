@@ -39,6 +39,19 @@ describe('sdk events', () => {
     ])
   })
 
+  it('says what an answer used and how big the talk has become', () => {
+    const s = newSdkState()
+    const call = (id: string, input: number, read: number, write: number, parent: string | null = null) => ({ type: 'assistant', parent_tool_use_id: parent, message: { id, content: [{ type: 'text', text: 'x' }], usage: { input_tokens: input, cache_read_input_tokens: read, cache_creation_input_tokens: write, output_tokens: 1 } } })
+    for (const m of [call('m1', 3, 0, 8000), call('m1', 3, 0, 8000), call('m2', 4, 8000, 500), call('m9', 1, 0, 90_000, 'agent')]) mapSdkMessage(m, s, now)
+    const result = (output: number) => ({ type: 'result', subtype: 'success', result: 'ok', usage: { input_tokens: 7, cache_read_input_tokens: 8000, cache_creation_input_tokens: 8500, output_tokens: output } })
+    expect(mapSdkMessage(result(300), s, now)).toEqual([
+      { type: 'tokens', use: { input: 7, cacheRead: 8000, cacheWrite: 8500, output: 300, calls: 2 }, size: 8504 },
+      { type: 'done', text: 'ok' },
+    ])
+    mapSdkMessage(call('m3', 2, 8500, 100), s, now)
+    expect(mapSdkMessage(result(20), s, now)[0]).toMatchObject({ type: 'tokens', use: { calls: 1 }, size: 8602 })
+  })
+
   it('cost is reported as the delta of the cumulative total', () => {
     const s = newSdkState()
     mapSdkMessage({ type: 'result', subtype: 'success', total_cost_usd: 0.1, result: 'a' }, s, now)

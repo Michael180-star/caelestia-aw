@@ -34,6 +34,11 @@ describe('local engine', () => {
     expect((await start({ prompt: 'Und jetzt?' })).prompt).toContain('10:05')
   })
 
+  it('says how much a session may bring along', async () => {
+    const { start } = setup()
+    expect((await start({ gear: 'links' })).gear).toBe('links')
+  })
+
   it('sends the plan once per conversation and again when it changed', async () => {
     const { start, tell } = setup()
     expect((await start({ state: 'PLAN A' })).prompt).toMatch(/Jetzt ist .*\n\nPLAN A\n<\/ensemble>\n\nHallo$/)
