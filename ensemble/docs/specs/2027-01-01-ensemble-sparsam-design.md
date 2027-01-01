@@ -158,8 +158,14 @@ Dieselben Abläufe mit 0.8 und 0.9, echtes Claude Code gegen den nachgebauten Se
 In einer echten Cloud-Sitzung kommen bei 0.8 rund 70.000 Tokens Gepäck von Claude Code pro Aufruf dazu, die der
 nachgebaute Server nicht kennt. Der Abstand ist dort eher größer.
 
+Update von 0.8 auf 0.9 mit den fertigen Paketen: Zwei angemeldete Konten, Chat, Plan, Lernset und Repo bleiben, niemand
+muss sich neu anmelden, und ein Gerät mit 0.8 im selben Repo überschreibt die neuen Cloud-Dateien nicht. Diktieren läuft im
+fertigen PC-Paket mit dem Modell aus der beiliegenden Handy-App.
+
 ## Grenzen
 
 - Die Zahlen sind mit dem echten Claude Code gemessen, aber ohne echte Cloud-Sitzung. Wie viel Anthropic dort selbst noch
   dazulegt, weiß man erst nach dem ersten echten Lauf; die Anzeige „Verbrauch“ macht es sichtbar.
 - Namen und englische Wörter mitten im deutschen Satz bleiben für das kleine Modell schwer.
+- Das nachgebaute Handy ist zu langsam, um sein Mikrofon rechtzeitig abzufragen, und liefert der App nur Stille. Dieselben
+  Klassen mit dem Android-Modell haben dort stattdessen eine echte Aufnahme aus einer Datei bekommen und fehlerfrei erkannt.
