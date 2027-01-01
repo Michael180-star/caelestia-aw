@@ -133,7 +133,7 @@ Fehler, TinyASR 7,7 %.
 
 Jede Antwort bringt ihre Zahlen mit: am PC aus dem Ergebnis des Agent SDK, in der Cloud aus dem Protokoll der Sitzung.
 Einstellungen → „Verbrauch“ zeigt die letzten sieben Tage nach Chat, Aufgaben und Routinen und wie viel davon aus dem
-Zwischenspeicher kam. An einer Antwort steht die Zahl in den Details.
+Zwischenspeicher kam. An einer Antwort steht die Zahl unter den Zwischenschritten, an einer Aufgabe in den Details.
 
 ## Update
 
@@ -141,6 +141,22 @@ Zwischenspeicher kam. An einer Antwort steht die Zahl in den Details.
   Anmeldungen und Tokens stehen.
 - Die neuen Cloud-Dateien schreibt das erste Gerät mit 0.9 selbst ins Datenrepo. Der Text in der Routine bleibt gleich.
 - Neue Einstellungen bekommen neue Namen. Ein Gerät mit 0.8 übersieht sie, statt sie zu überschreiben.
+
+## Ergebnis (gemessen)
+
+Dieselben Abläufe mit 0.8 und 0.9, echtes Claude Code gegen den nachgebauten Server, in Modellaufrufen und Einheiten:
+
+| Ablauf | 0.8 | 0.9 |
+| --- | --- | --- |
+| Cloud, drei Chat-Nachrichten | 14 Aufrufe, 68.400 | 4 Aufrufe, 10.300 |
+| Cloud, eine Aufgabe mit vier Arbeitsschritten und Endkontrolle | 10 Aufrufe, 74.500 | 6 Aufrufe, 21.200 |
+| PC, sechs Chat-Nachrichten, dazwischen 75 Minuten Pause | 9 Aufrufe, 86.700 | 6 Aufrufe, 20.000 |
+| PC, eine Aufgabe mit vier Arbeitsschritten und Endkontrolle | 8 Aufrufe, 58.700 | 6 Aufrufe, 18.700 |
+| PC, Morgen-Brief | 4 Aufrufe, 42.100 | 1 Aufruf, 8.600 |
+| Check-in, wenn nichts ansteht | jedes Mal ein Lauf | kein Aufruf |
+
+In einer echten Cloud-Sitzung kommen bei 0.8 rund 70.000 Tokens Gepäck von Claude Code pro Aufruf dazu, die der
+nachgebaute Server nicht kennt. Der Abstand ist dort eher größer.
 
 ## Grenzen
 

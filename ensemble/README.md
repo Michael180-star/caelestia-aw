@@ -21,6 +21,9 @@ In einem Fork muss Actions dafür einmal eingeschaltet werden.
 
 Ein Tag `ensemble-v*` hängt alle Pakete zusätzlich an ein Release.
 
+**Neue Version:** genauso installieren, einfach über die alte. Chats, Plan, Einstellungen, Anmeldungen und Zugänge bleiben,
+und an der Cloud-Routine ändert sich nichts.
+
 ## Erster Start
 
 1. **PC:** Mit der E-Mail deines Claude-Abos anmelden. Ensemble lädt dafür Claude Code (etwa 300 MB) und öffnet den
@@ -151,6 +154,24 @@ ins Fenster. Was du einbaust, liegt wie jede andere Datei etwa 30 Tage in deinem
 - **5-Stunden-Limit:** Ensemble wechselt zum nächsten Konto oder wartet und macht danach von selbst weiter.
 - **Budgets:** pro API-Schlüssel ein Tages- und Monatsbudget, dazu ein Budget pro Aufgabe und pro Routine.
 
+### Sparsam arbeiten
+
+Das Limit soll für die Arbeit draufgehen, nicht fürs Drumherum. Der Schalter *Einstellungen → Sparsam arbeiten* ist ab
+Werk an:
+
+- **Kleines Gepäck:** Claude bekommt nur mit, was der Auftrag braucht. Verbindungen, Plugins und Browser kommen dazu,
+  sobald er sie braucht.
+- **Cloud:** Abholen, Melden und Warten erledigt Ensemble selbst, ohne dass Claude dafür rechnet. Ein Lauf bleibt danach
+  noch 45 Minuten offen und nimmt neue Nachrichten an.
+- **Nach einer Pause** liest Claude nicht den ganzen Verlauf neu, sondern fängt mit einer kurzen Zusammenfassung an.
+- **Routinen** mit Plan und Stand im Gepäck brauchen einen einzigen Aufruf. Steht beim Check-in nichts an, läuft er gar
+  nicht erst.
+- **Denkstufe bei Aufgaben:** ab Werk *Mittel*. Höher ist gründlicher und kostet mehr.
+
+*Konten & Limits → Wofür deine Token draufgehen* zeigt die letzten sieben Tage nach Chat, Aufgaben und Routinen und was am
+meisten gebraucht hat. Bei einer einzelnen Antwort steht die Zahl unter den Zwischenschritten, bei einer Aufgabe in den
+Details.
+
 ## ChatGPT als Ausführer
 
 Mit einem ChatGPT-Abo übernimmt ChatGPT die Handarbeit: Claude plant und prüft, ChatGPT führt aus. Am PC sind das
@@ -199,12 +220,16 @@ Der Text erscheint schon, während du sprichst, und wird am Ende des Satzes noch
 Diktat nicht ab.
 
 - **Deutsch** versteht Ensemble mit einem eigenen Modell, das in der App liegt (TinyASR, 80 MB). Es läuft auf dem Gerät,
-  braucht kein Internet, und deine Stimme verlässt das Gerät nicht.
+  braucht kein Internet, und deine Stimme verlässt das Gerät nicht. Namen und englische Wörter trifft es nicht immer.
 - **Handy:** Gesprochen wird mit der Stimme von Android. Andere Sprachen als Deutsch erkennt Android. Willst du auch
   Deutsch lieber von Android erkennen lassen, gibt es dafür den Schalter *Mit Android zuhören*.
 - **PC:** Für die Stimme im Sprachmodus lädt Ensemble einmalig Piper, etwa 90 MB, für Englisch zusätzlich ein Modell mit
   70 MB. Danach läuft alles offline.
 - **Einstellungen → Sprache & Stimme:** freihändig, Antworten im Chat vorlesen, Stimme, Tempo.
+
+Das deutsche Modell ist [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) in der Fassung
+[für die ONNX Runtime](https://huggingface.co/csukuangfj/sherpa-onnx-tiny-asr-zipformer-de-int8), Lizenz GPL-3.0. Die
+Lizenztexte liegen in der App unter [`assets/licenses`](android/app/src/main/assets/licenses).
 
 ## Am PC
 

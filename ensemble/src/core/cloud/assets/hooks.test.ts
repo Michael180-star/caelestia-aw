@@ -190,5 +190,5 @@ describe('the answer is the result', () => {
     expect(answers).toBe(6)
     expect(s.result('j6')).toMatchObject({ text: 'Antwort 6' })
     expect(s.alive()).toMatchObject({ ended: true, current: null })
-  }, 20_000)
+  })
 })

@@ -72,6 +72,9 @@ Für jedes Abo, das in der Cloud arbeiten soll, meldet sich der Mensch auf claud
 4. Routine-ID und Token an dich geben. Die ID steht in der Aufruf-Adresse `…/routines/<ID>/fire`. Gibt er dir den
    ganzen `curl`-Befehl, nimm beides daraus.
 
+Spart Limit, muss aber nicht sein: Claude hängt an jede neue Routine alle Konnektoren des Kontos (Gmail, Notion und so
+weiter). Was Ensemble in der Cloud nicht benutzen soll, kann der Mensch in der Routine unter „Konnektoren“ entfernen.
+
 ## 6. Einrichtungsdatei schreiben
 
 Schreib mit deinem Datei-Werkzeug `~/ensemble-einrichtung.json` und setz danach `chmod 600` darauf. Beispiel mit zwei

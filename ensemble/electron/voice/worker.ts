@@ -19,7 +19,8 @@ export interface HearResult {
   error?: string
 }
 
-const OPTIONS: InferenceSession.SessionOptions = { intraOpNumThreads: 2, interOpNumThreads: 1, enableCpuMemArena: false }
+// Ohne „spinning“ schlafen die Fäden zwischen zwei Rechnungen, sonst warten sie mit voller Leistung und brauchen doppelt so viel Strom.
+const OPTIONS: InferenceSession.SessionOptions = { intraOpNumThreads: 2, interOpNumThreads: 1, enableCpuMemArena: false, extra: { session: { intra_op: { allow_spinning: '0' } } } }
 
 const port = process.parentPort
 let now: { key: string; asr: Promise<Asr> } | null = null

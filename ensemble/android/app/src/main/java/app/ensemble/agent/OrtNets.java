@@ -9,7 +9,7 @@ import java.nio.FloatBuffer;
 import java.nio.LongBuffer;
 import java.util.Map;
 
-// Die drei Teile des Modells in der ONNX Runtime.
+// Die drei Teile des Modells in der ONNX Runtime. Ohne „spinning“ schlafen die Fäden zwischen zwei Rechnungen, sonst warten sie mit voller Leistung und brauchen doppelt so viel Strom.
 final class OrtNets implements Asr.Nets {
 
     private final OrtEnvironment env = OrtEnvironment.getEnvironment();
@@ -17,11 +17,12 @@ final class OrtNets implements Asr.Nets {
     private final OrtSession decoder;
     private final OrtSession joiner;
 
-    OrtNets(ByteBuffer encoder, ByteBuffer decoder, ByteBuffer joiner, int threads) throws OrtException {
+    OrtNets(ByteBuffer encoder, ByteBuffer decoder, ByteBuffer joiner) throws OrtException {
         try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
-            options.setIntraOpNumThreads(threads);
+            options.setIntraOpNumThreads(2);
             options.setInterOpNumThreads(1);
             options.setCPUArenaAllocator(false);
+            options.addConfigEntry("session.intra_op.allow_spinning", "0");
             this.encoder = env.createSession(encoder, options);
             this.decoder = env.createSession(decoder, options);
             this.joiner = env.createSession(joiner, options);

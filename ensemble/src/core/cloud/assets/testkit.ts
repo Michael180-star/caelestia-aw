@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
+import { vi } from 'vitest'
 import pageCode from 'virtual:cloud-page'
 import planCode from 'virtual:cloud-plan'
 import teamCode from 'virtual:cloud-team'
@@ -49,7 +50,9 @@ function put(root: string, files: Files): void {
   }
 }
 
+// Jeder Aufruf startet echte Programme, auf einem beschäftigten Rechner reichen die üblichen fünf Sekunden nicht.
 export function cloudWorld(files: Files) {
+  vi.setConfig({ testTimeout: 20_000 })
   const root = mkdtempSync(join(tmpdir(), 'ensemble-cloud-'))
   const [origin, device, session, state, bin] = ['origin.git', 'device', 'session', 'tmp', 'bin'].map((name) => join(root, name))
   mkdirSync(state)

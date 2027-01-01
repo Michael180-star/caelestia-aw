@@ -135,7 +135,7 @@ public class Ear extends Plugin {
     }
 
     private Asr model() throws Exception {
-        if (asr == null) asr = new Asr(new OrtNets(asset("encoder.onnx"), asset("decoder.onnx"), asset("joiner.onnx"), Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2))), tokens());
+        if (asr == null) asr = new Asr(new OrtNets(asset("encoder.onnx"), asset("decoder.onnx"), asset("joiner.onnx")), tokens());
         return asr;
     }
 

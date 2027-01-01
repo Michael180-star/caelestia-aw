@@ -76,7 +76,7 @@ describe('while Claude works', () => {
     expect(outs.every((o) => o.includes('Vorgemerkt'))).toBe(true)
     const facts = [1, 2, 3, 4, 5, 6].map((n) => (JSON.parse(w.branchFile(`out/j1/tools/${n}.json`, 'c5')) as { input: { fact: string } }).input.fact)
     expect([...facts].sort()).toEqual(['Fakt 0', 'Fakt 1', 'Fakt 2', 'Fakt 3', 'Fakt 4', 'Fakt 5'])
-  }, 20_000)
+  })
 
   it('repeats rules and job after the conversation was compacted', async () => {
     const { s } = await openRun(w, 'c6', { j1: task('j1') })
