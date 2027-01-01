@@ -55,6 +55,14 @@ export interface TokenUse {
   calls: number
 }
 
+export interface Spent extends TokenUse {
+  id: string
+  kind: JobKind
+  of: string
+  at: number
+  updatedAt: number
+}
+
 export interface AccountUsage {
   fiveHour: LimitWindow | null
   weekly: LimitWindow | null
@@ -285,7 +293,7 @@ export interface MemoryDoc {
   updatedAt: number
 }
 
-type JobKind = 'chat' | 'task' | 'routine'
+export type JobKind = 'chat' | 'task' | 'routine'
 export type JobState = 'pending' | 'running' | 'waiting' | 'done' | 'failed'
 
 export interface Job {
@@ -419,6 +427,7 @@ export interface Settings {
   voiceReadReplies: boolean
   voiceRate: number
   voiceName: string
+  voiceSystem: boolean
   taskBudgetUsd: number
   routineBudgetUsd: number
   notify: Record<NotifyKind, boolean>

@@ -12,6 +12,7 @@ import { ui } from '../state'
 import { megabytes } from '../voice/VoiceSetup'
 import { useVoiceStatus } from '../voice/useVoiceStatus'
 import { SetupChecklist } from './SetupChecklist'
+import { UsageRow } from './Usage'
 
 const ACCENTS = ['#D97757', '#C96442', '#D4A27F', '#7A9E7E', '#6A9BCC', '#B08FD8']
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -135,6 +136,7 @@ export function Settings() {
         <Row label={t('settings.thrifty')} hint={t('settings.thriftyHint')}>
           <Toggle on={s.thrifty} onChange={(thrifty) => set({ thrifty })} />
         </Row>
+        <UsageRow from="settings" />
         <Row label={t('settings.tone')}>
           <Select<SettingsT['tone']>
             value={s.tone}
@@ -281,6 +283,11 @@ function VoiceSection() {
       <Row label={t('settings.voiceRate')}>
         <Slider value={s.voiceRate} min={0.6} max={1.6} step={0.1} onChange={(voiceRate) => set({ voiceRate })} format={(v) => `${v.toFixed(1)}×`} />
       </Row>
+      {status.system && (
+        <Row label={t('settings.voiceSystem')} hint={t('settings.voiceSystemHint')}>
+          <Toggle on={s.voiceSystem} onChange={(voiceSystem) => set({ voiceSystem })} />
+        </Row>
+      )}
       {pack && (
         <Row
           label={t('settings.voicePack')}

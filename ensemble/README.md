@@ -195,10 +195,16 @@ Der runde Knopf im Eingabefeld öffnet den Sprachmodus: Du sprichst, Claude antw
 zu. Antippen unterbricht, das Mikrofon lässt sich stummschalten. Gesprochene Nachrichten stehen mit Mikrofon-Symbol im
 Chat.
 
-- **Handy:** Spracherkennung und Stimme kommen von Android.
-- **PC:** Beim ersten Öffnen lädt Ensemble einmalig Whisper (Erkennung) und Piper (Stimme), etwa 600 MB bei *Genau*
-  oder 230 MB bei *Schnell*. Danach läuft beides offline auf deinem PC.
-- **Einstellungen → Sprache & Stimme:** freihändig, Antworten im Chat vorlesen, Stimme, Tempo, Erkennung.
+Der Text erscheint schon, während du sprichst, und wird am Ende des Satzes noch einmal geprüft. Denkpausen schneiden das
+Diktat nicht ab.
+
+- **Deutsch** versteht Ensemble mit einem eigenen Modell, das in der App liegt (TinyASR, 80 MB). Es läuft auf dem Gerät,
+  braucht kein Internet, und deine Stimme verlässt das Gerät nicht.
+- **Handy:** Gesprochen wird mit der Stimme von Android. Andere Sprachen als Deutsch erkennt Android. Willst du auch
+  Deutsch lieber von Android erkennen lassen, gibt es dafür den Schalter *Mit Android zuhören*.
+- **PC:** Für die Stimme im Sprachmodus lädt Ensemble einmalig Piper, etwa 90 MB, für Englisch zusätzlich ein Modell mit
+  70 MB. Danach läuft alles offline.
+- **Einstellungen → Sprache & Stimme:** freihändig, Antworten im Chat vorlesen, Stimme, Tempo.
 
 ## Am PC
 

@@ -1447,6 +1447,36 @@ describe('cloud work', () => {
   })
 })
 
+describe('writing down what work costs', () => {
+  const use = { input: 10, cacheRead: 200, cacheWrite: 30, output: 4, calls: 1 }
+
+  beforeEach(() => upsertThread(mainThread(clock, 'Ensemble')))
+
+  it('adds up the work and the final check of a task', async () => {
+    const { runner, local } = setup()
+    const task = createTask({ title: 'Recherche', goal: 'Flüge' })
+    runner.startTask(task.id)
+    await flush()
+    for (const text of ['Gefunden.', 'PASST']) {
+      local.emit({ type: 'session', sessionId: 's1' })
+      local.emit({ type: 'tokens', use, size: 1000 })
+      local.emit({ type: 'done', text })
+      await flush()
+    }
+    expect(store.get().tasks[task.id].status).toBe('done')
+    expect(Object.values(store.get().spent)).toEqual([expect.objectContaining({ kind: 'task', of: task.id, at: clock, input: 20, cacheRead: 400, cacheWrite: 60, output: 8, calls: 2 })])
+  })
+
+  it('takes the numbers a cloud answer brings along, also when it failed', async () => {
+    const { runner } = setup()
+    const job = { id: 'j1', run: 'r1', kind: 'chat', threadId: 'main', title: '', model: '', effort: null, prompt: '', createdAt: clock } as unknown as CloudJob
+    runner.cloudResult(job, { status: 'done', text: 'Hallo', at: clock + 5, usage: use }, null)
+    runner.cloudResult({ ...job, id: 'j2' }, { status: 'failed', text: 'Ging nicht', at: clock + 6, usage: use }, null)
+    runner.cloudResult({ ...job, id: 'j3' }, { status: 'done', text: 'Ohne Zahlen', at: clock + 7 }, null)
+    expect(Object.values(store.get().spent).map((s) => [s.id, s.kind, s.of, s.at, s.cacheRead])).toEqual([['cloud-j1', 'chat', 'main', clock + 5, 200], ['cloud-j2', 'chat', 'main', clock + 6, 200]])
+  })
+})
+
 describe('keeping talks small on the PC', () => {
   const MIN = 60_000
   const use = { input: 1, cacheRead: 2, cacheWrite: 3, output: 4, calls: 1 }

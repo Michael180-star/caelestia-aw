@@ -222,6 +222,7 @@ export interface VoiceStatus {
   listen: boolean
   speak: boolean
   voices: VoiceInfo[]
+  system?: boolean
   download?: VoiceDownload
 }
 
@@ -232,6 +233,7 @@ export interface VoiceWant {
 
 export interface ListenOptions {
   language: string
+  system?: boolean
   continuous?: boolean
   onPartial(text: string): void
   onPhase?(mic: boolean, writing: boolean): void

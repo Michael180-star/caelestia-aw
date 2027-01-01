@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Die native Hälfte der ONNX Runtime sucht diese Klassen beim Namen.
+-keep class ai.onnxruntime.** { *; }

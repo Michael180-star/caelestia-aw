@@ -32,7 +32,7 @@ function put(key: string, text: string): void {
 }
 
 async function listen(voice: VoiceBridge, run: Run): Promise<VoiceProblem | 'nothing' | null> {
-  const { language, voiceName } = store.get().settings
+  const { language, voiceName, voiceSystem: system } = store.get().settings
   const { key } = run
   voice.stopSpeaking()
   const status = await voice.status({ language, voice: voiceName })
@@ -45,7 +45,7 @@ async function listen(voice: VoiceBridge, run: Run): Promise<VoiceProblem | 'not
   const field = new Field(ui.draft(key).text, list ? '\n' : ' ')
   const write = (heard: string) => put(key, field.next(ui.draft(key).text, list ? linePerSentence(heard) : heard.replace(/\n/g, ' ')))
   const onPhase = (mic: boolean, writing: boolean) => void (running === run && ui.set({ dictation: { key, mic, writing } }))
-  const heard = await voice.listen({ language, continuous: true, onPartial: write, onPhase })
+  const heard = await voice.listen({ language, system, continuous: true, onPartial: write, onPhase })
   write(heard)
   return heard || run.quiet ? null : 'nothing'
 }

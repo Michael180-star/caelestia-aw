@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { ChevronLeft, Mic } from 'lucide-react'
 import { MAIN_THREAD } from '../../core/defaults'
 import type { Message } from '../../core/types'
+import { onJob } from '../../core/spend'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { Files } from '../files/Files'
@@ -155,6 +156,7 @@ function AssistantMessage({ message }: { message: Message }) {
   const live = useEnsemble((s) => (message.pending && message.jobId ? s.live[message.jobId] : undefined))
   const gpt = useEnsemble((s) => s.accounts.some((a) => a.id === message.accountId && a.kind === 'chatgpt'))
   const typing = useEnsemble((s) => message.pending === true && (!message.jobId || s.jobs[message.jobId]?.state !== 'waiting'))
+  const tokens = useEnsemble((s) => onJob(s.spent, message.jobId))
   const refs = message.taskRefs ?? NO_REFS
   const raw = live?.text ? (message.text ? `${message.text}\n\n${live.text}` : live.text) : message.text
   const { text, linked } = useMemo(() => linkTitles(raw, refs, tasks, sets), [raw, refs, tasks, sets])
@@ -173,7 +175,7 @@ function AssistantMessage({ message }: { message: Message }) {
         </div>
       )}
       {gpt && <div className="msg__author">{t('accounts.chatgpt')}</div>}
-      {(message.activity?.length || live?.activity) && <ActivityLine steps={message.activity ?? []} live={message.pending ? live?.activity : null} />}
+      {(message.activity?.length || live?.activity) && <ActivityLine steps={message.activity ?? []} live={message.pending ? live?.activity : null} tokens={tokens} />}
       {(text || typing) && (
         <div className={`bubble${message.kind === 'task-update' ? ' bubble--update' : ''}`}>
           {text ? <Markdown text={text} /> : <span className="typing" aria-label={t('chat.typing')}><i /><i /><i /></span>}

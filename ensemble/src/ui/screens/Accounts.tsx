@@ -15,6 +15,7 @@ import { useCloudCount, useNow } from '../hooks'
 import { ui } from '../state'
 import { AccountEditor } from './AccountEditor'
 import { useCloudGap } from './Pairing'
+import { UsageRow } from './Usage'
 
 const GROUPS: { kind: AccountKind; title: Key }[] = [
   { kind: 'subscription', title: 'accounts.groupClaude' },
@@ -82,6 +83,9 @@ export function Accounts() {
       <button className="add-card" onClick={() => setEditing({ account: null })}>
         <Plus size={18} /> {t('accounts.add')}
       </button>
+      <Section>
+        <UsageRow from="accounts" />
+      </Section>
       <Section title={t('accounts.distribution')} note={t(`accounts.distribution.${distribution}`)}>
         <div className="card__pad">
           <Segmented<Distribution>

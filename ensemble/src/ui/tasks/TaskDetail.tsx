@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { ArrowUp, Camera, Paperclip } from 'lucide-react'
 import type { Attachment, Message, Task } from '../../core/types'
 import { patchTask } from '../../core/actions'
+import { onTask } from '../../core/spend'
 import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { ApprovalCard } from '../chat/ApprovalCard'
@@ -12,7 +13,7 @@ import { Sheet } from '../components/Sheet'
 import { useApp } from '../context'
 import { Files, Tray } from '../files/Files'
 import { useAttach } from '../files/pick'
-import { stamp, usd } from '../format'
+import { amount, stamp, usd } from '../format'
 import { useNow } from '../hooks'
 import { OutputRow } from '../make/OutputRow'
 import { BLANK, ui, useDraft } from '../state'
@@ -37,6 +38,7 @@ function TaskSheet({ task }: { task: Task }) {
   const messages = useEnsemble((s) => s.messages)
   const { text: note, files, loading } = useDraft(id)
   const attach = useAttach(id)
+  const tokens = useEnsemble((s) => onTask(s.spent, id))
   const own = useMemo(() => Object.values(outputs).filter((o) => o.taskId === id), [outputs, id])
   const approvals = useMemo(
     () => Object.values(messages).filter((m): m is Message & { approval: NonNullable<Message['approval']> } => m.kind === 'approval' && !!m.approval && m.approval.state === 'pending' && !!m.taskRefs?.includes(id)),
@@ -143,6 +145,12 @@ function TaskSheet({ task }: { task: Task }) {
             <dd>
               {account.name} · {task.session?.engine === 'cloud' ? t('output.cloud') : t('output.pc')}
             </dd>
+          </>
+        )}
+        {tokens > 0 && (
+          <>
+            <dt>{t('screen.usage')}</dt>
+            <dd>{t('usage.tokens', { n: amount(tokens, lang) })}</dd>
           </>
         )}
         {task.costUsd > 0 && (

@@ -1,5 +1,5 @@
 import type { State } from '../store'
-import type { Account, AccountUsage, DayResult, Device, Feed, Job, Message, Output, PlanItem, PlanSeries, Routine, Settings, Task, Thread } from '../types'
+import type { Account, AccountUsage, DayResult, Device, Feed, Job, Message, Output, PlanItem, PlanSeries, Routine, Settings, Spent, Task, Thread } from '../types'
 import type { Review } from '../learn/recall'
 import type { StudySet, StudySubject } from '../learn/types'
 import { shared } from '../limits'
@@ -18,6 +18,7 @@ export const paths = {
   streak: '/streak.json',
   subjects: '/learn/subjects.json',
   plan: (at: number) => `/plan/${utcDay(at).slice(0, 7)}.json`,
+  spent: (at: number) => `/spent/${utcDay(at)}.json`,
   feed: (id: string) => `/feeds/${id}.json`,
   set: (id: string) => `/learn/sets/${id}.json`,
   progress: (id: string) => `/learn/progress/${id}.json`,
@@ -90,6 +91,7 @@ export function buildDoc(path: string, s: State): string | null {
   if (path === paths.subjects) return json(values(s.subjects))
   const parts = path.split('/')
   if (parts[1] === 'plan') return json(values(s.plan).filter((i) => paths.plan(i.createdAt) === path))
+  if (parts[1] === 'spent') return json(values(s.spent).filter((i) => paths.spent(i.at) === path))
   if (parts[1] === 'feeds') {
     const feed = s.feeds[parts[2].replace('.json', '')]
     return feed ? json(feed) : null
@@ -152,6 +154,7 @@ export function applyDoc(path: string, content: string, s: State): Partial<State
   const kind = path.split('/')[1]
   if (kind === 'learn') return { sets: mergeById(s.sets, [data as StudySet]) }
   if (kind === 'plan') return { plan: mergeById(s.plan, data as PlanItem[], mergePlan) }
+  if (kind === 'spent') return { spent: mergeById(s.spent, data as Spent[]) }
   if (kind === 'feeds') {
     const feed = data as Feed
     return (s.feeds[feed.id]?.fetchedAt ?? 0) > feed.fetchedAt ? {} : { feeds: { ...s.feeds, [feed.id]: feed } }
@@ -174,6 +177,7 @@ export function allDocKeys(s: State): string[] {
   for (const m of values(s.messages)) keys.add(paths.messages(m.threadId, m.createdAt))
   for (const id of Object.keys(s.tasks)) keys.add(paths.task(id))
   for (const i of values(s.plan)) keys.add(paths.plan(i.createdAt))
+  for (const i of values(s.spent)) keys.add(paths.spent(i.at))
   for (const id of Object.keys(s.feeds)) keys.add(paths.feed(id))
   if (Object.keys(s.series).length) keys.add(paths.series)
   if (Object.keys(s.streak).length) keys.add(paths.streak)

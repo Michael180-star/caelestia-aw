@@ -45,7 +45,7 @@ export function VoiceMode({ voice }: { voice: VoiceBridge }) {
     if (state.phase !== 'listening' || !ready) return
     let live = true
     const s = store.get().settings
-    voice.listen({ language: s.language, onPartial: (text) => live && dispatch({ type: 'partial', text }) }).then(
+    voice.listen({ language: s.language, system: s.voiceSystem, onPartial: (text) => live && dispatch({ type: 'partial', text }) }).then(
       (text) => {
         if (!live) return
         const said = text.trim()

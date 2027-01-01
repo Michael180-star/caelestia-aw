@@ -34,6 +34,7 @@ import { roundPrompt, WEEK_DAYS } from './rounds'
 import { needsStanding, standing } from './standing'
 import { learnLines } from './learn/text'
 import { isWarm, keepSession, type SessionMark } from './session'
+import { spentCloud, spentLocal } from './spend'
 
 export interface EngineStart {
   jobId: string
@@ -822,6 +823,7 @@ export class Runner {
       case 'tokens':
         entry.size = e.size
         entry.gear = e.gear ?? entry.gear
+        spentLocal(job, e.use, now)
         break
       case 'rate-limit':
         setUsage(entry.account.id, (u) => applyRateLimit(u, e.info, now), emptyUsage())
@@ -1076,6 +1078,7 @@ export class Runner {
       if (account && (account.cloud || account.kind === 'chatgpt') && result.status !== 'failed') upsertAccount({ ...account, cloud: { ...account.cloud, testedAt: result.at } })
       return
     }
+    if (result.usage) spentCloud({ ...job, kind: job.kind }, result.usage, result.at)
     if (result.silent) this.problem(job.threadId, job.id, this.deps.text('gptHelper', { url: result.silent.url }))
     const accountId = info?.account
     const task = job.taskId ? s.tasks[job.taskId] : undefined

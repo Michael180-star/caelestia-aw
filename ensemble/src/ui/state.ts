@@ -9,7 +9,7 @@ import type { Session } from './learn/session'
 import type { Cheer } from './plan/cheer'
 
 export type Tab = 'chat' | 'tasks' | 'make'
-export type Screen = 'channels' | 'routines' | 'day' | 'week' | 'learn' | 'streak' | 'connections' | 'memory' | 'accounts' | 'sync' | 'phone' | 'settings' | 'pc'
+export type Screen = 'channels' | 'routines' | 'day' | 'week' | 'learn' | 'streak' | 'connections' | 'memory' | 'accounts' | 'usage' | 'sync' | 'phone' | 'settings' | 'pc'
 
 export interface Topic {
   subject?: string

@@ -33,6 +33,10 @@ export function dayMonth(at: number, lang: Lang): string {
   return new Intl.DateTimeFormat(locale(lang), { day: 'numeric', month: 'long' }).format(at)
 }
 
+export function dayShort(at: number, lang: Lang): string {
+  return new Intl.DateTimeFormat(locale(lang), { weekday: 'short' }).format(at)
+}
+
 export function relative(at: number, now: number, lang: Lang): string {
   const rtf = new Intl.RelativeTimeFormat(locale(lang), { numeric: 'auto' })
   const minutes = Math.round((at - now) / 60_000)
@@ -44,6 +48,10 @@ export function relative(at: number, now: number, lang: Lang): string {
 
 export function usd(amount: number, lang: Lang): string {
   return new Intl.NumberFormat(locale(lang), { style: 'currency', currency: 'USD' }).format(amount)
+}
+
+export function amount(n: number, lang: Lang): string {
+  return new Intl.NumberFormat(locale(lang), { maximumSignificantDigits: 3, notation: n >= 1_000_000 ? 'compact' : 'standard' }).format(n)
 }
 
 export function fileSize(bytes: number, lang: Lang): string {

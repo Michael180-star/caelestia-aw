@@ -78,15 +78,16 @@ Liste aller Skills nennt der Hook bei passenden Aufträgen nur den Pfad.
 ## PC
 
 - **Schlanke Sitzung** für Chat, Aufgaben und Routinen: eigener Systemprompt, sechs eingebaute Werkzeuge, Ensemble-Werkzeuge
-  direkt geladen, keine Plugins, keine Verbindungen, 5-Minuten-Speicher, kein Titel-Aufruf. Gemessen: 9.500 statt 34.900
-  Einheiten für die erste Nachricht.
+  direkt geladen, keine Plugins, keine Verbindungen, 5-Minuten-Speicher, kein Titel-Aufruf. Seltene Werkzeuge holt Claude
+  über die Werkzeugsuche nach, das lässt den Speicher heil. Gemessen: 8.200 statt 34.900 Einheiten für die erste Nachricht.
 - **Volle Sitzung auf Abruf:** Das Werkzeug `load_extensions` startet dieselbe Sitzung mit Browser, Verbindungen, Plugins,
   Skills und Unter-Agenten neu. Seine Beschreibung nennt, was es gibt. Klingt der Auftrag von Anfang an danach, startet
   Ensemble gleich voll.
 - **Frisch statt schwer:** Ist die letzte Antwort länger als fünf Minuten her und der Verlauf groß, fängt eine neue Sitzung
   mit einer kurzen Zusammenfassung an. Sonst läuft die alte weiter.
-- **Stand in der Nachricht:** Uhrzeit, Plan von heute und morgen und offene Aufgaben stehen kurz in jeder Nachricht, nicht
-  im Systemprompt. Der bleibt dadurch gleich (wichtig für den Speicher), und Claude weiß immer, wie spät es ist.
+- **Stand in der Nachricht:** Die Uhrzeit steht in jeder Nachricht, der Plan der nächsten sieben Tage nur, wenn die Worte
+  danach klingen. Im Systemprompt steht nichts davon. Der bleibt dadurch gleich (wichtig für den Speicher), und Claude weiß
+  immer, wie spät es ist.
 - **Denkstufe:** Chat und Routinen mittel, Aufgaben wie eingestellt, ab Werk mittel statt hoch.
 - **Endkontrolle** bleibt Pflicht, antwortet aber nur mit `PASST`, wenn nichts zu ändern ist.
 
@@ -100,23 +101,33 @@ Tests, offene Aufgaben und Reste von gestern gleich mit und brauchen einen Aufru
 
 ## Spracherkennung
 
-Hörtest mit 60 vorgelesenen und 60 frei gesprochenen deutschen Aufnahmen, Fehler in Prozent der Wörter (vorgelesen):
+Hörtest mit denselben 40 deutschen Aufnahmen für jedes Modell (20 vorgelesen, 20 frei gesprochen). Fehler in Prozent der
+Wörter:
 
-| | Fehler | Tempo (Rechenzeit je Sekunde Ton) | Größe |
+| | vorgelesen | frei gesprochen | Größe |
 | --- | --- | --- | --- |
-| Ensemble 0.8 am PC (Whisper small) | 11,4 | 0,17 s | 512 MB |
-| TinyASR Deutsch, 8 Bit | 8,0 | 0,02 s | 80 MB |
-| Parakeet Ultra, 8 Bit | 5,0 | 0,07 s | 672 MB |
+| Ensemble 0.8 am PC (Whisper small) | 11,4 | 13,9 | 512 MB |
+| **TinyASR Deutsch, 8 Bit** | **6,7** | **9,9** | 80 MB |
+| Parakeet Ultra, 8 Bit | 5,4 | 11,9 | 672 MB |
+| Parakeet Redux, 4 Bit | 8,0 | 12,2 | 389 MB |
+| Parakeet v3, 8 Bit | 8,8 | 12,4 | 672 MB |
 
-Am Handy nutzt 0.8 die Erkennung von Android. Laut Modellkarte von TinyASR macht Googles Erkennung auf dem Gerät bei
-deutschen Testaufnahmen 13,6 % Fehler, TinyASR 7,7 %.
+TinyASR ist so gut wie ein achtmal so großes Modell, rechnet fünfmal so schnell und braucht ein Viertel des
+Arbeitsspeichers. Deshalb gibt es nur dieses eine Modell, auf beiden Geräten dasselbe. Am Handy nutzte 0.8 die Erkennung
+von Android. Laut Modellkarte von TinyASR macht Googles Erkennung auf dem Gerät bei deutschen Testaufnahmen 13,6 %
+Fehler, TinyASR 7,7 %.
 
-- **Handy:** TinyASR steckt in der App. Kein Download, kein Netz nötig, kein Abschneiden bei Denkpausen. Die Erkennung von
-  Android bleibt als Rückfall und für andere Sprachen als Deutsch.
-- **PC:** Parakeet Ultra, geladen im Hintergrund, sobald man das Diktat benutzt. Bis es da ist, arbeitet TinyASR, das im
-  Paket liegt. Die alten Whisper-Dateien löscht Ensemble danach.
-- **Mitlesen:** Der Text erscheint schon beim Sprechen. Am Ende hört das Modell den ganzen Satz noch einmal, damit Zusammenhang
-  und Satzzeichen stimmen.
+- **Handy:** Das Modell steckt in der App. Kein Download, kein Netz nötig. Die Erkennung von Android bleibt für andere
+  Sprachen als Deutsch, als Rückfall, falls das Modell auf einem Gerät nicht läuft, und als Schalter in den Einstellungen.
+- **PC:** Die Handy-App liegt dem PC-Paket ohnehin bei, das Modell wird von dort gelesen. Englisch lädt Ensemble nach. Die
+  alten Whisper-Dateien löscht Ensemble, sobald das neue Modell einmal gelaufen ist.
+- **Mitlesen:** Beide Geräte teilen sich dieselbe Logik (`src/core/voice/follow.ts`). Der Text erscheint beim Sprechen. Am
+  Ende hört das Modell den ganzen Satz noch einmal, damit Zusammenhang und Satzzeichen stimmen. Im Sprachmodus gilt ein
+  ganzer Satz nach 0,9 s Stille als fertig, ein angefangener erst nach 2,2 s.
+- **Aufnahme zuerst:** Die Aufnahme beginnt beim Antippen, das Modell lädt daneben (am PC rund 2 s). So geht nichts
+  verloren.
+- **Claudes eigene Spracherkennung** gibt es nur in den offiziellen Programmen (`/voice` in Claude Code, Mikrofon in der
+  App). Das Agent SDK bietet keinen Zugang dazu.
 
 ## Verbrauch
 

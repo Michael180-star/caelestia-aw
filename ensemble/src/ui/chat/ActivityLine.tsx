@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { Activity } from '../../core/types'
+import { useEnsemble } from '../../core/store'
 import { useT } from '../../i18n'
 import { CheckIcon, SpinnerIcon } from '../icons'
+import { amount } from '../format'
 import { activityLabel, activityText, stepCount } from './activity'
 
-export function ActivityLine({ steps, live }: { steps: Activity[]; live?: string | null }) {
+export function ActivityLine({ steps, live, tokens }: { steps: Activity[]; live?: string | null; tokens: number }) {
   const t = useT()
+  const lang = useEnsemble((s) => s.settings.language)
   const [open, setOpen] = useState(false)
   const running = live ? steps.findLast((s) => s.status === 'running') : undefined
   const current = running ? activityText(t, running) : live ? activityLabel(t, live) : null
@@ -28,6 +31,7 @@ export function ActivityLine({ steps, live }: { steps: Activity[]; live?: string
               {activityText(t, s)}
             </li>
           ))}
+          {tokens > 0 && <li>{t('usage.tokens', { n: amount(tokens, lang) })}</li>}
         </ol>
       )}
     </div>
