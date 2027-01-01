@@ -2,31 +2,31 @@ import { describe, expect, it } from 'vitest'
 import { extensionsText, houseRules, sessionOptions } from './options'
 
 const kit = { system: 'SYSTEM', notes: ['BROWSER FEHLT'], guides: [] as string[], rules: { guarded: false, plugins: [] as string[] }, locked: [] as string[], servers: { Gmail: { type: 'http' as const, url: 'https://example.test/mcp' } }, plugins: ['/p/eins'] }
+const SHORT = { promptCacheTtl: '5m', autoMemoryEnabled: false, autoCompactWindow: 100_000, bashOutputMaxChars: 16_000, attribution: false, disableBundledSkills: true }
 
 describe('the lean session on the PC', () => {
   const lean = sessionOptions('lean', kit)
 
-  it('carries its own short instructions, five tools and nothing from the disk or the account', () => {
+  it('carries its own short instructions, few tools and nothing from the disk or the account', () => {
     expect(lean.systemPrompt).toMatch(/^SYSTEM\n\nBROWSER FEHLT\n\n/)
     expect(lean.systemPrompt).toContain('load_extensions')
-    expect(lean.tools).toEqual(['Bash', 'Read', 'Write', 'Edit', 'WebSearch'])
+    expect(lean.tools).toEqual(['Bash', 'Read', 'Write', 'Edit', 'WebSearch', 'ToolSearch'])
     expect(lean.settingSources).toEqual([])
     expect(lean.strictMcpConfig).toBe(true)
     expect(lean.mcpServers).toEqual({})
     expect(lean.plugins).toEqual([])
-    expect(lean.settings).toMatchObject({ syncClaudeAiPlugins: false, syncClaudeAiSkills: false, disableClaudeAiConnectors: true, disableBundledSkills: true, autoMemoryEnabled: false })
-    expect(lean.env).toMatchObject({ ENABLE_TOOL_SEARCH: 'false', ENABLE_CLAUDEAI_MCP_SERVERS: 'false', CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1' })
+    expect(lean.settings).toMatchObject({ ...SHORT, syncClaudeAiPlugins: false, syncClaudeAiSkills: false, disableClaudeAiConnectors: true })
+    expect(lean.env).toMatchObject({ ENABLE_CLAUDEAI_MCP_SERVERS: 'false', CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1' })
   })
 
-  it('writes to the short cache, asks for no title and lets the server do the safety check', () => {
-    expect(lean.settings).toMatchObject({ promptCacheTtl: '5m', autoCompactWindow: 100_000, bashOutputMaxChars: 16_000 })
+  it('asks for no title, keeps rare tools for later and lets the server do the safety check', () => {
     expect(lean.title).toBe('Ensemble')
     expect(lean.settingsDelivery).toBe('initialize')
-    expect(lean.env).toMatchObject({ CLAUDE_CODE_AUTO_MODE_SERVER: '1' })
+    expect(lean.env).toMatchObject({ ENABLE_TOOL_SEARCH: 'true', CLAUDE_CODE_AUTO_MODE_SERVER: '1' })
   })
 
   it('leaves out what is locked', () => {
-    expect(sessionOptions('lean', { ...kit, locked: ['Bash', 'Write', 'Edit'] }).tools).toEqual(['Read', 'WebSearch'])
+    expect(sessionOptions('lean', { ...kit, locked: ['Bash', 'Write', 'Edit'] }).tools).toEqual(['Read', 'WebSearch', 'ToolSearch'])
   })
 
   it('names the instructions a folder brings along', () => {
@@ -47,23 +47,35 @@ describe('the lean session on the PC', () => {
   })
 })
 
-describe('the full session on the PC', () => {
-  it('brings connections, plugins, skills and agents, and still saves where nothing is lost', () => {
-    const links = sessionOptions('links', kit)
-    expect(links.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: 'SYSTEM\n\nBROWSER FEHLT' })
-    expect(links.tools).toBeUndefined()
-    expect(links.settingSources).toEqual(['user', 'project', 'local'])
-    expect(links.mcpServers).toEqual(kit.servers)
-    expect(links.plugins).toEqual([{ type: 'local', path: '/p/eins' }])
-    expect(links.settings).toMatchObject({ promptCacheTtl: '5m', autoCompactWindow: 100_000, enabledPlugins: { 'superpowers@synced': false } })
-    expect(links.hooks).toBeUndefined()
-    expect(links.env).toEqual({ CLAUDE_CODE_AUTO_MODE_SERVER: '1' })
+describe('the session with connections on the PC', () => {
+  const links = sessionOptions('links', kit)
+
+  it('begins word for word like the lean one, so that what is cached stays cached', () => {
+    const lean = sessionOptions('lean', kit)
+    expect(links.systemPrompt).toBe(lean.systemPrompt)
+    expect(links.tools).toEqual([...(lean.tools as string[]), 'Skill'])
+    expect(links.title).toBe('Ensemble')
+    expect(links.env).toMatchObject({ ENABLE_TOOL_SEARCH: 'true', CLAUDE_CODE_AUTO_MODE_SERVER: '1' })
   })
 
-  it('is what it always was when saving is switched off', () => {
+  it('brings connections, plugins and skills, and keeps the costly ones out', () => {
+    expect(links.settingSources).toEqual(['user', 'project', 'local'])
+    expect(links.mcpServers).toEqual(kit.servers)
+    expect(links.strictMcpConfig).toBeUndefined()
+    expect(links.plugins).toEqual([{ type: 'local', path: '/p/eins' }])
+    expect(links.settings).toEqual({ ...SHORT, enabledPlugins: { 'superpowers@synced': false } })
+    expect(links.env).not.toHaveProperty('ENABLE_CLAUDEAI_MCP_SERVERS')
+    expect(links.hooks).toBeUndefined()
+  })
+})
+
+describe('the session with saving switched off', () => {
+  it('is what it always was', () => {
     const all = sessionOptions('all', kit)
+    expect(all.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: 'SYSTEM\n\nBROWSER FEHLT' })
+    expect(all.tools).toBeUndefined()
     expect(all.settings).toBeUndefined()
-    expect(all).toMatchObject({ settingSources: ['user', 'project', 'local'], mcpServers: kit.servers })
+    expect(all).toMatchObject({ settingSources: ['user', 'project', 'local'], mcpServers: kit.servers, plugins: [{ type: 'local', path: '/p/eins' }], env: { CLAUDE_CODE_AUTO_MODE_SERVER: '1' } })
   })
 })
 
@@ -89,7 +101,7 @@ describe('what load_extensions offers', () => {
 
   it('does not promise what is missing', () => {
     const text = extensionsText({ browser: false, servers: [], plugins: [], skills: [] })
-    expect(text).not.toMatch(/Browser/)
+    expect(text).not.toMatch(/Browser|Agent/)
     expect(text).not.toMatch(/\(\)|: ,|undefined/)
   })
 })

@@ -34,6 +34,12 @@ describe('local engine', () => {
     expect((await start({ prompt: 'Und jetzt?' })).prompt).toContain('10:05')
   })
 
+  it('passes a command of Claude Code on as it was typed', async () => {
+    const { start } = setup()
+    expect((await start({ prompt: '/lebenslauf für die Bäckerei', state: 'PLAN' })).prompt).toBe('/lebenslauf für die Bäckerei')
+    expect((await start({ prompt: '/home/alex/notiz.txt lesen' })).prompt).toMatch(/^<ensemble>/)
+  })
+
   it('says how much a session may bring along', async () => {
     const { start } = setup()
     expect((await start({ gear: 'links' })).gear).toBe('links')

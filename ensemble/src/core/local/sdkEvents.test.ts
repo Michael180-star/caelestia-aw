@@ -23,6 +23,13 @@ describe('sdk events', () => {
     ])
   })
 
+  it('does not show how Claude looks up its own tools', () => {
+    const s = newSdkState()
+    const look = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'ToolSearch', input: { query: 'select:mcp__ensemble__create_routine' } }] } }
+    expect(mapSdkMessage(look, s, 1)).toEqual([])
+    expect(mapSdkMessage({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] } }, s, 1)).toEqual([])
+  })
+
   it('subagent output stays out of the chat', () => {
     expect(mapSdkMessage({ type: 'assistant', parent_tool_use_id: 'x', message: { content: [{ type: 'text', text: 'intern' }] } }, newSdkState(), now)).toEqual([])
   })

@@ -12,6 +12,13 @@ describe('what a cloud session takes along', () => {
     for (const text of plain) expect([text, gear(text)]).toEqual([text, 'lean'])
   })
 
+  it('takes connections for a command of Claude Code and everything for a crew of agents', () => {
+    expect([gear('/lebenslauf für die Bäckerei'), gear('/plugin:pruefen')]).toEqual(['links', 'links'])
+    expect([gear('/home/alex/notiz.txt lesen'), gear('1/2 rechnen')]).toEqual(['lean', 'lean'])
+    expect([gear('Nimm dafür Unter-Agenten'), gear('Use three subagents for this')]).toEqual(['all', 'all'])
+    expect(gear('Schreib eine Mail an den Agenten')).toBe('lean')
+  })
+
   it('remembers what a task needed, and takes everything when saving is off', () => {
     expect(gearFor('Was steht heute an?', { thrifty: true, links: true })).toBe('links')
     expect(gearFor('Was steht heute an?', { thrifty: false })).toBe('all')

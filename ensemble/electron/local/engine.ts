@@ -21,7 +21,7 @@ import { readPage } from './page'
 import { captureScreen } from './screen'
 import { withStudyFile } from './studyFile'
 import { surroundings } from './surroundings'
-import { Inbox, stages, type Talk } from './talk'
+import { Inbox, LOADED, stages, type Talk } from './talk'
 import { ensembleServer } from './tools'
 
 interface Run extends Talk {
@@ -65,13 +65,6 @@ async function connectorServers(list: Connector[]): Promise<Record<string, McpSe
 }
 
 const ASK_FIRST = new Set(['forget', 'see_screen', 'read_page'])
-const SYSTEMS: Partial<Record<NodeJS.Platform, string>> = { linux: 'Linux', darwin: 'macOS', win32: 'Windows' }
-
-const place = (cwd: string, more: string[]) => {
-  const system = [SYSTEMS[process.platform] ?? process.platform, process.env.XDG_CURRENT_DESKTOP].filter(Boolean).join(', ')
-  return `Dein Arbeitsordner ist ${cwd} (${system}).${more.length ? ` Dazu gehören: ${more.join(', ')}.` : ''}`
-}
-
 let webDir: Promise<string> | null = null
 const webFiles = () => (webDir ??= mkdtemp(join(app.getPath('temp'), 'ensemble-web-')))
 
@@ -175,7 +168,6 @@ export class LocalRuns {
     const kit: Kit = {
       system: req.system,
       notes: [found && !found.ready ? NO_BROWSER : '', exec ? PLANNER : ''].filter(Boolean),
-      place: place(cwd, req.folders.length ? [...more, out] : []),
       guides: around.guides,
       rules: around.rules,
       locked: exec ? LOCKED_TOOLS : req.terminal ? [] : ['Bash'],
@@ -186,9 +178,15 @@ export class LocalRuns {
     const { hooks: asking, ...permission } = permissionOptions(req.permission, ask)
     const folders = [...(req.folders.length ? [...more, out] : []), await this.filesDir(), await webFiles()]
     const open = async (full: boolean) => {
-      const { env, hooks, mcpServers, ...session } = sessionOptions(gearOf(req, full), kit)
+      const gear = gearOf(req, full)
+      const { env, hooks, mcpServers, ...session } = sessionOptions(gear, kit)
       const browser = full && browses ? await browserServer(found, await this.claimProfile(req.runId), req.browser!.visible) : null
-      const tools = full ? native : [...native, loadMoreTool(offer, () => (run.more = true))]
+      const more = () => {
+        if (full) return LOADED
+        run.more = true
+        return 'Wird geladen.'
+      }
+      const tools = gear === 'all' ? native : [...native, loadMoreTool(offer, more)]
       const options: Options = {
         pathToClaudeCodeExecutable: executable,
         cwd,

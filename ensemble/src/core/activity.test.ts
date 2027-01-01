@@ -8,6 +8,7 @@ it('describes local and cloud tools the same way', () => {
   expect(describeTool('WebSearch', { query: 'Flüge Wien Lissabon' })).toEqual({ label: 'web_search', detail: 'Flüge Wien Lissabon' })
   expect(describeTool('web_fetch', { url: 'https://example.com/a' })).toEqual({ label: 'web_fetch', detail: 'example.com' })
   expect(describeTool('mcp__ensemble__create_task', {})).toEqual({ label: 'app.create_task', detail: '' })
+  expect(describeTool('mcp__ensemble__read_page', { url: 'https://example.com/a' })).toEqual({ label: 'app.read_page', detail: 'example.com' })
   expect(describeTool('mcp__github__list_issues', {})).toEqual({ label: 'mcp', detail: 'github · list_issues' })
   expect(describeTool('Mystery', {})).toEqual({ label: 'tool', detail: 'Mystery' })
 })

@@ -71,7 +71,7 @@ export function mapSdkMessage(raw: unknown, s: SdkMapState, now: number): RunEve
       const out: RunEvent[] = []
       if (text) out.push({ type: 'text', text })
       for (const b of blocks) {
-        if (b.type !== 'tool_use' || !b.id) continue
+        if (b.type !== 'tool_use' || !b.id || b.name === 'ToolSearch') continue
         s.tools.add(b.id)
         out.push({ type: 'activity', activity: { id: b.id, ...describeTool(b.name ?? '', (b.input ?? {}) as Record<string, unknown>), status: 'running', at: now } })
       }

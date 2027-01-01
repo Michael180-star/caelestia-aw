@@ -12,10 +12,14 @@ const MINE = /\b(mein|unser|my|our)\w*(\s+\S+){0,2}\s+(e-?)?(mails?|drive)\b/i
 const RECENT = /\b(neu|letzt|ungelesen|wichtig|new|last|latest|recent|unread)\w*(\s+\S+)?\s+(e-?)?mails?\b/i
 const SENT = /\b(schick|verschick|send|versend|beantwort|antwort|reply|forward|check)\w*\b[^.!?\n]{0,60}\b(e-?)?mails?\b/i
 
-export const needsLinks = (text: string) => [NAMES, BOXES, MINE, RECENT, SENT].some((words) => words.test(text))
+const COMMAND = /^\/[a-z][\w:-]*(\s|$)/i
+const CREW = /\b(sub|unter)-?agent(s|en)?\b/i
+
+export const isCommand = (text: string) => COMMAND.test(text)
+export const needsLinks = (text: string) => [COMMAND, NAMES, BOXES, MINE, RECENT, SENT].some((words) => words.test(text))
 
 export function gearFor(text: string, o: { thrifty: boolean; links?: boolean }): Gear {
-  if (!o.thrifty) return 'all'
+  if (!o.thrifty || CREW.test(text)) return 'all'
   return o.links || needsLinks(text) ? 'links' : 'lean'
 }
 

@@ -1091,7 +1091,7 @@ export const de = {
   'settings.effort': 'Denkstufe bei Aufgaben',
   'settings.effortHint': 'Für Aufgaben am PC. Je höher, desto gründlicher, und desto mehr vom Limit ist weg. Chat, Routinen und die Cloud laufen auf Mittel.',
   'settings.thrifty': 'Sparsam arbeiten',
-  'settings.thriftyHint': 'Claude bekommt nur mit, was der Auftrag braucht. Verbindungen, Plugins und Browser kommen dazu, sobald er sie braucht.',
+  'settings.thriftyHint': 'Claude bekommt nur mit, was der Auftrag braucht. Verbindungen, Plugins und Browser kommen dazu, sobald er sie braucht, Unter-Agenten nur, wenn du sie verlangst.',
   'settings.tone': 'Ton',
   'settings.toneWarm': 'Herzlich',
   'settings.toneNeutral': 'Sachlich',

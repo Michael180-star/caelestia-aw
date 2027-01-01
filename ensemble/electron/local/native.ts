@@ -76,8 +76,4 @@ export function nativeTools(o: NativeOptions) {
   return [...(o.screen ? [seeScreen] : []), handOver, reload, page, ...(delegate ? [delegate] : [])]
 }
 
-export const loadMoreTool = (description: string, load: () => void) =>
-  tool(LOAD_MORE, description, {}, async () => {
-    load()
-    return text('Wird geladen.')
-  })
+export const loadMoreTool = (description: string, load: () => string) => tool(LOAD_MORE, description, {}, async () => text(load()))

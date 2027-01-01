@@ -43,7 +43,7 @@ export const HAND_OVER = 'mcp__ensemble__hand_over'
 
 export function describeTool(name: string, input: Record<string, unknown>): Pick<Activity, 'label' | 'detail'> {
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
-  if (mcp?.[1] === 'ensemble') return { label: `app.${mcp[2]}`, detail: '' }
+  if (mcp?.[1] === 'ensemble') return { label: `app.${mcp[2]}`, detail: input.url ? host(input.url) : '' }
   if (mcp?.[1] === 'browser') return { label: 'browser', detail: input.url ? host(input.url) : short(input.element, 50) }
   if (mcp) return { label: 'mcp', detail: `${mcp[1]} · ${mcp[2]}` }
   const key = name.toLowerCase()

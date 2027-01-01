@@ -2,6 +2,7 @@ import { SessionGone, type EngineAdapter, type EngineRun, type EngineStart } fro
 import type { Connector, RunEvent, Settings, ToolCall } from '../types'
 import type { LocalBridge } from '../../platform/types'
 import { loginRef } from '../accounts'
+import { isCommand } from '../cloud/gear'
 import { PC_TOOLS } from '../toolSpecs'
 import { uid } from '../ids'
 import { isFinal } from './sdkEvents'
@@ -36,6 +37,7 @@ export class LocalEngine implements EngineAdapter {
   }
 
   private message({ prompt, state, resume }: EngineStart, timeZone: string): string {
+    if (isCommand(prompt)) return prompt
     const clock = new Date(this.deps.now?.() ?? Date.now()).toLocaleString('de-AT', { dateStyle: 'full', timeStyle: 'short', timeZone })
     const news = state && !(resume && this.told.get(resume) === state) ? `\n\n${state}` : ''
     return `<ensemble>\nJetzt ist ${clock}.${news}\n</ensemble>\n\n${prompt}`
@@ -45,7 +47,7 @@ export class LocalEngine implements EngineAdapter {
     const runId = uid('run')
     const s = this.deps.settings()
     const hear = (e: RunEvent) => {
-      if (e.type === 'session' && req.state) this.told.set(e.sessionId, req.state)
+      if (e.type === 'session' && req.state && !isCommand(req.prompt)) this.told.set(e.sessionId, req.state)
       emit(e)
     }
     this.handlers.set(runId, { emit: hear, onTool, threadId: req.threadId, taskId: req.taskId })

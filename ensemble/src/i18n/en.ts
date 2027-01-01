@@ -1093,7 +1093,7 @@ export const en: Record<Key, string> = {
   'settings.effort': 'Thinking in tasks',
   'settings.effortHint': 'For tasks on the PC. Higher is more thorough and uses up more of the limit. Chat, routines and the cloud run on medium.',
   'settings.thrifty': 'Save tokens',
-  'settings.thriftyHint': 'Claude only gets what the job needs. Connections, plugins and the browser join as soon as it needs them.',
+  'settings.thriftyHint': 'Claude only gets what the job needs. Connections, plugins and the browser join as soon as it needs them, subagents only when you ask for them.',
   'settings.tone': 'Tone',
   'settings.toneWarm': 'Warm',
   'settings.toneNeutral': 'Neutral',

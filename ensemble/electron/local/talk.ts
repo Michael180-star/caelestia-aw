@@ -33,7 +33,7 @@ export interface Talk {
   full: boolean
 }
 
-export const LOADED = 'Jetzt ist alles geladen: Browser, Verbindungen, Plugins, Skills und Unter-Agenten, soweit es sie hier gibt. Mach mit dem Auftrag weiter.'
+export const LOADED = 'Jetzt ist alles geladen: Browser, Verbindungen, Plugins und Skills, soweit es sie hier gibt. Mach mit dem Auftrag weiter.'
 
 export async function* stages(t: Talk, open: (full: boolean) => Promise<AsyncIterable<unknown>>, stopped?: AbortSignal): AsyncGenerator<unknown> {
   yield* await open(t.full)
