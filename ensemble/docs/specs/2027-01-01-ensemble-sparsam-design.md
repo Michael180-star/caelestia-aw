@@ -1,0 +1,138 @@
+# Ensemble 0.9 – Sparsam, besser hören, einfach drüber installieren
+
+Stand: 1.1.2027 · Grundlage: Nachricht vom 1.1. (Spracherkennung, Update, Token-Effizienz), Messungen mit dem echten
+Claude Code 2.1.354 gegen einen nachgebauten Server, Hörtest mit 120 deutschen Aufnahmen
+
+## Absicht
+
+Ensemble verbraucht zu viel vom Limit, und zwar fürs Reden über das Repository statt für die Arbeit. Das muss weg, sonst
+ist der normale Chat die bessere Wahl. Dazu kommt eine Spracherkennung, mit der man nichts anfangen kann. Und das Update
+darf nichts kosten: drüber installieren, fertig.
+
+## Was heute passiert (gemessen)
+
+„Einheiten“ sind Eingabe-Tokens nach Gewicht: gelesen aus dem Zwischenspeicher ×0,1, geschrieben ×1,25 (5 Minuten) oder
+×2 (1 Stunde), sonst ×1.
+
+| Weg | 0.8 | Grund |
+| --- | --- | --- |
+| Cloud, eine Chat-Nachricht | rund 200.000 | 7 bis 8 Modellaufrufe nur fürs Abholen, Melden und Warten, jeder mit rund 70.000 Tokens Gepäck |
+| PC, erste Nachricht | 34.900 | volles Claude Code mit allen Werkzeugen, Stunden-Speicher zum doppelten Preis, eigener Aufruf für einen Titel |
+| PC, Nachricht nach einer Pause | wie die erste, plus ganzer Verlauf | der Hauptchat fängt nie neu an |
+| Brief, Check-in, Woche | 2 bis 3 Aufrufe | Claude muss den Plan erst holen; läuft auch, wenn nichts ansteht |
+
+## Ziele
+
+1. **Null Modellaufrufe fürs Drumherum.** Abholen, Melden, Warten, Zwischenschritte und Weiterreichen macht Code.
+2. **Kleines Gepäck.** Jede Sitzung bekommt nur, was der Auftrag braucht. Alles andere kommt auf Abruf.
+3. **Nichts geht verloren.** Verbindungen, Plugins, Browser, Unter-Agenten, Endkontrolle bei Aufgaben, ChatGPT in der Cloud
+   und alle Werkzeuge funktionieren weiter.
+4. **Update ohne Handgriff.** Keine neue Anmeldung, kein neuer Token, keine Änderung an der Routine bei Claude. Geräte mit
+   0.8 und 0.9 dürfen gleichzeitig laufen.
+5. **Spracherkennung, die versteht.** Auf dem Gerät, ohne Tokens, mit Satzzeichen, am Handy ohne Download.
+6. **Verbrauch sichtbar.** Echte Zahlen pro Antwort und pro Tag, getrennt nach Chat, Aufgaben und Routinen.
+
+## Nicht-Ziele
+
+- Ein anderer Weg in die Cloud. Alles andere als Routinen braucht gekaufte Tokens oder einen eigenen Server.
+- Die Spracherkennung aus der Claude-App. Es gibt sie nur in den Programmen von Anthropic, eine Schnittstelle dafür gibt es
+  nicht.
+- Billigere Modelle hinter dem Rücken des Nutzers. Welches Modell arbeitet, bleibt eine Einstellung.
+
+## Cloud
+
+Das Repository bleibt der Briefkasten. Neu ist, wer ihn leert: nicht mehr Claude, sondern Hooks von Claude Code, die
+Ensemble über `.claude/settings.json` mitliefert. Sie laufen vor, während und nach Claudes Antwort und kosten nichts.
+
+- **Vor der Antwort** (`UserPromptSubmit`): `cloud.mjs hook prompt` liest die Lauf-Kennung, wartet auf den Auftrag und legt
+  Systemanweisungen, Werkzeugliste und Auftrag direkt ins Gespräch. Ein Hook darf höchstens 10.000 Zeichen liefern, darum
+  teilen sich vier Hooks den Text in der richtigen Reihenfolge. Was darüber hinausgeht, steht in einer Datei. Kommt gar
+  kein Auftrag, endet die Sitzung ohne einen einzigen Modellaufruf.
+- **Während der Arbeit** (`PostToolUse`): Lebenszeichen, Zwischenschritte aus dem, was Claude gerade tut, neue Nachrichten
+  und Abbruch.
+- **Nach der Antwort** (`Stop`): Die Antwort selbst ist das Ergebnis. Der Hook speichert sie mit den Verbrauchszahlen,
+  wartet kostenlos auf den nächsten Auftrag und gibt ihn in derselben Sitzung weiter. Bei Aufgaben verlangt er vorher
+  einmal die Endkontrolle; passt alles, antwortet Claude nur mit `PASST` und die Antwort bleibt, wie sie war. Auf eine
+  Antwort von ChatGPT wartet ebenfalls der Hook.
+
+Das Gepäck schrumpft über dieselbe Datei: ein eigener kurzer Agent statt des großen Systemprompts, sechs Werkzeuge,
+Verbindungen aus, 5-Minuten-Speicher, mittlere Denkstufe.
+
+**Verbindungen auf Abruf.** Es gibt zwei Fassungen der Einstellungsdatei, `schlank` und `voll`. Vor dem Start schreibt die
+App die passende ins Repository, falls sie nicht schon dort liegt. „Voll“ gilt, wenn der Auftrag nach einer Verbindung
+klingt (Mails, Drive, Notion …). Merkt Claude es erst selbst, antwortet es mit `VERBINDUNGEN:`, und die App startet den
+Auftrag sofort noch einmal in „voll“.
+
+**Länger erreichbar.** Warten kostet nichts mehr, deshalb bleibt ein Lauf 45 statt 10 Minuten offen. Das spart Starts, von
+denen es nur wenige am Tag gibt. Ist das Gespräch eines Laufs sehr groß geworden oder läuft er „voll“, endet er früher,
+weil ein frischer Start dann billiger ist.
+
+**Rückfall.** Laufen die Hooks aus irgendeinem Grund nicht, liest Claude wie bisher `CLOUD.md` und arbeitet mit den alten
+Befehlen. Auch eine Einstellungsdatei, die der Nutzer selbst angelegt hat, bleibt unangetastet und führt auf diesen Weg.
+
+**Dokumente.** Die Anleitungen für Word, PowerPoint, Excel und PDF liegen in der Cloud als Dateien bereit. Statt der ganzen
+Liste aller Skills nennt der Hook bei passenden Aufträgen nur den Pfad.
+
+**Webseiten.** `cloud.mjs web <adresse>` liefert den lesbaren Text einer Seite statt des rohen HTML.
+
+## PC
+
+- **Schlanke Sitzung** für Chat, Aufgaben und Routinen: eigener Systemprompt, sechs eingebaute Werkzeuge, Ensemble-Werkzeuge
+  direkt geladen, keine Plugins, keine Verbindungen, 5-Minuten-Speicher, kein Titel-Aufruf. Gemessen: 9.500 statt 34.900
+  Einheiten für die erste Nachricht.
+- **Volle Sitzung auf Abruf:** Das Werkzeug `load_extensions` startet dieselbe Sitzung mit Browser, Verbindungen, Plugins,
+  Skills und Unter-Agenten neu. Seine Beschreibung nennt, was es gibt. Klingt der Auftrag von Anfang an danach, startet
+  Ensemble gleich voll.
+- **Frisch statt schwer:** Ist die letzte Antwort länger als fünf Minuten her und der Verlauf groß, fängt eine neue Sitzung
+  mit einer kurzen Zusammenfassung an. Sonst läuft die alte weiter.
+- **Stand in der Nachricht:** Uhrzeit, Plan von heute und morgen und offene Aufgaben stehen kurz in jeder Nachricht, nicht
+  im Systemprompt. Der bleibt dadurch gleich (wichtig für den Speicher), und Claude weiß immer, wie spät es ist.
+- **Denkstufe:** Chat und Routinen mittel, Aufgaben wie eingestellt, ab Werk mittel statt hoch.
+- **Endkontrolle** bleibt Pflicht, antwortet aber nur mit `PASST`, wenn nichts zu ändern ist.
+
+Ein Schalter „Sparsam arbeiten“ (ab Werk an) schaltet beides, Cloud und PC, auf das alte Verhalten mit allem im Gepäck
+zurück.
+
+## Routinen
+
+Code entscheidet zuerst, ob es etwas zu sagen gibt. Check-in ohne Offenes: kein Aufruf. Brief und Wochenplan bekommen Plan,
+Tests, offene Aufgaben und Reste von gestern gleich mit und brauchen einen Aufruf.
+
+## Spracherkennung
+
+Hörtest mit 60 vorgelesenen und 60 frei gesprochenen deutschen Aufnahmen, Fehler in Prozent der Wörter (vorgelesen):
+
+| | Fehler | Tempo (Rechenzeit je Sekunde Ton) | Größe |
+| --- | --- | --- | --- |
+| Ensemble 0.8 am PC (Whisper small) | 11,4 | 0,17 s | 512 MB |
+| TinyASR Deutsch, 8 Bit | 8,0 | 0,02 s | 80 MB |
+| Parakeet Ultra, 8 Bit | 5,0 | 0,07 s | 672 MB |
+
+Am Handy nutzt 0.8 die Erkennung von Android. Laut Modellkarte von TinyASR macht Googles Erkennung auf dem Gerät bei
+deutschen Testaufnahmen 13,6 % Fehler, TinyASR 7,7 %.
+
+- **Handy:** TinyASR steckt in der App. Kein Download, kein Netz nötig, kein Abschneiden bei Denkpausen. Die Erkennung von
+  Android bleibt als Rückfall und für andere Sprachen als Deutsch.
+- **PC:** Parakeet Ultra, geladen im Hintergrund, sobald man das Diktat benutzt. Bis es da ist, arbeitet TinyASR, das im
+  Paket liegt. Die alten Whisper-Dateien löscht Ensemble danach.
+- **Mitlesen:** Der Text erscheint schon beim Sprechen. Am Ende hört das Modell den ganzen Satz noch einmal, damit Zusammenhang
+  und Satzzeichen stimmen.
+
+## Verbrauch
+
+Jede Antwort bringt ihre Zahlen mit: am PC aus dem Ergebnis des Agent SDK, in der Cloud aus dem Protokoll der Sitzung.
+Einstellungen → „Verbrauch“ zeigt die letzten sieben Tage nach Chat, Aufgaben und Routinen und wie viel davon aus dem
+Zwischenspeicher kam. An einer Antwort steht die Zahl in den Details.
+
+## Update
+
+- Gleicher Paketname, gleiche Signatur, höhere Nummer: Android und die Linux-Pakete ersetzen die App und lassen alle Daten,
+  Anmeldungen und Tokens stehen.
+- Die neuen Cloud-Dateien schreibt das erste Gerät mit 0.9 selbst ins Datenrepo. Der Text in der Routine bleibt gleich.
+- Neue Einstellungen bekommen neue Namen. Ein Gerät mit 0.8 übersieht sie, statt sie zu überschreiben.
+
+## Grenzen
+
+- Die Zahlen sind mit dem echten Claude Code gemessen, aber ohne echte Cloud-Sitzung. Wie viel Anthropic dort selbst noch
+  dazulegt, weiß man erst nach dem ersten echten Lauf; die Anzeige „Verbrauch“ macht es sichtbar.
+- Namen und englische Wörter mitten im deutschen Satz bleiben für das kleine Modell schwer.
