@@ -1,17 +1,4 @@
 import { build } from 'esbuild'
+import { PARTS } from './parts.ts'
 
-const common = { bundle: true, platform: 'node', target: 'node22', external: ['electron'], logLevel: 'warning', legalComments: 'none' }
-const banner = (name) => ({ js: `import { createRequire as ${name} } from 'node:module'; const require = ${name}(import.meta.url);` })
-
-await Promise.all([
-  build({ ...common, entryPoints: ['electron/main.ts'], outfile: 'dist-electron/main.mjs', format: 'esm', banner: banner('createRequire') }),
-  build({ ...common, entryPoints: ['electron/preload.ts'], outfile: 'dist-electron/preload.cjs', format: 'cjs' }),
-  build({
-    ...common,
-    entryPoints: ['electron/voice/worker.ts'],
-    outfile: 'dist-electron/voice-worker.mjs',
-    format: 'esm',
-    external: ['electron', 'onnxruntime-node', 'onnxruntime-common'],
-    banner: banner('createRequireBanner'),
-  }),
-])
+await Promise.all(PARTS.map((part) => build(part)))

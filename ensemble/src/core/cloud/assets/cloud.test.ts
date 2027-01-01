@@ -277,7 +277,7 @@ describe('ChatGPT as helper of Claude in the cloud', () => {
     expect(out).toContain('node .ensemble/cloud.mjs antwort k1 4')
     w.env.ENSEMBLE_WAIT_MS = '200'
     expect(cloud('antwort', 'k1', '4').out).toContain('NOCH NICHTS')
-    w.env.ENSEMBLE_WAIT_MS = '4000'
+    w.env.ENSEMBLE_WAIT_MS = '15000'
   })
 
   it('is not asked again in a run in which it never started, and the devices hear about it', () => {

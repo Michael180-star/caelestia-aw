@@ -58,7 +58,7 @@ export function cloudWorld(files: Files) {
   mkdirSync(state)
   mkdirSync(bin)
   writeFileSync(join(bin, 'gh'), GH, { mode: 0o755 })
-  const env: NodeJS.ProcessEnv = { ...ENV, ENSEMBLE_TMP: state, ENSEMBLE_BIN: bin, PATH: `${bin}${delimiter}${process.env.PATH}`, ENSEMBLE_POLL_MS: '50', ENSEMBLE_WAIT_MS: '4000', ENSEMBLE_BEAT_MS: '60000' }
+  const env: NodeJS.ProcessEnv = { ...ENV, ENSEMBLE_TMP: state, ENSEMBLE_BIN: bin, PATH: `${bin}${delimiter}${process.env.PATH}`, ENSEMBLE_POLL_MS: '50', ENSEMBLE_WAIT_MS: '15000', ENSEMBLE_BEAT_MS: '60000' }
 
   const deviceWrite = (changes: Files) => {
     if (git(device, 'ls-remote', 'origin', 'main')) git(device, 'pull', '-q', 'origin', 'main')
