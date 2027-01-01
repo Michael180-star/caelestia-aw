@@ -419,6 +419,7 @@ export const de = {
   'routines.more': 'Mehr',
   'routines.title': 'Name',
   'routines.builtinNote': 'Den Inhalt stellt Ensemble zusammen. Hier legst du nur fest, wann und wo.',
+  'routines.checkinNote': 'Ensemble schaut selbst nach, ob etwas ansteht, überfällig ist oder auf dich wartet. Nur dann meldet sich Claude, sonst kostet der Check-in nichts.',
   'routines.time': 'Uhrzeit',
   'routines.everyHours': 'Alle … Stunden',
   'routines.from': 'Von',

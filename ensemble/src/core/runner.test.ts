@@ -1183,6 +1183,24 @@ describe('cloud work', () => {
       expect(store.get().tasks[id].status).toBe('running')
     })
 
+    it('a built-in routine the plan, and the weekly one both weeks of it', async () => {
+      const { runner, cloud } = phone()
+      addPlan({ title: 'Zahnarzt', day: '2026-12-11', time: '11:00', fixed: true })
+      addPlan({ title: 'Ausflug', day: '2026-12-22' })
+      const days = [0, 1, 2, 3, 4, 5, 6]
+      for (const [id, schedule] of [['checkin', { type: 'interval', everyHours: 3, from: '10:00', to: '19:00', days }], ['week', { type: 'daily', time: '18:00', days }]] as const)
+        upsertRoutine({ id, builtin: id, title: id, prompt: '', runOn: 'auto', enabled: true, threadId: 'main', lastRunAt: null, createdAt: clock, updatedAt: clock, schedule: schedule as Routine['schedule'] })
+      runner.runRoutine('checkin')
+      await flush()
+      runner.runRoutine('week')
+      await flush()
+      const [checkin, week] = cloud.starts
+      expect(checkin.prompt).toContain('- 11:00: Zahnarzt')
+      expect(checkin.state).toContain('Zahnarzt')
+      expect(checkin.state).not.toContain('Ausflug')
+      expect(week.state).toContain('Ausflug')
+    })
+
     it('a routine keeps the connections it needed once', async () => {
       const { runner, cloud } = phone()
       upsertRoutine({ id: 'r', title: 'Rechnungen', prompt: 'Such offene Rechnungen', runOn: 'auto', enabled: true, threadId: 'main', lastRunAt: null, createdAt: clock, updatedAt: clock, schedule: { type: 'daily', time: '22:00', days: [1] } })

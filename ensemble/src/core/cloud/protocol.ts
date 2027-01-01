@@ -17,7 +17,7 @@ export interface CloudJob {
   origin: string
   createdAt: number
   state?: string
-  look?: boolean
+  look?: boolean | number
   sentAt?: number
   gear?: Gear
 }

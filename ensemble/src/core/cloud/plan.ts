@@ -45,12 +45,12 @@ export function list_plan(docs: Docs, input: Input): Answer {
   return { text: planText(s, Date.now(), input, learnLines(s, Date.now())), queue: false }
 }
 
-export function stand(docs: Docs): Answer {
+export function stand(docs: Docs, { days }: { days?: number }): Answer {
   const { read, under } = reader(docs)
   const now = Date.now()
   const tasks = byId(under('state/tasks/').flatMap((path) => read<Task | null>(path, null) ?? []))
   const s = { ...learnState(docs), tasks, routines: byId(read<Routine[]>('state/routines.json', [])) }
-  return { text: standing(s, now, { learning: learnLines(s, now) }), queue: false }
+  return { text: standing(s, now, { learning: learnLines(s, now), days }), queue: false }
 }
 
 export function change_plan(docs: Docs, input: Input): Answer {

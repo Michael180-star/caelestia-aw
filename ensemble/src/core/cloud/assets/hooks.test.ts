@@ -79,7 +79,7 @@ describe('the plan', () => {
       'state/tasks/t1.json': JSON.stringify({ id: 't1', title: 'Referat', status: 'needs-you', updatedAt: 1 }),
       'state/routines.json': JSON.stringify([{ id: 'brief', title: 'Morgen-Brief', enabled: true, schedule: { type: 'daily', time: '07:00', days: [1] } }]),
     })
-    const { s, parts } = await openRun(w, 'd1', { j1: job('j1', { look: true }), j2: job('j2', { look: true }), j3: job('j3') })
+    const { s, parts } = await openRun(w, 'd1', { j1: job('j1', { look: true }), j2: job('j2', { look: true }), j3: job('j3'), j4: job('j4', { look: 28 }) })
     const text = parts.join('\n')
     for (const part of ['(heute):\n- [p1] Zahnarzt', '[t1] Referat (braucht den Menschen)', '[brief] Morgen-Brief']) expect(text).toContain(part)
     expect(text).not.toContain('Ausflug')
@@ -88,6 +88,7 @@ describe('the plan', () => {
     expect(second?.reason).toContain('Prompt j2')
     expect(second?.reason).not.toContain('Zahnarzt')
     expect((await s.stop('Immer noch.'))?.reason).not.toContain('Zahnarzt')
+    expect((await s.stop('Und jetzt die Woche.'))?.reason).toContain('Ausflug')
   })
 })
 

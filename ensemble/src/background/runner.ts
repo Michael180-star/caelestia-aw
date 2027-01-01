@@ -11,6 +11,7 @@ import { firePayload, jobPath, parseRunTree, RUN_PREFIX, runInfoPath, runOf, typ
 import { pullComment, type RawComment, type TreeEntry } from '../core/github/api'
 import { notificationId, uid } from '../core/ids'
 import { emptyUsage } from '../core/limits'
+import { checkinNews, WEEK_DAYS, withNews } from '../core/rounds'
 import { previousRun } from '../core/schedule'
 import { needsStanding } from '../core/standing'
 import { dayKey, inQuietHours, utcDay } from '../core/time'
@@ -51,6 +52,7 @@ interface Pending {
   routine: string
   due: number
   job: string
+  news?: string[]
 }
 
 interface JobMeta {
@@ -286,14 +288,20 @@ async function runRoutines(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: Stat
   if (!v.settings?.onboarded || v.settings.pauseAll) return
   for (const p of st.pending.filter((x) => now - x.due > CATCH_UP_MS)) drop(st, p)
   if (!pcOnline(v.devices, now)) {
+    let plan: PlanState | null = null
     for (const r of v.routines) {
       if (!r.enabled || r.deletedAt || r.runOn === 'pc' || (r.runOn === 'auto' && v.settings.workWhere === 'pc')) continue
       const due = previousRun(r.schedule, now)
       if (due === null || due <= Math.max(r.lastRunAt ?? 0, r.createdAt, r.updatedAt) || now - due > CATCH_UP_MS) continue
       const key = `routine-${r.id}-${due}`
       if (st.done.includes(key) || st.pending.some((p) => p.key === key)) continue
+      const news = r.builtin === 'checkin' ? checkinNews({ ...(plan ??= await readPlan(gh, st.trees.state!, true)), tasks: {} }, r.schedule, now) : undefined
+      if (news && !news.length && (v.settings.thrifty ?? true)) {
+        remember(st.done, key)
+        continue
+      }
       const mine = await claim(gh, key, due, `${c.device}:bg`, now)
-      if (mine) st.pending.push({ key, routine: r.id, due, job: `job-${r.id.replace(/[^\w-]/g, '')}-${due.toString(36)}` })
+      if (mine) st.pending.push({ key, routine: r.id, due, job: `job-${r.id.replace(/[^\w-]/g, '')}-${due.toString(36)}`, news })
       else if (mine === false) remember(st.done, key)
     }
   }
@@ -334,9 +342,9 @@ async function dispatch(env: RunnerEnv, gh: Gh, c: BackgroundConfig, st: State, 
       drop(st, p)
       return []
     }
-    const draft: Draft = { id: p.job, kind: 'routine', title: r.title, prompt: (r.builtin && c.prompts[r.builtin]) || r.prompt, threadId: r.threadId, routineId: r.id, origin: c.device }
+    const draft: Draft = { id: p.job, kind: 'routine', title: r.title, prompt: withNews((r.builtin && c.prompts[r.builtin]) || r.prompt, p.news ?? []), threadId: r.threadId, routineId: r.id, origin: c.device }
     const text = `${r.title}\n${draft.prompt}`
-    return [{ p, r, draft, gear: gearFor(text, { thrifty: v.settings?.thrifty ?? true, links: r.links }), look: !!r.builtin || needsStanding(text) || undefined }]
+    return [{ p, r, draft, gear: gearFor(text, { thrifty: v.settings?.thrifty ?? true, links: r.links }), look: r.builtin === 'week' ? WEEK_DAYS : !!r.builtin || needsStanding(text) || undefined }]
   })
   const need = richest(ready.map((x) => x.gear))
   let warm: Fired | null = null

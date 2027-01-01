@@ -279,10 +279,10 @@ export async function askPlan(state, name, input = {}) {
   return plan[name](Object.fromEntries(paths.map((path, n) => [path, texts[n]])), input)
 }
 
-const lookUp = (state) => askPlan(state, 'stand').then(({ text }) => text, () => undefined)
+const lookUp = (state, days) => askPlan(state, 'stand', { days }).then(({ text }) => text, () => undefined)
 
 export async function situation(state, job, always) {
-  const text = job.state ?? (job.look ? await lookUp(state) : undefined)
+  const text = job.state ?? (job.look ? await lookUp(state, job.look === true ? undefined : job.look) : undefined)
   const fresh = text && (always || text !== state.stand)
   state.stand = text ?? state.stand
   return [clock(state), ...(fresh ? [text] : []), '']

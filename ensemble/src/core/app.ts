@@ -14,6 +14,7 @@ import { reminder, reminderDue, type ReminderText } from './plan/remind'
 import { closeDays } from './plan/streak'
 import { studyChanges, type Stage } from './plan/study'
 import { builtinPrompt, probePrompt, systemPrompt } from './prompts'
+import { checkinNews } from './rounds'
 import { previousRun } from './schedule'
 import { store, type State, type SyncProblem } from './store'
 import { dayKey, inQuietHours, utcDay } from './time'
@@ -280,6 +281,10 @@ export class Ensemble {
       if (!r.enabled || r.deletedAt || this.starting.has(r.id) || (!desktop && r.runOn === 'pc')) continue
       const due = previousRun(r.schedule, now)
       if (due === null || due <= Math.max(r.lastRunAt ?? 0, r.createdAt, r.updatedAt) || now - due > CATCH_UP_MS) continue
+      if (r.builtin === 'checkin' && s.settings.thrifty && !checkinNews(s, r.schedule, now).length) {
+        patchRoutine(r.id, { lastRunAt: due })
+        continue
+      }
       this.starting.add(r.id)
       const mine = await this.claim(`routine-${r.id}-${due}`, due).catch(() => null)
       this.starting.delete(r.id)

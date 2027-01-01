@@ -58,10 +58,18 @@ describe('system prompt', () => {
     for (const where of ['pc', 'cloud', 'chatgpt'] as const) expect(prompt(where)).toContain('$\\ce{')
   })
 
-  it('the built-in routines look at the plan', () => {
-    for (const kind of ['brief', 'week'] as const) expect(builtinPrompt(kind, 'Alex')).toContain('list_plan')
+  it('the built-in routines get everything along and look nothing up', () => {
+    for (const kind of ['brief', 'checkin', 'week'] as const) {
+      expect(builtinPrompt(kind, 'Alex')).toContain('ist schon dabei')
+      expect(builtinPrompt(kind, 'Alex')).not.toContain('list_')
+    }
     expect(builtinPrompt('brief', 'Alex')).toContain('Liegt von gestern noch etwas offen')
     expect(builtinPrompt('week', '')).toContain('Plane mit mir')
+  })
+
+  it('a brief starts no work nobody asked for', () => {
+    expect(builtinPrompt('brief', 'Alex')).toContain('um die ich dich gebeten habe')
+    expect(builtinPrompt('checkin', 'Alex')).not.toContain('ensemble-tasks')
   })
 
   it('follows the screen, browser and terminal switches', () => {

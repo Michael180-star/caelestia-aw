@@ -111,30 +111,27 @@ function pcLines(s: Settings, name: string, dirs: PcDirs): string[] {
 }
 
 const TASK_BLOCK = '```ensemble-tasks'
+const AT_HAND = 'Der Stand (Plan, Tests, offene Aufgaben) ist schon dabei. Nachschlagen musst du nichts, außer ich habe mir das gewünscht.'
 
 function briefPrompt(name: string): string {
   return [
-    `Schreib den Morgen-Brief für ${name || 'mich'}.`,
-    'Schau dir den Plan (list_plan), offene Aufgaben, das Gedächtnis und alles an, was du über den Tag herausfinden kannst. Fang mit einem kurzen Gruß an, sag in ein, zwei Sätzen, wie der Tag aussieht (Schule, Termine, der nächste Test), und dann, was heute zählt: was mich braucht, was du schon erledigst und was warten kann. Liegt von gestern noch etwas offen, leg es mit change_plan auf einen passenden Tag und sag, wohin.',
+    `Schreib den Morgen-Brief für ${name || 'mich'}. ${AT_HAND}`,
+    'Fang mit einem kurzen Gruß an, sag in ein, zwei Sätzen, wie der Tag aussieht (Schule, Termine, der nächste Test), und dann, was heute zählt: was mich braucht, was du schon erledigst und was warten kann. Liegt von gestern noch etwas offen, leg es mit change_plan auf einen passenden Tag und sag, wohin.',
     'Höchstens fünf Punkte als Liste, jeder in der Form `- [[Titel]]: ein Satz`, mit denselben Titeln wie im Block.',
-    `Schließe mit einem Block ${TASK_BLOCK} … \`\`\` mit JSON: [{"title": "…", "goal": "…", "status": "needs-you" | "running" | "done"}]. "running" heißt: das erledigst du jetzt als Aufgabe. Was ich selbst tue und schon im Plan steht, gehört nicht in den Block. Der Block wird nicht angezeigt.`,
+    `Schließe mit einem Block ${TASK_BLOCK} … \`\`\` mit JSON: [{"title": "…", "goal": "…", "status": "needs-you" | "running" | "done"}]. "running" startet sofort eine eigene Aufgabe, nimm es nur für Arbeit, um die ich dich gebeten habe und die noch nicht läuft. Was ich selbst tue und schon im Plan steht, gehört nicht in den Block. Der Block wird nicht angezeigt.`,
   ].join('\n\n')
 }
 
 export const QUIET = '<ruhig/>'
 
 function checkinPrompt(): string {
-  return [
-    'Kurzer Check-in. Prüf offene und laufende Aufgaben, den Plan (list_plan), Termine und Neuigkeiten, die mich betreffen.',
-    `Gibt es etwas, das ich wissen oder entscheiden sollte, schreib es in zwei, drei Sätzen. Gibt es nichts, antworte nur mit ${QUIET}.`,
-    `Neue Aufgaben kannst du wie im Brief mit einem ${TASK_BLOCK}-Block anhängen und im Text als [[Titel]] nennen.`,
-  ].join('\n\n')
+  return `Kurzer Check-in. ${AT_HAND}\n\nGibt es etwas, das ich jetzt wissen oder entscheiden sollte, schreib es in zwei, drei Sätzen. Gibt es nichts, antworte nur mit ${QUIET}.`
 }
 
 function weekPrompt(name: string): string {
   return [
-    `Plane mit ${name || 'mir'} die kommende Woche.`,
-    'Schau dir mit list_plan die nächsten 14 Tage an: Schule, Tests, feste Termine, Liegengebliebenes und alles ohne Tag. Verteil das Offene mit change_plan auf passende Tage, nach den Vorlieben unter „Planung“, und lass Luft für Ungeplantes. Was keinen Tag braucht, bleibt ohne Tag.',
+    `Plane mit ${name || 'mir'} die kommende Woche. ${AT_HAND}`,
+    'Verteil das Liegengebliebene und alles ohne Tag mit change_plan auf passende Tage, am besten in einem Aufruf: um Schule, Tests und feste Termine herum, nach den Vorlieben unter „Planung“, und lass Luft für Ungeplantes. Was keinen Tag braucht, bleibt ohne Tag.',
     'Schreib danach in höchstens fünf Sätzen, wie die Woche aussieht und was du verschoben hast. Fehlt dir etwas, das nur der Mensch weiß, stell am Ende eine Frage dazu.',
   ].join('\n\n')
 }

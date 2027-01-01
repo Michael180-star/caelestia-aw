@@ -189,7 +189,7 @@ function RoutineEditor({ routine, onClose, onBrief }: { routine: Routine; onClos
       }
     >
       {routine.builtin ? (
-        <p className="form-note">{t('routines.builtinNote')}</p>
+        <p className="form-note">{t(routine.builtin === 'checkin' ? 'routines.checkinNote' : 'routines.builtinNote')}</p>
       ) : (
         <Field label={t('routines.ask')}>
           <textarea

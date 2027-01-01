@@ -16,11 +16,11 @@ import { account, login, spend, usage } from './testkit'
 import { spentToday } from './limits'
 import { saveReview, saveSet } from './learn/actions'
 import { readSet } from './learn/format'
-import { putPlan } from './plan/actions'
+import { addPlan, putPlan } from './plan/actions'
 import { item, lesson, feed } from './plan/testkit'
 import { entry, FakeUntis } from './school/fake'
 import { builtinPrompt } from './prompts'
-import { utcDay } from './time'
+import { dayKey, utcDay } from './time'
 
 const HOUR = 3_600_000
 const now = new Date('2026-12-11T10:00:00').getTime()
@@ -138,6 +138,27 @@ describe('app', () => {
     await vi.waitFor(() => expect(Object.values(store.get().jobs).map((j) => j.routineId).sort()).toEqual(['daily', 'once']))
     expect(store.get().routines.once.enabled).toBe(false)
     expect(store.get().routines.stale.lastRunAt).toBeNull()
+  })
+
+  it('a check-in without news costs nothing, one with news runs', async () => {
+    const schedule = { type: 'daily', time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] } as const
+    const slot = new Date(now).setHours(9, 0, 0, 0)
+    const checkin = routine('checkin', { builtin: 'checkin', schedule: { ...schedule, days: [...schedule.days] } })
+    store.set({ routines: { checkin } })
+    app = new Ensemble(platform(), text)
+    await app.start()
+    app.tick()
+    await vi.waitFor(() => expect(store.get().routines.checkin.lastRunAt).toBe(slot))
+    expect(store.get().jobs).toEqual({})
+
+    addPlan({ title: 'Zahnarzt', day: dayKey(now), time: '23:00', fixed: true })
+    store.set({ routines: { checkin } })
+    app.tick()
+    await vi.waitFor(() => expect(Object.values(store.get().jobs)).toMatchObject([{ routineId: 'checkin', prompt: expect.stringContaining('23:00: Zahnarzt') }]))
+
+    store.set((s) => ({ jobs: {}, plan: {}, routines: { checkin }, settings: { ...s.settings, thrifty: false } }))
+    app.tick()
+    await vi.waitFor(() => expect(Object.values(store.get().jobs)).toMatchObject([{ routineId: 'checkin' }]))
   })
 
   it('a routine changed after its slot waits for the next one', async () => {

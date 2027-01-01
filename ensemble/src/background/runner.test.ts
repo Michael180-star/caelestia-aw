@@ -226,6 +226,7 @@ describe('background runner', () => {
     const checkin = routine({ id: 'check', title: 'Check-in', builtin: 'checkin', schedule: { type: 'daily', time: '07:02', days: [0, 1, 2, 3, 4, 5, 6] } })
     const later = routine({ id: 'later', title: 'Später', builtin: undefined, prompt: 'Schau nach', schedule: { type: 'daily', time: '08:00', days: [0, 1, 2, 3, 4, 5, 6] }, createdAt: now - HOUR, updatedAt: now - HOUR })
     const gh = repo({ routines: [routine(), checkin, later], accounts: [pro({ cloud: { routineId: 'trig_pro', startsPerDay: 1 } })] })
+    gh.write({ 'state/plan/2026-12.json': JSON.stringify([item({ title: 'Zahnarzt', day: '2026-12-21', time: '07:30', fixed: true })]) })
     const p = phone(gh)
     await p.configure(config(gh))
     await p.check()
@@ -233,13 +234,37 @@ describe('background runner', () => {
     const run = runOf(p.fired[0].text)
     const jobs = Object.keys(gh.files()).filter((f) => f.startsWith(`cloud/inbox/${run}/`))
     expect(jobs.sort()).toEqual([`cloud/inbox/${run}/${jobId('brief', due)}.json`, `cloud/inbox/${run}/${jobId('check', due + 2 * MIN)}.json`])
-    expect(JSON.parse(gh.files()[`cloud/inbox/${run}/${jobId('check', due + 2 * MIN)}.json`])).toMatchObject({ prompt: 'CHECKIN', title: 'Check-in' })
+    expect(JSON.parse(gh.files()[`cloud/inbox/${run}/${jobId('check', due + 2 * MIN)}.json`])).toMatchObject({ prompt: 'CHECKIN\n\nDarum geht es gerade:\n- 07:30: Zahnarzt', title: 'Check-in', look: true })
 
     vi.setSystemTime(now + HOUR)
     await p.check()
     expect(p.fired).toHaveLength(1)
     expect(await p.configure(config(gh))).toEqual({ starts: [{ account: 'pro', at: now }] })
     expect(await p.configure(config(gh))).toEqual({ starts: [] })
+  })
+
+  it('starts nothing for a check-in without news, and looks again only when the next one is due', async () => {
+    const checkin = routine({ id: 'check', title: 'Check-in', builtin: 'checkin', schedule: { type: 'interval', everyHours: 3, from: '07:00', to: '19:00', days: [0, 1, 2, 3, 4, 5, 6] } })
+    const gh = repo({ routines: [checkin] })
+    const p = phone(gh)
+    await p.configure(config(gh))
+    await p.check()
+    gh.write({ 'state/plan/2026-12.json': JSON.stringify([item({ title: 'Zahnarzt', day: '2026-12-21', time: '09:30', fixed: true }), item({ title: 'Kino', day: '2026-12-21', time: '12:00', fixed: true })]) })
+    vi.setSystemTime(now + 15 * MIN)
+    await p.check()
+    expect(p.fired).toEqual([])
+    expect(Object.keys(gh.files()).filter((f) => f.startsWith('claims/'))).toEqual([])
+    vi.setSystemTime(now + 3 * HOUR)
+    await p.check()
+    expect(p.fired).toHaveLength(1)
+  })
+
+  it('gives the weekly planning both weeks', async () => {
+    const gh = repo({ routines: [routine({ id: 'week', title: 'Wochenplanung', builtin: 'week' })] })
+    const p = phone(gh)
+    await p.configure(config(gh))
+    await p.check()
+    expect(JSON.parse(gh.files()[`cloud/inbox/${runOf(p.fired[0].text)}/${jobId('week', due)}.json`])).toMatchObject({ prompt: 'WEEK', look: 14 })
   })
 
   it('lets a claim held by another device win and never fires for it', async () => {
@@ -407,13 +432,13 @@ describe('background runner', () => {
     })
 
     it('gets one pull request for each routine, and only after every Claude', async () => {
-      const checkin = routine({ id: 'check', title: 'Check-in', builtin: 'checkin', schedule: { type: 'daily', time: '07:02', days: [1] } })
-      const gh = repo({ routines: [routine(), checkin], accounts: [gpt(), pro({ order: 3 })] })
+      const news = routine({ id: 'news', title: 'Nachrichten', builtin: undefined, prompt: 'Was ist neu?', schedule: { type: 'daily', time: '07:02', days: [1] } })
+      const gh = repo({ routines: [routine(), news], accounts: [gpt(), pro({ order: 3 })] })
       const p = phone(gh, () => 429)
       await p.configure(config(gh))
       await p.check()
       expect(p.fired).toHaveLength(1)
-      expect(orders(gh)).toEqual(['Ensemble: Morgen-Brief', 'Ensemble: Check-in'])
+      expect(orders(gh)).toEqual(['Ensemble: Morgen-Brief', 'Ensemble: Nachrichten'])
       expect(runs(gh)).toHaveLength(2)
     })
 

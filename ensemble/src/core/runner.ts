@@ -27,9 +27,10 @@ import { store } from './store'
 import { markOf, uid } from './ids'
 import { filesIn, withFiles } from './attachments'
 import { currentModel } from './defaults'
-import { builtinPrompt, continuePrompt, handOverPrompt, passed, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
+import { continuePrompt, handOverPrompt, passed, systemPrompt, taskPrompt, transcript, verifyPrompt, voicePrompt, type PcDirs } from './prompts'
 import { firstParagraph, parseReply } from './brief'
 import { handleTool, refusals } from './tools'
+import { roundPrompt, WEEK_DAYS } from './rounds'
 import { needsStanding, standing } from './standing'
 import { learnLines } from './learn/text'
 import { isWarm, keepSession, type SessionMark } from './session'
@@ -255,10 +256,11 @@ export class Runner {
   }
 
   runRoutine(routineId: string): void {
-    const routine = store.get().routines[routineId]
+    const s = store.get()
+    const routine = s.routines[routineId]
     if (!routine) return
+    const prompt = roundPrompt(routine, s, s.settings.name, this.now())
     patchRoutine(routineId, { lastRunAt: this.now() })
-    const prompt = routine.builtin ? builtinPrompt(routine.builtin, store.get().settings.name) : routine.prompt
     this.enqueue({ kind: 'routine', threadId: routine.threadId, routineId, prompt, pin: routine.runOn === 'auto' ? undefined : routine.runOn })
   }
 
@@ -485,7 +487,7 @@ export class Runner {
     if (account.kind === 'chatgpt' || (!routine?.builtin && !needsStanding(text))) return undefined
     const s = store.get()
     const now = this.now()
-    return standing(s, now, { learning: learnLines(s, now) })
+    return standing(s, now, { learning: learnLines(s, now), days: routine?.builtin === 'week' ? WEEK_DAYS : undefined })
   }
 
   private context(job: Job): PlanContext {

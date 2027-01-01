@@ -421,6 +421,7 @@ export const en: Record<Key, string> = {
   'routines.more': 'More',
   'routines.title': 'Name',
   'routines.builtinNote': 'Ensemble puts the content together. Here you only choose when and where.',
+  'routines.checkinNote': 'Ensemble looks for itself whether something is coming up, overdue or waiting for you. Only then does Claude get in touch, otherwise a check-in costs nothing.',
   'routines.time': 'Time',
   'routines.everyHours': 'Every … hours',
   'routines.from': 'From',
